@@ -376,4 +376,7 @@ export interface Deck {
   savedAs?: string;
   /** What the lesson is about, who it's for, the teacher… (lib/canvas/profile.ts): only what's been set; the rest is the lesson's default */
   profile?: Partial<LessonProfile>;
+  /** The cover: what people see first when they open the lesson, and its card on the Presentations page
+   *  (lib/canvas/cover.ts). Not set: one made from the lesson's details */
+  cover?: Slide;
 }

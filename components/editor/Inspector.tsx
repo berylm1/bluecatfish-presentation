@@ -46,8 +46,11 @@ export function ElementInspector({
   placing,
   onPlacePointer,
   about,
+  onPickPicture,
 }: {
   el: SlideElement;
+  /** A hands-on box's picture (explore, slider): opens the picture library to choose one */
+  onPickPicture?: () => void;
   /** The lesson and the slide's topic (context for "Describe it") */
   about?: { lessonTitle?: string; topic?: string };
   /** The laser mark being placed (click on the slide to put it), if any */
@@ -142,7 +145,7 @@ export function ElementInspector({
       ) : el.type === 'diagram' ? (
         <DiagramFields key={el.id} el={el} update={update} />
       ) : el.type === 'activity' ? (
-        <ActivityFields key={el.id} el={el} update={update} placing={placing ?? null} onPlace={onPlacePointer} />
+        <ActivityFields key={el.id} el={el} update={update} placing={placing ?? null} onPlace={onPlacePointer} onPickPicture={onPickPicture} />
       ) : (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -933,7 +936,7 @@ function SpotRows({ el, set, placing, onPlace }: {
   );
 }
 
-function ActivityFields({ el, update, placing = null, onPlace }: { el: ActivityElement; update: Update; placing?: number | null; onPlace?: (index: number | null) => void }) {
+function ActivityFields({ el, update, placing = null, onPlace, onPickPicture }: { el: ActivityElement; update: Update; placing?: number | null; onPlace?: (index: number | null) => void; onPickPicture?: () => void }) {
   // Editing the answer key marks it as the person's: the answer check then suggests, never changes it
   const set = (patch: Partial<ActivityElement>) =>
     update(('items' in patch || 'groups' in patch || 'slider' in patch ? { ...patch, keyByPerson: true } : patch) as Partial<SlideElement>);
@@ -1003,10 +1006,7 @@ function ActivityFields({ el, update, placing = null, onPlace }: { el: ActivityE
       )}
       {el.kind === 'hotspots' && (
         <>
-          <div>
-            <label className={label}>Picture address</label>
-            <input className={input} value={el.src ?? ''} placeholder="https://… or /canvas-sample/plant.svg" onChange={(e) => set({ src: e.target.value || undefined })} />
-          </div>
+          <PictureField src={el.src} title="Picture" onPick={onPickPicture} onSrc={(src) => set({ src })} />
           <SpotRows el={el} set={set} placing={placing} onPlace={onPlace} />
         </>
       )}
@@ -1018,10 +1018,7 @@ function ActivityFields({ el, update, placing = null, onPlace }: { el: ActivityE
             <input className={input} type="number" placeholder="From" value={el.slider?.min ?? 0} onChange={(e) => set({ slider: { ...sliderOf(el), min: Number(e.target.value) || 0 } })} />
             <input className={input} type="number" placeholder="To" value={el.slider?.max ?? 10} onChange={(e) => set({ slider: { ...sliderOf(el), max: Number(e.target.value) || 0 } })} />
           </div>
-          <div>
-            <label className={label}>Picture address (optional: it grows with the scale)</label>
-            <input className={input} value={el.src ?? ''} placeholder="https://… or /canvas-sample/plant.svg" onChange={(e) => set({ src: e.target.value || undefined })} />
-          </div>
+          <PictureField src={el.src} title="Picture (optional: it grows with the scale)" onPick={onPickPicture} onSrc={(src) => set({ src })} />
           <LinesField id="act-stops" title="Stops (2 to 8): what shows from each value up" hint="At value | what it says | picture scale (0.1 to 3, optional)"
             initial={(el.slider?.stops ?? []).map((st) => join(st.at, st.text, st.scale)).join('\n')}
             onLines={(l) => set({ slider: { ...sliderOf(el), stops: l.slice(0, 8).map((c) => ({ at: numOr(c[0]) ?? 0, text: c[1] ?? '', scale: numOr(c[2]) })).filter((st) => st.text).sort((a, b) => a.at - b.at) } })} />
@@ -1033,6 +1030,30 @@ function ActivityFields({ el, update, placing = null, onPlace }: { el: ActivityE
     </>
   );
 }
+/**
+ * A hands-on box's picture: what it is now, "Choose from the library" (the Pictures panel: this lesson's pictures,
+ * free ones, an upload), or an address typed in. (Was: an address only.)
+ */
+function PictureField({ src, title, onPick, onSrc }: { src?: string; title: string; onPick?: () => void; onSrc: (src: string | undefined) => void }) {
+  const [typing, setTyping] = useState(false);
+  return (
+    <div data-activity-picture>
+      <label className={label}>{title}</label>
+      <div className="flex items-center gap-2">
+        {src
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={src} alt="" className="w-20 h-14 object-contain rounded-md bg-slate-100 border border-slate-300" />
+          : <span className="w-20 h-14 rounded-md bg-slate-100 border border-dashed border-slate-400 text-[10px] text-slate-500 flex items-center justify-center">No picture</span>}
+        <div className="flex flex-col gap-1 items-start">
+          {onPick && <button className={small} onClick={onPick}><Icon name="image" size={13} /> Choose from the library</button>}
+          <button className="text-xs text-slate-500 hover:text-slate-800 underline" onClick={() => setTyping((v) => !v)}>{typing ? 'Done' : 'Or type an address'}</button>
+        </div>
+      </div>
+      {typing && <input className={`${input} mt-1`} value={src ?? ''} placeholder="https://… or /canvas-sample/plant.svg" onChange={(e) => onSrc(e.target.value || undefined)} />}
+    </div>
+  );
+}
+
 /** The answer check's result for this box (made on save, against the knowledge base). */
 function AnswerCheck({ el, set }: { el: ActivityElement; set: (patch: Partial<ActivityElement>) => void }) {
   if (!activityReady(el)) return null;

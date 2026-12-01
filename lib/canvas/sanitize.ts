@@ -371,6 +371,9 @@ export function sanitizeDeck(raw: any, lessonId: string, source: Deck['source'])
     editRev: typeof raw.editRev === 'string' && /^[a-z0-9]{1,24}$/.test(raw.editRev) ? raw.editRev : undefined,
     basedOn: typeof raw.basedOn === 'string' && /^(bluecatfish_|canvas_ai:)[\w:.-]{1,120}$/.test(raw.basedOn) ? raw.basedOn : undefined,
     profile: sanitizeProfile(raw.profile),
+    // (the cover: a slide like the others, always with the id "cover", no helper)
+    cover: raw.cover && typeof raw.cover === 'object' && Array.isArray(raw.cover.elements) && raw.cover.elements.length
+      ? { ...slide(raw.cover, 9999), id: 'cover', helper: undefined, topic: undefined } : undefined,
     source,
   };
 }

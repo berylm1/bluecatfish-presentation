@@ -3,6 +3,8 @@ import { isLessonId } from '@/lib/canvas/store';
 import { publicProfile } from '@/lib/canvas/lessonProfiles';
 import { rateLimit } from '@/lib/rateLimit';
 import { teacherPicture } from '@/lib/canvas/profile';
+import { readDeck } from '@/lib/canvas/store';
+import { coverOf } from '@/lib/canvas/cover';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,8 +18,11 @@ export async function GET(req: Request) {
   // (a draft nobody has published, with no AI-made deck, isn't anyone's to see yet: the same answer as for no such lesson)
   const p = await publicProfile(lesson);
   if (!p) return NextResponse.json({ error: 'No such lesson' }, { status: 404 });
+  // its cover (lib/canvas/cover.ts): the published lesson's, else the AI-made one's, else one from its details
+  const deck = (await readDeck(lesson, 'live').catch(() => null)) ?? (await readDeck(lesson, 'ai').catch(() => null));
+  const cover = coverOf({ lessonId: lesson, title: p.title, profile: deck?.profile ?? p, slides: deck?.slides ?? [], cover: deck?.cover });
   return NextResponse.json(
-    { lesson, title: p.title, pitch: p.pitch, about: p.about, teacher: p.teacher.name, picture: teacherPicture(p) },
+    { lesson, title: p.title, pitch: p.pitch, about: p.about, teacher: p.teacher.name, picture: teacherPicture(p), cover },
     { headers: { 'Cache-Control': 'public, max-age=60' } },
   );
 }

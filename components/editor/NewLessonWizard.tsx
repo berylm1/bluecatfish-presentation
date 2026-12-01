@@ -25,7 +25,7 @@ const secondary = 'px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-5
 const tiny = 'px-1.5 text-slate-400 hover:text-slate-800 disabled:opacity-30';
 
 // The general groups under the two age boxes (any other range: type it in the boxes)
-const AGE_GROUPS: [string, string][] = [['AI picks', ''], ['Young children (5 to 7)', '5-7'], ['Children (8 to 11)', '8-11'], ['Teens (12 to 17)', '12-17'], ['Adults (18+)', '18-99'], ['Everyone', '6-99']];
+const AGE_GROUPS: [string, string][] = [['AI picks', ''], ['Young children (5 to 7)', '5-7'], ['Children (8 to 12)', '8-12'], ['Teens (13 to 17)', '13-17'], ['Adults (18+)', '18-99'], ['Everyone', '6-99']];
 
 export default function NewLessonWizard({ onClose, onCreated, onBlank }: {
   onClose: () => void;

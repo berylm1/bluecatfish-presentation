@@ -7,7 +7,7 @@ import { SlideStatsPanel } from '@/components/editor/LearnerStats';
 import type { SlideStats } from '@/lib/canvas/slideStats';
 import ImageLibrary from '@/components/editor/ImageLibrary';
 import { ElementInspector, SlideInspector } from '@/components/editor/Inspector';
-import { useEditorDeck, blankDeck, blankSlide, cloneSlide, newId, elementsOf, helperView } from '@/components/editor/useEditorDeck';
+import { useEditorDeck, blankDeck, blankSlide, cloneSlide, newId, elementsOf, helperView, layerElements, type Layer } from '@/components/editor/useEditorDeck';
 import SlideCanvas from '@/components/canvas/SlideCanvas';
 import { answersToLookAt, claimKey, factBasis, lessonBasis, slideWarnings, slidesToFactCheck, type Warning } from '@/lib/canvas/checks';
 import { shownWords, speakingOrder } from '@/lib/canvas/queue';
@@ -34,6 +34,7 @@ import { deckAbout, deckSections, findCrossSectionRepeats } from '@/lib/lessonOv
 import { DEFAULT_PDF, type PdfOptions } from '@/components/editor/exportPdf';
 import { DEFAULT_LESSON, type LessonInfo } from '@/lib/canvas/lessons';
 import type { CheckedClaim, Deck, DeckChecks, OrderMove, Slide, SlideElement } from '@/lib/canvas/types';
+import { coverOf } from '@/lib/canvas/cover';
 import { ACTIVITY_GROUPS, SHAPES, VISUAL_GROUPS, activityTemplate, shapeTemplate, visualTemplate } from '@/components/editor/templates';
 import { applyMove, clearRewordedWords, moveDone, moveKey, openMoves, slideName } from '@/lib/canvas/order';
 import SavedVersions from '@/components/editor/SavedVersions';
@@ -251,7 +252,7 @@ function Editor({
   // (the lesson being edited: which recorded clips are in its teacher's voice, lib/canvas/aiFields.ts audioKey)
   enterProfile(profileOf(deck));
   setMathText(usesMath(profileOf(deck)));   // (a math lesson: fractions shown stacked)
-  type Panel = 'props' | 'images' | 'background' | 'repeats' | 'check' | 'ideas' | 'lesson';
+  type Panel = 'props' | 'images' | 'background' | 'activity-picture' | 'repeats' | 'check' | 'ideas' | 'lesson';
   const [panel, setPanelRaw] = useState<Panel>('props');
   // The side panels fold away, so the slide can have the room (remembered in this browser)
   const [leftOpen, setLeftOpen] = useState(true);
@@ -385,7 +386,7 @@ function Editor({
   }, [deck, overflow, repeatedTopics]);
   const allWarnings = useMemo(() => deck.slides.map((_, i) => warningsFor(i)), [deck, warningsFor]);
   // On the helper layer: the helper's own checks (overlaps, text that doesn't fit, ...)
-  const slideWarns = useMemo(() => ed.layer === 'helper'
+  const slideWarns = useMemo(() => ed.layer !== 'main'
     ? [...(overflow[slide.id] ?? []).map((id) => ({ elementId: id, level: 'warn' as const, message: 'Text doesn’t fit its box, even at the smallest size: make the box bigger or the text shorter' })), ...slideWarnings(slide)]
     : allWarnings[slideIdx] ?? [], [ed.layer, overflow, slide, allWarnings, slideIdx]);
   const warnIds = useMemo(() => new Set(slideWarns.filter((w) => w.level === 'warn' && w.elementId).map((w) => w.elementId!)), [slideWarns]);
@@ -717,7 +718,7 @@ function Editor({
   };
 
   const addElement = (el: SlideElement) => {
-    ed.change((d) => { elementsOf(d.slides[slideIdx], ed.layer).push(el); });
+    ed.change((d) => { layerElements(d, slideIdx, ed.layer).push(el); });
     ed.setSelected(el.id);
     setPanel('props');
   };
@@ -792,7 +793,8 @@ function Editor({
     ed.change((d) => {
       const s = d.slides[slideIdx];
       // (was: splice(findIndex) — a missing id (-1) removed the last box instead)
-      if (ed.layer === 'helper') { const h = elementsOf(s, 'helper'); const i = h.findIndex((e) => e.id === id); if (i >= 0) h.splice(i, 1); }
+      if (ed.layer === 'cover') { const c = layerElements(d, slideIdx, 'cover'); const i = c.findIndex((e) => e.id === id); if (i >= 0) c.splice(i, 1); }
+      else if (ed.layer === 'helper') { const h = elementsOf(s, 'helper'); const i = h.findIndex((e) => e.id === id); if (i >= 0) h.splice(i, 1); }
       else s.elements = s.elements.filter((e) => e.id !== id);
     });
     ed.setSelected(null);
@@ -803,7 +805,7 @@ function Editor({
   // element with the same id as a slide element morphs from it.
   const main = ed.mainSlide;
   const helperState = !main?.helper?.elements.length ? (main?.helper?.off ? 'off' : 'none') : main.helper.byAI ? 'ai' : 'yours';
-  const switchLayer = (l: 'main' | 'helper') => { ed.setLayer(l); ed.setSelected(null); };
+  const switchLayer = (l: Layer) => { ed.setLayer(l); ed.setSelected(null); };
   // "Check for repeats": accept a rewrite (an undoable edit), or jump to the slide it's on
   const acceptRepeat = (s: RepeatSuggestion) => {
     if (!applyRepeatFix(structuredClone(deck), s, 'person')) return false;   // that part changed since the check
@@ -1166,7 +1168,8 @@ function Editor({
             onOverview={() => setGridOpen(true)}
             onSplitTopic={askSplit}
             slides={deck.slides}
-            current={slideIdx}
+            current={ed.layer === 'cover' ? -1 : slideIdx}
+            cover={{ slide: coverOf(deck), open: ed.layer === 'cover', own: !!deck.cover?.elements.length, onOpen: () => { switchLayer('cover'); setPanel('props'); } }}
             warnCounts={allWarnings.map((w) => w.filter((x) => x.level === 'warn').length)}
             heat={heat ?? undefined}
             onOpen={(i) => { ed.setSlideIdx(i); ed.setSelected(null); }}
@@ -1205,7 +1208,7 @@ function Editor({
                   </div>
                 )}
               </Menu>
-              <Menu help="hands-on" className={tool} label={handsOnBusy ? 'Making a hands-on slide…' : <><Icon name="hands-on-activity" size={16} /> <span className="hidden @[54rem]:inline">Hands-on</span> <Icon name="chevron-down" size={13} /></>} disabled={!!handsOnBusy} width="w-72">
+              {ed.layer !== 'cover' && <Menu help="hands-on" className={tool} label={handsOnBusy ? 'Making a hands-on slide…' : <><Icon name="hands-on-activity" size={16} /> <span className="hidden @[54rem]:inline">Hands-on</span> <Icon name="chevron-down" size={13} /></>} disabled={!!handsOnBusy} width="w-72">
                 {(close) => (
                   <>
                     <MenuItem onClick={() => { close(); aiHandsOn(); }} hint="The AI makes a hands-on slide from what this slide teaches"><span className="text-violet-700"><Icon name="sparkle" size={14} /> Hands-on slide from this slide</span></MenuItem>
@@ -1217,11 +1220,13 @@ function Editor({
                     ))}
                   </>
                 )}
-              </Menu>
+              </Menu>}
             </div>
             <span className="w-px h-6 bg-slate-300 mx-1 hidden @[32rem]:block" />
             {/* The AI writes this slide again, as asked (violet: the AI's) */}
-            <Menu help="rewrite" className={`${tool} !text-violet-800 hover:!bg-violet-50`} disabled={rewriteBusy} width="w-80" title="The AI writes this slide again, the way you ask"
+            {ed.layer === 'cover' ? (
+              <span className="text-sm text-slate-700 truncate min-w-0 flex-1" data-cover-note><b>Cover</b><span className="hidden @[54rem]:inline">: what people see first, and the lesson’s card on the Presentations page</span></span>
+            ) : <Menu help="rewrite" className={`${tool} !text-violet-800 hover:!bg-violet-50`} disabled={rewriteBusy} width="w-80" title="The AI writes this slide again, the way you ask"
               label={rewriteBusy ? <><span className="w-3.5 h-3.5 rounded-full border-2 border-violet-200 border-t-violet-700 animate-spin" aria-hidden /> Rewriting…</> : <><Icon name="sparkle" size={16} /> <span className="hidden @[54rem]:inline">Rewrite</span> <Icon name="chevron-down" size={13} /></>}>
               {(close) => (
                 <div data-rewrite-menu className="flex flex-col">
@@ -1241,8 +1246,9 @@ function Editor({
                   </form>
                 </div>
               )}
-            </Menu>
+            </Menu>}
             <div className="flex-1" />
+            {ed.layer !== 'cover' && <>
             <div data-help="layers" className="inline-flex shrink-0 rounded-md border border-slate-300 overflow-hidden text-xs whitespace-nowrap" role="tablist" aria-label="Which version">
               <button role="tab" aria-selected={ed.layer === 'main'} onClick={() => switchLayer('main')}
                 className={`px-3 py-1.5 ${ed.layer === 'main' ? 'bg-slate-900 text-white font-semibold' : 'bg-white hover:bg-slate-100 text-slate-700'}`} title="The slide as learners first see it">Main</button>
@@ -1262,8 +1268,9 @@ function Editor({
                 <button className={`${toolIcon} hover:!bg-red-50 hover:!text-red-700`} onClick={noHelper} title="No helper for this slide" aria-label="No helper for this slide"><Icon name="trash" size={16} /></button>
               </span>
             )}
+            </>}
             <div className="flex-1" />
-            <span className={`text-xs text-slate-500 whitespace-nowrap hidden ${ed.layer === 'helper' ? '@[64rem]:inline' : '@[36rem]:inline'}`} title={main?.topic || undefined}><span className="hidden @[54rem]:inline">Slide </span>{slideIdx + 1} of {deck.slides.length}</span>
+            {ed.layer !== 'cover' && <span className={`text-xs text-slate-500 whitespace-nowrap hidden ${ed.layer === 'helper' ? '@[64rem]:inline' : '@[36rem]:inline'}`} title={main?.topic || undefined}><span className="hidden @[54rem]:inline">Slide </span>{slideIdx + 1} of {deck.slides.length}</span>}
             <span className="w-px h-6 bg-slate-300 mx-1 hidden @[32rem]:block" />
             <button className={`${toolIcon} ${rightOpen ? '' : 'bg-slate-200'}`} onClick={() => toggleSide('right')} title={rightOpen ? 'Hide the side panel' : 'Show the side panel'} aria-label="Side panel" aria-pressed={rightOpen}><Icon name="panel-right" size={18} /></button>
           </div></div>
@@ -1363,7 +1370,7 @@ function Editor({
               ['images', 'image', 'Pictures', 'Your library, free pictures and uploads'],
               ['check', 'checklist', 'Review', 'Everything to look at before publishing: facts, pictures, repeats, the idea map'],
             ] as [Panel, IconName, string, string][]).map(([id, icon, name, hint]) => {
-              const on = panel === id || (id === 'images' && panel === 'background') || (id === 'check' && inReview);
+              const on = panel === id || (id === 'images' && (panel === 'background' || panel === 'activity-picture')) || (id === 'check' && inReview);
               const badge = id === 'check' ? checkBadge : 0;
               return (
                 <button key={id} data-help={`tab-${id === 'props' ? 'edit' : id}`} role="tab" aria-selected={on} title={hint} onClick={() => setPanel(id)}
@@ -1454,7 +1461,12 @@ function Editor({
                   placing={placingMark}
                   onPlacePointer={setPlacingMark}
                   about={{ lessonTitle: deck.title, topic: slide.topic }}
+                  onPickPicture={() => setPanel('activity-picture')}
                 />
+              ) : ed.layer === 'cover' ? (
+                <CoverInspector cover={slide} own={!!deck.cover?.elements.length} published={!!live}
+                  update={(p) => ed.updateSlide(p)} onPickBackground={() => setPanel('background')}
+                  onReset={() => { ed.change((d) => { d.cover = undefined; }); ed.setSelected(null); }} />
               ) : (
                 <SlideInspector
                   slide={slide}
@@ -1476,8 +1488,7 @@ function Editor({
                     // the layer being edited (the slide, or its helper): each box takes its grown place
                     const grown = new Map(growMedia(slide).elements.map((e) => [e.id, e]));
                     ed.change((d) => {
-                      const s = d.slides[slideIdx];
-                      for (const el of (ed.layer === 'helper' ? s?.helper?.elements : s?.elements) ?? []) {
+                      for (const el of layerElements(d, slideIdx, ed.layer)) {
                         const g = grown.get(el.id);
                         if (g) Object.assign(el, { x: g.x, y: g.y, w: g.w, h: g.h });
                       }
@@ -1496,9 +1507,13 @@ function Editor({
                   ed.change((d) => { d.checks = { ...d.checks, pictures: {} }; });
                   flash('Press Save: the AI looks at every slide for pictures from the library. Its suggestions come up in the Review tab.');
                 }}
-                mode={panel === 'background' ? 'background' : 'add'}
+                mode={panel === 'background' ? 'background' : panel === 'activity-picture' ? 'activity' : 'add'}
                 onAdd={(img) => {
-                  if (panel === 'background') {
+                  if (panel === 'activity-picture') {
+                    // the selected hands-on box's picture (explore, slider), then back to its settings
+                    if (element?.type === 'activity') ed.updateElement(element.id, { src: img.url, alt: img.description || undefined } as Partial<SlideElement>);
+                    setPanel('props');
+                  } else if (panel === 'background') {
                     ed.updateSlide({ background: { ...slide.background, image: img.url } });
                     setPanel('props');
                   } else {
@@ -1589,7 +1604,7 @@ function Editor({
           <div className="fixed inset-0 z-[1000] bg-black/40 flex items-center justify-center p-6" onClick={() => setPublishAsk(null)}>
             <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg p-6 flex flex-col gap-4" role="alertdialog" aria-labelledby="publish-title" onClick={(e) => e.stopPropagation()}>
               <h2 id="publish-title" className="font-bold text-lg">Publish this lesson?</h2>
-              <p className="text-sm text-slate-600">Learners will see this deck instead of the AI lesson. Checks you&apos;ve already done are remembered: only what changed since needs another look.</p>
+              <p className="text-sm text-slate-600">Learners will see this deck instead of the AI lesson, and it shows on the Presentations page (the home page) with its cover as its card{deck.cover?.elements.length ? '' : ' (a cover made from the lesson’s details: change it under “Cover” at the top of the slides)'}. Checks you&apos;ve already done are remembered: only what changed since needs another look.</p>
               <ul className="text-sm flex flex-col gap-2">
                 {a.warnings > 0
                   ? row('warn', '⚠', <>{a.warnings === 1 ? '1 warning' : `${a.warnings} warnings`} on the slides (marked ⚠)</>)
@@ -1844,6 +1859,33 @@ function ShapePicker({ onAdd }: { onAdd: (el: SlideElement) => void }) {
         <span className="text-slate-500">°</span>
         <button role="menuitem" onClick={() => onAdd(shapeTemplate('angle', deg))} className="ml-auto rounded-md bg-slate-900 text-white px-2 py-0.5 text-xs hover:bg-slate-700">Add</button>
       </div>
+    </div>
+  );
+}
+
+/** The cover's settings (nothing selected on it): its background, and starting it again from the lesson's details */
+function CoverInspector({ cover, own, published, update, onPickBackground, onReset }: {
+  cover: Slide; own: boolean; published: boolean;
+  update: (patch: Partial<Slide>) => void; onPickBackground: () => void; onReset: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-3 text-sm text-slate-700" data-cover-inspector>
+      <div>
+        <h3 className="font-bold text-slate-900 text-base">Cover</h3>
+        <p className="mt-1 text-xs text-slate-600">What people see first when they open the lesson (above its Start button), and the picture on its card on the Presentations page.
+          {published ? ' Changes show there when you publish.' : ' The lesson shows on the Presentations page once it’s published.'}</p>
+      </div>
+      <p className="text-xs text-slate-600">Click a box to change it, or add text and pictures with the buttons above. {own ? '' : 'This one is made from the lesson’s name, its one line and its first picture, until you change it.'}</p>
+      <div>
+        <span className="block text-xs font-bold text-slate-700 mb-1">Background</span>
+        <div className="flex items-center gap-2">
+          <input type="color" value={/^#[0-9a-f]{6}$/i.test(cover.background?.color ?? '') ? cover.background!.color! : '#0f172a'} aria-label="Background colour"
+            onChange={(e) => update({ background: { ...cover.background, color: e.target.value } })} className="h-8 w-10 cursor-pointer rounded border border-slate-300" />
+          <button className="px-2 py-1 rounded-md border border-slate-400 bg-white hover:bg-slate-100 text-xs font-semibold" onClick={onPickBackground}>Use a picture</button>
+          {cover.background?.image && <button className="text-xs underline text-slate-500 hover:text-slate-800" onClick={() => update({ background: { color: cover.background?.color } })}>No picture</button>}
+        </div>
+      </div>
+      {own && <button className="self-start px-2 py-1 rounded-md border border-slate-400 bg-white hover:bg-slate-100 text-xs font-semibold" onClick={onReset}>Start again from the lesson’s details</button>}
     </div>
   );
 }

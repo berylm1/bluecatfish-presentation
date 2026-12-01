@@ -23,7 +23,10 @@ export default function SlideList({
   onDelete,
   onSplitTopic,
   onOverview,
+  cover,
 }: {
+  /** The lesson's cover (lib/canvas/cover.ts), above the slides */
+  cover?: { slide: Slide; open: boolean; own: boolean; onOpen: () => void };
   /** Every slide at once, to reorder (the overview grid) */
   onOverview?: () => void;
   /** "Split this topic" for a long one (its first slide's index) */
@@ -67,6 +70,16 @@ export default function SlideList({
         {slides.length} slides · <b className="text-slate-900">{formatLength(length.total)}</b>
       </div>
       <div className="flex flex-col gap-1 overflow-y-auto pr-1 pb-8">
+        {cover && (
+          <div data-cover-item>
+            <div className="mt-1 mb-1 px-1 text-xs font-bold text-slate-700" title="What people see first, and the lesson’s card on the Presentations page">Cover{!cover.own && <span className="font-medium text-slate-500"> · made from the lesson’s details</span>}</div>
+            <div onClick={cover.onOpen} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') cover.onOpen(); }} aria-label="Edit the cover"
+              className={`flex gap-1.5 items-start cursor-pointer rounded-md p-1 ${cover.open ? 'bg-white ring-2 ring-slate-900 shadow-sm' : 'hover:bg-slate-200'}`}>
+              <span className="text-xs font-semibold text-slate-600 w-4 text-right pt-0.5" aria-hidden>★</span>
+              <div className="flex-1 pointer-events-none"><SlideCanvas slide={cover.slide} width="100%" shadow={false} /></div>
+            </div>
+          </div>
+        )}
         {slides.map((s, i) => (
           <div key={s.id}>
             {(i === 0 || topics[i] !== topics[i - 1]) && (

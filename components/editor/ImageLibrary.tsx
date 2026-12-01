@@ -26,8 +26,8 @@ export default function ImageLibrary({
   kb?: string;
   /** The lesson being edited: its knowledge bases' pictures (and the shared ones) */
   lesson?: string;
-  /** 'background': picking a slide background instead of adding an element */
-  mode?: 'add' | 'background';
+  /** 'background': picking a slide background instead of adding an element; 'activity': a hands-on box's picture */
+  mode?: 'add' | 'background' | 'activity';
   /** "Find a picture for this slide": what the slide says, its topic and the pictures already on it */
   slide?: { words: string; topic?: string; has: string[] };
 }) {
@@ -136,6 +136,7 @@ export default function ImageLibrary({
             className={`flex-1 py-2 ${n ? 'border-l border-slate-400' : ''} ${tab === id ? 'bg-slate-900 text-white' : 'bg-white text-slate-800 hover:bg-slate-100'}`}>{name}</button>
         ))}
       </div>
+      {mode === 'activity' && <p className="text-xs font-semibold text-slate-900 bg-cyan-50 border border-cyan-300 rounded-md px-2 py-1.5" data-pick-for-activity>Click a picture to use it in the hands-on box.</p>}
       {mode === 'background' && <p className="text-xs font-semibold text-slate-900 bg-slate-100 border border-slate-300 rounded-md px-2 py-1.5">Click a picture to use it as this slide’s background.</p>}
 
       {tab === 'mine' && (

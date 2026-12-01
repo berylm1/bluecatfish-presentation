@@ -27,7 +27,7 @@ export async function DELETE(req: Request) {
   const { id } = await req.json().catch(() => null) ?? {};
   if (!isLessonId(id)) return NextResponse.json({ error: 'Bad lesson' }, { status: 400 });
   if (id === DEFAULT_LESSON.id) {
-    return NextResponse.json({ error: `“${DEFAULT_LESSON.title}” is the lesson the home page plays, so it can’t be deleted. You can take its live deck down instead.` }, { status: 400 });
+    return NextResponse.json({ error: `“${DEFAULT_LESSON.title}” is the main lesson (the first on the Presentations page), so it can’t be deleted. You can take its live deck down instead.` }, { status: 400 });
   }
   const warning = await deleteLesson(id);
   return NextResponse.json({ ok: true, warning });

@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from 'react';
 import type { Deck, Slide, SlideElement } from '@/lib/canvas/types';
 import { applyPatches, type Patch } from '@/lib/canvas/aiFields';
+import { coverOf, defaultCover } from '@/lib/canvas/cover';
 
 // The deck being edited, with undo/redo. Typing and dragging are grouped:
 // changes with the same `group` in quick succession make one undo step.
@@ -38,16 +39,29 @@ export function cloneSlide(slide: Slide): Slide {
   return copy;
 }
 
-/** Which version of the slide is being edited: the slide, or its helper (what it morphs into when a learner is lost). */
-export type Layer = 'main' | 'helper';
+/** Which version of the slide is being edited: the slide, or its helper (what it morphs into when a learner is lost);
+ *  or 'cover', the lesson's cover (lib/canvas/cover.ts), whichever slide is open */
+export type Layer = 'main' | 'helper' | 'cover';
 
 /** The elements a layer edits; editing the helper by hand makes it a person's (the AI won't redraft it). */
-export function elementsOf(s: Slide, layer: Layer): SlideElement[] {
+export function elementsOf(s: Slide, layer: Exclude<Layer, 'cover'>): SlideElement[] {
   if (layer === 'main') return s.elements;
   s.helper ??= { elements: [] };
   s.helper.byAI = undefined;
   s.helper.off = undefined;
   return s.helper.elements;
+}
+
+/** The elements being edited on any layer: the open slide's, its helper's, or the cover's (made from the lesson's
+ *  details the first time it's changed) */
+export function layerElements(d: Deck, slideIdx: number, layer: Layer): SlideElement[] {
+  if (layer === 'cover') return coverToEdit(d).elements;
+  return elementsOf(d.slides[Math.min(slideIdx, d.slides.length - 1)], layer);
+}
+/** The cover, made the lesson's own (from its details) so it can be changed */
+export function coverToEdit(d: Deck): Slide {
+  if (!d.cover?.elements.length) d.cover = defaultCover(d);
+  return d.cover;
 }
 
 /** The helper as a slide (for the canvas): same background, its own elements. */
@@ -112,6 +126,7 @@ export function useEditorDeck(initial: Deck) {
     deckRef.current = d;
     setDeck(d);
     setSlideIdx(0);
+    setLayer('main');
     setSelected(null);
     setDirty(markDirty);
   }, []);
@@ -155,26 +170,31 @@ export function useEditorDeck(initial: Deck) {
 
   const mainSlide = deck.slides[Math.min(slideIdx, deck.slides.length - 1)];
   // On the helper layer the canvas, inspector and tools all work on the helper
-  const slide = layer === 'helper' && mainSlide ? helperView(mainSlide) : mainSlide;
+  const slide = layer === 'cover' ? coverOf(deck) : layer === 'helper' && mainSlide ? helperView(mainSlide) : mainSlide;
   const element: SlideElement | null = slide?.elements.find((e) => e.id === selected) ?? null;
 
   /** Change the selected element (or any element on the current slide by id). */
   const updateElement = useCallback((id: string, patch: Partial<SlideElement>, group?: string) => {
     change((d) => {
-      const s = d.slides[Math.min(slideIdx, d.slides.length - 1)];
-      const el = elementsOf(s, layer).find((e) => e.id === id);
+      const el = layerElements(d, slideIdx, layer).find((e) => e.id === id);
       if (el) Object.assign(el, patch);
     }, group ?? `el:${layer}:${id}:${Object.keys(patch).join(',')}`);
   }, [change, slideIdx, layer]);
 
   const updateSlide = useCallback((patch: Partial<Slide>, group?: string) => {
     change((d) => {
-      Object.assign(d.slides[Math.min(slideIdx, d.slides.length - 1)], patch);
-    }, group ?? `slide:${slideIdx}:${Object.keys(patch).join(',')}`);
-  }, [change, slideIdx]);
+      Object.assign(layer === 'cover' ? coverToEdit(d) : d.slides[Math.min(slideIdx, d.slides.length - 1)], patch);
+    }, group ?? `slide:${layer === 'cover' ? 'cover' : slideIdx}:${Object.keys(patch).join(',')}`);
+  }, [change, slideIdx, layer]);
+
+  // Opening a slide leaves the cover
+  const openSlide = useCallback((v: number | ((i: number) => number)) => {
+    setLayer((l) => (l === 'cover' ? 'main' : l));
+    setSlideIdx(v);
+  }, []);
 
   return {
-    deck, slide, mainSlide, slideIdx, setSlideIdx, element, selected, setSelected, layer, setLayer,
+    deck, slide, mainSlide, slideIdx, setSlideIdx: openSlide, element, selected, setSelected, layer, setLayer,
     dirty, setDirty, change, undo, redo, reset, updateElement, updateSlide, applyRemote, mergeRemote, annotate,
     canUndo: past.current.length > 0, canRedo: future.current.length > 0,
   };
