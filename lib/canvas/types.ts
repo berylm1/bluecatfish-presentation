@@ -88,6 +88,8 @@ export interface ChartElement extends ElementBase {
   unit?: string;
   /** What the chart shows, in words (screen readers; the spoken words are written from it) */
   alt?: string;
+  /** Its own colours, in order ("#rrggbb"; any not set: the usual ones, components/canvas/palette.ts) */
+  colors?: string[];
 }
 
 /**
@@ -119,6 +121,8 @@ export interface DiagramElement extends ElementBase {
   parts?: number;
   /** graph: the points are joined by a line */
   connect?: boolean;
+  /** Its own colours, in order: the columns, the steps… ("#rrggbb"; any not set: the usual ones) */
+  colors?: string[];
 }
 
 /**
@@ -138,6 +142,8 @@ export interface ActivityElement extends ElementBase {
   kind: 'sort' | 'order' | 'cards' | 'hotspots' | 'slider' | 'answer' | 'blank' | 'match';
   /** What to do, shown at the top of the box ("Drag each fish to where it came from") */
   prompt?: string;
+  /** Its own colours, in order: the groups, the cards… ("#rrggbb"; any not set: the usual ones) */
+  colors?: string[];
   groups?: string[];
   items?: { text: string; back?: string; group?: number; x?: number; y?: number }[];
   src?: string;

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { ActivityElement } from '@/lib/canvas/types';
 import { contentRect } from '@/lib/canvas/laser';
-import { PALETTE } from './Visuals';
+import { colorAt } from './palette';
 import { activityReady } from '@/lib/canvas/queue';
 import { answerMatches, parseNumber } from '@/lib/canvas/answerMatch';
 import { learnerHeaders } from '@/lib/learnerSession';
@@ -340,11 +340,11 @@ function Sort({ el, kit }: { el: ActivityElement; kit: Kit }) {
             onClick={() => { if (kit.interactive && selected !== null) attempt(selected, b); }}
             onKeyDown={(e) => { if (e.key === 'Enter' && kit.interactive && selected !== null) attempt(selected, b); }}
             style={{
-              flex: 1, borderRadius: '1.6cqh', border: `0.45cqh dashed ${wrong?.bin === b ? '#e11d48' : PALETTE[b % PALETTE.length]}`,
-              background: wrong?.bin === b ? 'rgba(225,29,72,0.08)' : `${PALETTE[b % PALETTE.length]}12`, padding: '1cqh', display: 'flex', flexDirection: 'column',
+              flex: 1, borderRadius: '1.6cqh', border: `0.45cqh dashed ${wrong?.bin === b ? '#e11d48' : colorAt(el, b)}`,
+              background: wrong?.bin === b ? 'rgba(225,29,72,0.08)' : `${colorAt(el, b)}12`, padding: '1cqh', display: 'flex', flexDirection: 'column',
               gap: '0.8cqh', alignItems: 'center', cursor: kit.interactive && selected !== null ? 'pointer' : 'default', transition: 'background 200ms',
             }}>
-            <div data-bin={b} style={{ fontSize: '3.8cqh', fontWeight: 900, color: PALETTE[b % PALETTE.length] }}>{typeset(g)}</div>
+            <div data-bin={b} style={{ fontSize: '3.8cqh', fontWeight: 900, color: colorAt(el, b) }}>{typeset(g)}</div>
             {items.map((it, i) => placed[i] !== b ? null : finn?.item === i ? (
               // Finn's pick: his badge, and the learner can drag it out to where it really goes
               <button key={i} type="button" disabled={!kit.interactive} data-bin={b} data-finn-pick=""
@@ -353,7 +353,7 @@ function Sort({ el, kit }: { el: ActivityElement; kit: Kit }) {
                 <Icon name="raised-hand" /> {typeset(it.text)}
               </button>
             ) : (
-              <div key={i} data-bin={b} style={chip(PALETTE[b % PALETTE.length], { animation: 'pop-in 350ms ease both', fontSize: '3.2cqh' })}><Icon name="check-mark" /> {typeset(it.text)}</div>
+              <div key={i} data-bin={b} style={chip(colorAt(el, b), { animation: 'pop-in 350ms ease both', fontSize: '3.2cqh' })}><Icon name="check-mark" /> {typeset(it.text)}</div>
             ))}
           </div>
         ))}
@@ -579,7 +579,7 @@ function Match({ el, kit }: { el: ActivityElement; kit: Kit }) {
   const cell = (on: boolean, done: number | null, bad = false): CSSProperties => ({
     flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '0.6cqh 1.6cqh', borderRadius: '1.6cqh', fontWeight: 800, lineHeight: 1.12,
     fontSize: `${Math.max(2.8, Math.min(4.4, 26 / items.length))}cqh`, cursor: done === null && kit.interactive ? 'pointer' : 'default', color: done !== null ? '#fff' : INK,
-    background: done !== null ? PALETTE[done % PALETTE.length] : on ? '#cffafe' : '#fff', border: `0.4cqh solid ${bad ? '#dc2626' : done !== null ? PALETTE[done % PALETTE.length] : on ? '#0891b2' : '#94a3b8'}`,
+    background: done !== null ? colorAt(el, done) : on ? '#cffafe' : '#fff', border: `0.4cqh solid ${bad ? '#dc2626' : done !== null ? colorAt(el, done) : on ? '#0891b2' : '#94a3b8'}`,
   });
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', gap: '6%', padding: '0 2%' }} data-match>
@@ -707,7 +707,7 @@ function Cards({ el, kit }: { el: ActivityElement; kit: Kit }) {
             style={{ position: 'relative', border: 0, padding: 0, background: 'none', cursor: kit.interactive && !open ? 'pointer' : 'default', borderRadius: '1.6cqh',
               ...(kit.hint && !open ? glow(true) : {}) }}>
             <div style={{ position: 'absolute', inset: 0, transformStyle: 'preserve-3d', transition: 'transform 600ms cubic-bezier(0.4, 0.2, 0.2, 1)', transform: open ? 'rotateY(180deg)' : 'none' }}>
-              <FitBox fitKey={`${it.text}|${items.length}`} style={{ ...face, background: PALETTE[i % PALETTE.length], color: '#fff', fontWeight: 800, boxShadow: '0 0.8cqh 2cqh rgba(15,23,42,0.18)' }}>
+              <FitBox fitKey={`${it.text}|${items.length}`} style={{ ...face, background: colorAt(el, i), color: '#fff', fontWeight: 800, boxShadow: '0 0.8cqh 2cqh rgba(15,23,42,0.18)' }}>
                 {typeset(it.text)}<span aria-hidden style={{ position: 'absolute', right: '1.2cqh', bottom: '0.8cqh', fontSize: '2.2cqh', opacity: 0.8 }}><Icon name="repeat" /></span>
                 {finn?.item === i && (
                   // Finn's sticky note: his (wrong) guess, before the learner checks
@@ -716,7 +716,7 @@ function Cards({ el, kit }: { el: ActivityElement; kit: Kit }) {
                     animation: 'pop-in 450ms ease both' }}><Icon name="raised-hand" /> Finn: “{finn.guess}”</span>
                 )}
               </FitBox>
-              <FitBox fitKey={`${it.back ?? it.text}|${items.length}|${finn?.item === i}`} style={{ ...face, background: '#fff', color: INK, fontWeight: 700, transform: 'rotateY(180deg)', border: `0.45cqh solid ${PALETTE[i % PALETTE.length]}` }}>
+              <FitBox fitKey={`${it.back ?? it.text}|${items.length}|${finn?.item === i}`} style={{ ...face, background: '#fff', color: INK, fontWeight: 700, transform: 'rotateY(180deg)', border: `0.45cqh solid ${colorAt(el, i)}` }}>
                 <span>
                   {typeset(it.back ?? it.text)}
                   {finn?.item === i && <span style={{ display: 'block', marginTop: '0.8cqh', fontSize: '2.4cqh', fontWeight: 600, color: '#b45309' }}><Icon name="raised-hand" /> Finn guessed “{finn.guess}”</span>}

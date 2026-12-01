@@ -1,4 +1,4 @@
-import type { ActivityElement, BankQuestion, Deck, OrderMove, PictureIdea, Pointer, QuizQuestion, Slide, SlideElement, SlideHelper } from './types';
+import type { ActivityElement, BankQuestion, Deck, DeckConcepts, OrderMove, PictureIdea, Pointer, QuizQuestion, Slide, SlideElement, SlideHelper } from './types';
 import { activityReady, shownWords, spokenText } from './queue';
 import { introBasis, introText, startsTopic } from './intro';
 import { voiceFor } from '@/lib/voice';
@@ -108,11 +108,18 @@ export function needsHelper(slide: Slide): boolean {
   if (!slide.elements.some(speaksAtAll)) return false;   // nothing taught here (a title card): no helper
   if (slide.elements.some((e) => e.type === 'activity')) return false;   // a hands-on slide is already the other way to see it
   if (!h || !h.elements.length) return true;
+  // an AI draft that is only a title (nothing to read or hear: useless in the lesson): drafted again
+  if (h.byAI && !helperUseful(h.elements)) return true;
   // an AI draft with nothing to say (only silent boxes): drafted again (it sat silent in the lesson)
   // (only while it has a box that could speak, so it isn't drafted again and again)
   if (h.byAI && !h.elements.some((e) => speaksAtAll(e) && (e.say?.trim() || sayBasis(e)))
     && h.elements.some((e) => (e.type === 'text' && e.style !== 'title') || (e.type === 'image' && !!e.alt))) return true;
   return !!h.byAI && h.from !== fingerprint(slideBasis(slide));
+}
+
+/** A helper worth showing: something besides a title (a text box, a picture, a chart…), not only a heading */
+export function helperUseful(elements: SlideElement[]): boolean {
+  return elements.some((e) => !(e.type === 'text' && (e.style === 'title' || !e.text.trim())));
 }
 
 /** The helper's elements (empty when there's none). */
@@ -227,6 +234,15 @@ export const bankBasis = (deck: Deck, topic: string) =>
  * Topics whose questions need writing (none yet, or the topic's slides changed since), and topics
  * no longer in the lesson that still have AI-written questions (to be cleared)
  */
+/**
+ * The idea map (the Review tab's Idea map) for a lesson that has never had one: drafted once the class questions are
+ * written, so each question gets its idea too. A lesson with a map, even an emptied one, is left as it is.
+ * (Was: only drafted when someone pressed "Draft with AI", so a lesson the AI made had none.)
+ */
+export function needsConcepts(deck: Deck): boolean {
+  return !deck.concepts && deck.slides.length >= 2 && !/^blue-catfish/.test(deck.lessonId);
+}
+
 export function needsBank(deck: Deck): string[] {
   if (deck.bank?.off) return [];
   const topics = bankTopics(deck);
@@ -277,6 +293,8 @@ export interface Todo {
   bank: number;
   /** Slides whose picture check needs doing */
   pictures: number;
+  /** The idea map, never drafted */
+  concepts: number;
   topics: number;
   say: number;
   plain: number;
@@ -284,7 +302,7 @@ export interface Todo {
 }
 
 export function countTodo(deck: Deck): Todo {
-  const t: Todo = { helpers: 0, pointers: 0, intros: 0, captions: 0, answers: 0, quiz: needsQuiz(deck) ? 1 : 0, order: needsOrderCheck(deck) ? 1 : 0, bank: needsBank(deck).length, pictures: deck.slides.filter((sl) => needsPictureCheck(deck, sl)).length, topics: 0, say: 0, plain: 0, audio: 0 };
+  const t: Todo = { helpers: 0, pointers: 0, intros: 0, captions: 0, answers: 0, quiz: needsQuiz(deck) ? 1 : 0, order: needsOrderCheck(deck) ? 1 : 0, bank: needsBank(deck).length, concepts: needsConcepts(deck) ? 1 : 0, pictures: deck.slides.filter((sl) => needsPictureCheck(deck, sl)).length, topics: 0, say: 0, plain: 0, audio: 0 };
   // The bank's answer slides speak (no plain versions: they're answers)
   for (const { el } of bankElements(deck)) {
     if (needsSay(el)) t.say++;
@@ -317,7 +335,7 @@ export function countTodo(deck: Deck): Todo {
   return t;
 }
 
-export const todoTotal = (t: Todo) => t.helpers + t.pointers + t.intros + t.captions + t.answers + t.quiz + t.order + t.bank + t.pictures + t.topics + t.say + t.plain + t.audio;
+export const todoTotal = (t: Todo) => t.helpers + t.pointers + t.intros + t.captions + t.answers + t.quiz + t.order + t.bank + t.concepts + t.pictures + t.topics + t.say + t.plain + t.audio;
 
 /* -------------------------------------------------------- applying */
 
@@ -333,6 +351,8 @@ export type Patch =
   | (At & { kind: 'answerCheck'; from: string; items?: ActivityElement['items']; slider?: ActivityElement['slider']; check: NonNullable<ActivityElement['answerCheck']> })
   /** The quiz pool, checked against the lesson `from`; only onto the questions it started from (`prev`, quizKey) */
   | { slideId: ''; kind: 'quiz'; from: string; prev: string; questions: QuizQuestion[] }
+  /** The idea map, for a lesson that had none */
+  | { slideId: ''; kind: 'concepts'; concepts: DeckConcepts }
   /** The story-order check's suggestions, for the lesson as it was (`from`, orderBasis) */
   | { slideId: ''; kind: 'order'; from: string; at: string; why?: string; moves: OrderMove[] }
   /** The picture check of a slide as it was (`from`, pictureBasis): the pictures it suggests, or none */
@@ -359,6 +379,11 @@ export function applyPatches(deck: Deck, patches: Patch[]): number {
         deck.quiz = { questions: structuredClone(p.questions), from: p.from };
         applied++;
       }
+      continue;
+    }
+    if (p.kind === 'concepts') {
+      // (still none: someone may have drafted or made one meanwhile)
+      if (!deck.concepts) { deck.concepts = structuredClone(p.concepts); applied++; }
       continue;
     }
     if (p.kind === 'order') {

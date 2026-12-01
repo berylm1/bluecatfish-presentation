@@ -24,6 +24,9 @@ const primary = 'px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-700 text-white
 const secondary = 'px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-sm';
 const tiny = 'px-1.5 text-slate-400 hover:text-slate-800 disabled:opacity-30';
 
+// The general groups under the two age boxes (any other range: type it in the boxes)
+const AGE_GROUPS: [string, string][] = [['AI picks', ''], ['Young children (5 to 7)', '5-7'], ['Children (8 to 11)', '8-11'], ['Teens (12 to 17)', '12-17'], ['Adults (18+)', '18-99'], ['Everyone', '6-99']];
+
 export default function NewLessonWizard({ onClose, onCreated, onBlank }: {
   onClose: () => void;
   /** The new lesson, made and drafted: the editor opens it */
@@ -35,6 +38,13 @@ export default function NewLessonWizard({ onClose, onCreated, onBlank }: {
   const [topic, setTopic] = useState('');
   const [material, setMaterial] = useState('');
   const [ages, setAges] = useState<string>(AI);         // "10-14", or AI
+  const [ageFrom, ageTo] = ages ? ages.split('-') : ['', ''];
+  // (either box on its own: the other follows, so the range is never upside down)
+  const setAgeRange = (from: string, to: string) => {
+    if (!from && !to) return setAges(AI);
+    const a = from || to, b = to || from;
+    setAges(`${a}-${b}`);
+  };
   const [minutes, setMinutes] = useState<string>(AI);
   const [subject, setSubject] = useState('');
   const [language, setLanguage] = useState('English');
@@ -90,7 +100,8 @@ export default function NewLessonWizard({ onClose, onCreated, onBlank }: {
 
   const propose = async (avoid?: string) => {
     setError(''); setBusy(avoid ? 'Thinking of another version…' : 'Planning the lesson…');
-    const [ageMin, ageMax] = ages ? ages.split('-').map(Number) : [undefined, undefined];
+    const [lo, hi] = ages ? ages.split('-').map((v) => Math.min(99, Math.max(3, Math.round(Number(v)) || 10))) : [undefined, undefined];
+    const [ageMin, ageMax] = lo !== undefined && hi !== undefined ? [Math.min(lo, hi), Math.max(lo, hi)] : [undefined, undefined];
     try {
       const res = await fetch('/api/editor/outline', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -213,10 +224,22 @@ export default function NewLessonWizard({ onClose, onCreated, onBlank }: {
             <div className="grid grid-cols-2 gap-x-4">
               <div>
                 <label className={lbl}>Ages</label>
-                <select className={box} value={ages} onChange={(e) => setAges(e.target.value)}>
-                  <option value={AI}>AI picks</option>
-                  {['6-8', '8-10', '10-12', '10-14', '12-14', '14-16', '16-18'].map((a) => <option key={a} value={a}>{a.replace('-', ' to ')}</option>)}
-                </select>
+                {/* any range in the two boxes, or one of the groups (empty boxes: the AI picks) */}
+                <div className="flex items-center gap-1.5" data-ages>
+                  <input className={`${box} !w-20`} type="number" min={3} max={99} placeholder="AI" aria-label="Youngest" value={ageFrom}
+                    onChange={(e) => setAgeRange(e.target.value, ageTo)} />
+                  <span className="text-sm text-slate-500">to</span>
+                  <input className={`${box} !w-20`} type="number" min={3} max={99} placeholder="AI" aria-label="Oldest" value={ageTo}
+                    onChange={(e) => setAgeRange(ageFrom, e.target.value)} />
+                </div>
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {AGE_GROUPS.map(([name, range]) => (
+                    <button key={name} type="button" onClick={() => setAges(range)}
+                      className={`rounded-full border px-2 py-0.5 text-xs ${ages === range ? 'bg-slate-900 text-white border-slate-900' : 'border-slate-300 text-slate-600 hover:bg-slate-100'}`}>
+                      {name}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div>
                 <label className={lbl}>About how long</label>

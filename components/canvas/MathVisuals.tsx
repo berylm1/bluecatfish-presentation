@@ -11,7 +11,7 @@ import { parseFraction, typeset } from '@/lib/mathText';
  * always a fraction).
  */
 
-const PALETTE = ['#2563eb', '#f97316', '#16a34a', '#a855f7', '#e11d48', '#0891b2', '#ca8a04', '#475569'];
+import { colorAt } from './palette';
 const INK = '#0f172a';
 const SOFT = '#334155';
 const LINE = '#64748b';
@@ -73,7 +73,7 @@ export function NumberLine({ el }: { el: DiagramElement }) {
         </div>
       ))}
       {el.items.map((it, i) => {
-        const color = it.color ?? PALETTE[i % PALETTE.length];
+        const color = colorAt(el, i, it.color);
         const up = level.get(i) ?? 0;
         return (
           <div key={i} data-point={it.value}>
@@ -105,7 +105,7 @@ export function FractionBars({ el }: { el: DiagramElement }) {
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '2.2cqh', padding: '0 1%' }} data-math="fraction">
       {rows.map((r, i) => {
-        const color = r.it.color ?? PALETTE[i % PALETTE.length];
+        const color = colorAt(el, i, r.it.color);
         return (
           <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '2%', minHeight: 0, flex: `0 1 ${Math.min(22, 70 / rows.length)}cqh`, animation: pop(i, 100) }}>
             <div style={{ width: '13%', textAlign: 'right', fontSize: '5.4cqh', fontWeight: 900, color, flexShrink: 0, lineHeight: 1 }}>{math(r.it.label)}</div>
@@ -174,7 +174,7 @@ export function Graph({ el }: { el: DiagramElement }) {
         <line x1={px(0)} y1={T} x2={px(0)} y2={B} stroke={LINE} strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
         {el.connect && lines.map((l, k) => l.pts.length > 1 && (
           <g key={k} style={{ animation: `reveal-x 1100ms ease-out ${300 + k * 500}ms both` }}>
-            <path d={[...l.pts].sort((a, b) => a.x - b.x).map((p, i) => `${i ? 'L' : 'M'}${px(p.x)},${py(p.y)}`).join(' ')} fill="none" stroke={PALETTE[k % PALETTE.length]} strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            <path d={[...l.pts].sort((a, b) => a.x - b.x).map((p, i) => `${i ? 'L' : 'M'}${px(p.x)},${py(p.y)}`).join(' ')} fill="none" stroke={colorAt(el, k)} strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
           </g>
         ))}
       </svg>
@@ -187,13 +187,13 @@ export function Graph({ el }: { el: DiagramElement }) {
         <div data-graph-key style={{ position: 'absolute', left: `${L + 2}%`, top: `${T}%`, display: 'flex', flexDirection: 'column', gap: '0.5cqh', background: 'rgba(255,255,255,0.85)', borderRadius: '0.8cqh', padding: '0.6cqh 1cqh' }}>
           {lines.map((l, k) => (
             <span key={k} style={{ display: 'flex', alignItems: 'center', gap: '0.8cqh', fontSize: '2.8cqh', fontWeight: 800, color: INK, whiteSpace: 'nowrap' }}>
-              <span aria-hidden style={{ width: '3.4cqh', height: '0.8cqh', borderRadius: '1cqh', background: PALETTE[k % PALETTE.length] }} />{l.name || `Line ${k + 1}`}
+              <span aria-hidden style={{ width: '3.4cqh', height: '0.8cqh', borderRadius: '1cqh', background: colorAt(el, k) }} />{l.name || `Line ${k + 1}`}
             </span>
           ))}
         </div>
       )}
       {lines.flatMap((l, k) => l.pts.map((p, i) => {
-        const color = p.color ?? (el.connect || many ? PALETTE[k % PALETTE.length] : PALETTE[i % PALETTE.length]);
+        const color = p.color ?? (el.connect || many ? colorAt(el, k) : colorAt(el, i));
         // (with several lines the key names them: only a point with a name of its own is labelled)
         const show = many ? !plain(p) && p.label !== l.name : !plain(p) || pts.length <= 6;
         return (
@@ -248,7 +248,7 @@ export function Worked({ el, active }: { el: DiagramElement; active: boolean }) 
             style={{ display: 'flex', alignItems: 'center', gap: '2%', opacity: visible ? 1 : 0, transform: visible ? 'none' : 'translateY(1.2cqh)',
               transition: 'opacity 450ms ease, transform 450ms ease', animation: timed ? undefined : pop(i),
               background: last ? '#f0fdf4' : '#fff', border: `0.45cqh solid ${last ? '#16a34a' : '#cbd5e1'}`, borderRadius: '1.4cqh', padding: '1.1cqh 1.8cqh', boxShadow: '0 0.4cqh 1.2cqh rgba(15,23,42,0.08)' }}>
-            <span aria-hidden style={{ width: '5cqh', height: '5cqh', borderRadius: '50%', background: last ? '#16a34a' : PALETTE[0], color: '#fff', fontSize: '2.8cqh', fontWeight: 900,
+            <span aria-hidden style={{ width: '5cqh', height: '5cqh', borderRadius: '50%', background: last ? '#16a34a' : colorAt(el, 0), color: '#fff', fontSize: '2.8cqh', fontWeight: 900,
               display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{last ? '✓' : i + 1}</span>
             <span style={{ fontSize: `${size}cqh`, fontWeight: 800, color: INK, lineHeight: 1.25, flex: '1 1 auto', minWidth: 0 }}>{math(it.label)}</span>
             {it.detail && <span style={{ fontSize: `${Math.max(2.6, size * 0.56)}cqh`, color: SOFT, lineHeight: 1.2, flex: '0 1 34%', textAlign: 'right' }}>{math(it.detail)}</span>}

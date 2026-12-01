@@ -13,7 +13,7 @@ import { typeset } from '@/lib/mathText';
  * Like the other visuals they draw themselves in, and sizes are in slide units (cqh).
  */
 
-const PALETTE = ['#2563eb', '#f97316', '#16a34a', '#a855f7', '#e11d48', '#0891b2', '#ca8a04', '#475569'];
+import { colorAt } from './palette';
 const INK = '#0f172a';
 const SOFT = '#334155';
 const pop = (i: number, base = 150) => `pop-in 500ms cubic-bezier(0.34, 1.4, 0.64, 1) ${base + i * 220}ms both`;
@@ -27,7 +27,7 @@ export function AreaModel({ el }: { el: DiagramElement }) {
   const cols = Math.max(1, Math.min(30, Math.round(el.to ?? 4)));
   const shaded = el.parts === undefined ? rows * cols : Math.max(0, Math.min(rows * cols, el.parts));
   const caption = el.items[0]?.label;
-  const color = el.items[0]?.color ?? PALETTE[0];
+  const color = colorAt(el, 0, el.items[0]?.color);
   // (each square the same size, as big as the box allows: the grid keeps its shape)
   return (
     <div style={{ ...wrap, flexDirection: 'column', gap: '2cqh' }} data-math="area">
@@ -62,7 +62,7 @@ export function Clocks({ el }: { el: DiagramElement }) {
       {faces.map((it, i) => {
         const t = clockTime(it.label) ?? { h: 0, m: 0 };
         const minute = t.m * 6, hour = t.h * 30 + t.m / 2;
-        const color = it.color ?? PALETTE[i % PALETTE.length];
+        const color = colorAt(el, i, it.color);
         return (
           <div key={i} style={{ flex: '1 1 0', maxWidth: '30%', minWidth: 0, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '1.6cqh', animation: pop(i) }}>
             <svg viewBox="0 0 100 100" style={{ width: '100%', maxHeight: '70%', minHeight: 0 }} aria-hidden>
@@ -143,7 +143,7 @@ export function Shapes({ el }: { el: DiagramElement }) {
   return (
     <div style={{ ...wrap, gap: '4%' }} data-math="shape">
       {list.map((it, i) => {
-        const color = it.color ?? PALETTE[i % PALETTE.length];
+        const color = colorAt(el, i, it.color);
         const isAngle = /angle/i.test(it.label) && !/triangle|rectangle/i.test(it.label);
         const deg = Math.max(1, Math.min(180, it.value ?? 90));
         const s = shapePath(it.label);
@@ -191,7 +191,7 @@ export function Table({ el }: { el: DiagramElement }) {
               {Array.from({ length: cols }, (_, c) => {
                 const Cell = i === 0 ? 'th' : 'td';
                 return (
-                  <Cell key={c} style={{ padding: `${size * 0.28}cqh 1.2cqh`, fontSize: `${size}cqh`, fontWeight: i === 0 ? 900 : 600, color: i === 0 ? '#fff' : INK, background: i === 0 ? PALETTE[0] : i % 2 ? '#fff' : '#f1f5f9',
+                  <Cell key={c} style={{ padding: `${size * 0.28}cqh 1.2cqh`, fontSize: `${size}cqh`, fontWeight: i === 0 ? 900 : 600, color: i === 0 ? '#fff' : INK, background: i === 0 ? colorAt(el, 0) : i % 2 ? '#fff' : '#f1f5f9',
                     borderTop: i ? `0.2cqh solid ${INK}33` : 'none', borderLeft: c ? `0.2cqh solid ${INK}33` : 'none', textAlign: 'center', lineHeight: 1.15 }}>{math(r[c] ?? '')}</Cell>
                 );
               })}

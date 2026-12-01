@@ -10,6 +10,8 @@ import { answerBasis, BANK_PER_TOPIC, QUIZ_ASKED, QUIZ_POOL } from '@/lib/canvas
 import { activityReady } from '@/lib/canvas/queue';
 import { parseFraction } from '@/lib/mathText';
 import Section from './Section';
+import { colorAt } from '@/components/canvas/palette';
+import { SHAPES, angleName, isAngle } from './templates';
 
 // Right-hand panel: everything about the selected element, or the slide when
 // nothing is selected.
@@ -131,6 +133,7 @@ export function ElementInspector({
               <input className={input} value={el.unit ?? ''} placeholder="lbs, %, years" onChange={(e) => update({ unit: e.target.value || undefined })} />
             </div>
           </div>
+          <ColorsField el={el} names={el.kind === 'line' ? ['The line'] : el.bars.map((b) => b.label)} parts={el.bars.map((b) => b.color)} update={update} />
           <div>
             <label className={label}>Description</label>
             <textarea rows={2} className={input} value={el.alt ?? ''} placeholder="What the chart shows" onChange={(e) => update({ alt: e.target.value || undefined })} />
@@ -773,36 +776,122 @@ function DiagramFields({ el, update }: { el: DiagramElement; update: Update }) {
           ))}
         </div>
       )}
-      <LinesField id="diagram-items" title="Items (one per line, up to 8)"
+      {el.kind === 'shape' ? <ShapeRows el={el} set={set} /> : <LinesField id="diagram-items" title="Items (one per line, up to 8)"
         hint={el.kind === 'compare' ? 'Left | Right' : el.kind === 'sizes' ? 'Label | value | note' : el.kind === 'timeline' ? 'When | What happened'
           : el.kind === 'numberline' ? 'What’s written (3/4) | where (0.75) | note' : el.kind === 'fraction' ? 'Fraction (3/4) | note'
           : el.kind === 'graph' ? 'x | y | name (optional) | line (when there are two)' : el.kind === 'worked' ? 'The line of working | why'
           : el.kind === 'area' ? 'What’s written under it (3 × 4 = 12)' : el.kind === 'clock' ? 'Time (3:45) | how it’s said' : el.kind === 'money' ? 'What’s on it (25¢, $5) | how many | note'
-          : el.kind === 'shape' ? 'Shape (triangle, square, circle, angle…) | note | degrees (for an angle)' : el.kind === 'table' ? 'One row per line, cells split by | (the first row is the header)' : 'Label | detail'}
+          : el.kind === 'table' ? 'One row per line, cells split by | (the first row is the header)' : 'Label | detail'}
         initial={el.items.map((i) => (el.kind === 'sizes' || el.kind === 'numberline' ? join(i.label, i.value, i.detail)
-          : el.kind === 'money' ? join(i.label, i.value ?? 1, i.detail) : el.kind === 'shape' ? join(i.label, i.detail ?? (i.value !== undefined ? '' : undefined), i.value) : el.kind === 'table' ? i.label
+          : el.kind === 'money' ? join(i.label, i.value ?? 1, i.detail) : el.kind === 'table' ? i.label
           : el.kind === 'graph' ? join(i.x, i.value, i.label === `(${i.x}, ${i.value})` ? (i.line ? '' : undefined) : i.label, i.line) : join(i.label, i.detail))).join('\n')}
         onLines={(lines) => set({
           items: lines.slice(0, el.kind === 'graph' ? 12 : 8).map((c) => (el.kind === 'sizes'
             ? { label: c[0], value: numOr(c[1]) ?? 1, detail: c[2] || undefined }
             : el.kind === 'numberline' ? { label: c[0], value: numOr(c[1]) ?? fractionValue(c[0]) ?? 0, detail: c[2] || undefined }
             : el.kind === 'money' ? { label: c[0], value: numOr(c[1]) ?? 1, detail: c[2] || undefined }
-            : el.kind === 'shape' ? { label: c[0], detail: c[1] || undefined, ...(numOr(c[2]) !== undefined ? { value: numOr(c[2]) } : {}) }
             : el.kind === 'table' ? { label: c.join(' | ') }
             : el.kind === 'graph' ? { x: numOr(c[0]) ?? 0, value: numOr(c[1]) ?? 0, label: c[2] || `(${numOr(c[0]) ?? 0}, ${numOr(c[1]) ?? 0})`, ...(c[3] ? { line: c[3] } : {}) }
             : { label: c[0], detail: c[1] || undefined })),
-        })} />
+        })} />}
       {el.kind === 'sizes' && (
         <div>
           <label className={label}>Unit</label>
           <input className={input} value={el.unit ?? ''} placeholder="lbs, feet" onChange={(e) => set({ unit: e.target.value || undefined })} />
         </div>
       )}
+      <ColorsField el={el} update={update} names={
+        el.kind === 'compare' ? [el.columns?.[0] || 'Left column', el.columns?.[1] || 'Right column']
+          : el.kind === 'table' ? ['The header'] : el.kind === 'area' || el.kind === 'worked' ? ['The colour']
+          : el.kind === 'money' ? []
+          : el.kind === 'graph' ? [...new Set(el.items.map((i) => i.line ?? ''))].map((l, k) => l || `Line ${k + 1}`)
+          : el.items.map((i) => i.label.split('|')[0].trim() || 'Item')} parts={el.items.map((i) => i.color)} />
       <div>
         <label className={label}>Description</label>
         <textarea rows={2} className={input} value={el.alt ?? ''} placeholder="Blank: made from the items" onChange={(e) => set({ alt: e.target.value || undefined })} />
       </div>
     </>
+  );
+}
+
+/**
+ * A box's own colours (charts, diagrams, hands-on): one swatch per part (a column, a group, a bar…), in order.
+ * A part not given one keeps the usual colour. (Was: always blue, then orange, then green…)
+ */
+function ColorsField({ el, names, parts = [], update }: { el: { colors?: string[] }; names: string[]; parts?: (string | undefined)[]; update: Update }) {
+  const list = names.slice(0, 8);
+  if (!list.length) return null;
+  const setAt = (i: number, c: string) => {
+    const next = Array.from({ length: Math.max(el.colors?.length ?? 0, i + 1) }, (_, k) => el.colors?.[k] ?? '');
+    next[i] = c;
+    while (next.length && !next[next.length - 1]) next.pop();
+    update({ colors: next.length ? next : undefined } as Partial<SlideElement>);
+  };
+  return (
+    <div data-colors>
+      <div className="flex items-center justify-between">
+        <label className={label}>Colours</label>
+        {!!el.colors?.length && <button className="text-xs text-slate-500 hover:text-slate-800 underline" onClick={() => update({ colors: undefined } as Partial<SlideElement>)}>Usual colours</button>}
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {list.map((n, i) => (
+          <label key={i} className="flex items-center gap-1 rounded-md border border-slate-300 bg-white pl-1 pr-2 py-0.5 text-xs text-slate-700 max-w-full" title={`Colour for ${n}`}>
+            <input type="color" value={/^#[0-9a-f]{6}$/i.test(colorAt(el, i, parts[i])) ? colorAt(el, i, parts[i]) : colorAt(el, i)} onChange={(e) => setAt(i, e.target.value)} className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0" aria-label={`Colour for ${n}`} />
+            <span className="truncate max-w-[8rem]">{n}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A shapes box, one row per shape (up to 4): which shape, what's written under it, and for an angle, how many degrees */
+function ShapeRows({ el, set }: { el: DiagramElement; set: (patch: Partial<DiagramElement>) => void }) {
+  const items = el.items.slice(0, 4);
+  const put = (i: number, patch: Partial<DiagramElement['items'][number]>) => set({ items: items.map((it, k) => (k === i ? { ...it, ...patch } : it)) });
+  const names = [...SHAPES.map(([n]) => n), 'angle'];
+  return (
+    <div data-shape-rows>
+      <label className={label}>Shapes (up to 4)</label>
+      <div className="flex flex-col gap-2">
+        {items.map((it, i) => {
+          const angle = isAngle(it.label);
+          const deg = Math.max(1, Math.min(180, Math.round(it.value ?? 90)));
+          return (
+            <div key={i} className="rounded-md border border-slate-300 p-1.5 flex flex-col gap-1">
+              <div className="flex gap-1">
+                <select className={input} value={names.includes(it.label.toLowerCase()) ? it.label.toLowerCase() : 'custom'} aria-label={`Shape ${i + 1}`}
+                  onChange={(e) => {
+                    const n = e.target.value;
+                    if (n === 'angle') put(i, { label: 'angle', value: deg, detail: angleName(deg) });
+                    else put(i, { label: n, value: undefined, detail: SHAPES.find(([x]) => x === n)?.[1] });
+                  }}>
+                  {names.map((n) => <option key={n} value={n}>{n[0].toUpperCase() + n.slice(1)}</option>)}
+                  {!names.includes(it.label.toLowerCase()) && <option value="custom">{it.label}</option>}
+                </select>
+                <button className={`${small} text-red-600`} disabled={items.length <= 1} aria-label={`Remove shape ${i + 1}`} onClick={() => set({ items: items.filter((_, k) => k !== i) })}>✕</button>
+              </div>
+              {angle && (
+                <div className="flex items-center gap-2">
+                  <input type="range" min={1} max={180} value={deg} className="flex-1 accent-cyan-600" aria-label="Degrees"
+                    onChange={(e) => { const d = Number(e.target.value); put(i, { value: d, detail: !it.detail || /an? (acute|right|obtuse|straight) angle/.test(it.detail) ? angleName(d) : it.detail }); }} />
+                  <input type="number" min={1} max={180} value={deg} className={`${input} !w-16`} aria-label="Degrees (number)"
+                    onChange={(e) => { const d = Math.max(1, Math.min(180, Math.round(Number(e.target.value)) || 1)); put(i, { value: d, detail: !it.detail || /an? (acute|right|obtuse|straight) angle/.test(it.detail) ? angleName(d) : it.detail }); }} />
+                  <span className="text-xs text-slate-500">°</span>
+                </div>
+              )}
+              <input className={input} placeholder="Written under it (optional)" value={it.detail ?? ''} onChange={(e) => put(i, { detail: e.target.value || undefined })} />
+            </div>
+          );
+        })}
+        {items.length < 4 && (
+          <div className="flex gap-1">
+            <button className={small} onClick={() => set({ items: [...items, { label: 'square', detail: '4 equal sides' }] })}>+ Add a shape</button>
+            <button className={small} onClick={() => set({ items: [...items, { label: 'angle', value: 45, detail: angleName(45) }] })}>+ Add an angle</button>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -916,7 +1005,7 @@ function ActivityFields({ el, update, placing = null, onPlace }: { el: ActivityE
         <>
           <div>
             <label className={label}>Picture address</label>
-            <input className={input} value={el.src ?? ''} placeholder="https://… or /canvas-sample/catfish.svg" onChange={(e) => set({ src: e.target.value || undefined })} />
+            <input className={input} value={el.src ?? ''} placeholder="https://… or /canvas-sample/plant.svg" onChange={(e) => set({ src: e.target.value || undefined })} />
           </div>
           <SpotRows el={el} set={set} placing={placing} onPlace={onPlace} />
         </>
@@ -931,12 +1020,15 @@ function ActivityFields({ el, update, placing = null, onPlace }: { el: ActivityE
           </div>
           <div>
             <label className={label}>Picture address (optional: it grows with the scale)</label>
-            <input className={input} value={el.src ?? ''} placeholder="https://… or /canvas-sample/catfish.svg" onChange={(e) => set({ src: e.target.value || undefined })} />
+            <input className={input} value={el.src ?? ''} placeholder="https://… or /canvas-sample/plant.svg" onChange={(e) => set({ src: e.target.value || undefined })} />
           </div>
           <LinesField id="act-stops" title="Stops (2 to 8): what shows from each value up" hint="At value | what it says | picture scale (0.1 to 3, optional)"
             initial={(el.slider?.stops ?? []).map((st) => join(st.at, st.text, st.scale)).join('\n')}
             onLines={(l) => set({ slider: { ...sliderOf(el), stops: l.slice(0, 8).map((c) => ({ at: numOr(c[0]) ?? 0, text: c[1] ?? '', scale: numOr(c[2]) })).filter((st) => st.text).sort((a, b) => a.at - b.at) } })} />
         </>
+      )}
+      {(el.kind === 'sort' || el.kind === 'cards' || el.kind === 'match') && (
+        <ColorsField el={el} update={update} names={el.kind === 'sort' ? (el.groups ?? []) : items.map((it) => it.text)} />
       )}
     </>
   );

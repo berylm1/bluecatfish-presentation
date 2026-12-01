@@ -40,7 +40,7 @@ import { splitSentences } from '@/components/canvas/useDeckPlayer';
 import { answerBasis, currentAudio, QUIZ_ASKED } from '@/lib/canvas/aiFields';
 import { activePointer } from '@/lib/canvas/laser';
 import type { ActivityElement, BankQuestion, Pointer, QuizQuestion, Slide, SlideElement } from '@/lib/canvas/types';
-import { VOICE_SPEEDS, loadVoiceSpeed, setVoiceSpeed, type VoiceSpeed } from '@/lib/voiceSpeed';
+import { DEFAULT_VOLUME, VOICE_SPEEDS, loadVoiceSpeed, loadVolume, setVoiceSpeed, setVolume, type VoiceSpeed } from '@/lib/voiceSpeed';
 import { lessonLength } from '@/lib/canvas/lessonLength';
 import Quiz, { pickQuiz } from '@/components/canvas/Quiz';
 import { lessonParts } from '@/lib/canvas/parts';
@@ -561,6 +561,10 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   const [voiceSpeed, setSpeed] = useState<VoiceSpeed>(1);
   useEffect(() => { setSpeed(loadVoiceSpeed()); }, []);
   const chooseSpeed = (v: VoiceSpeed) => { setVoiceSpeed(v); setSpeed(v); };
+  // Volume: every voice in the lesson, 70% to begin with (lib/voiceSpeed.ts)
+  const [volume, setVolumeState] = useState(DEFAULT_VOLUME);
+  useEffect(() => { setVolumeState(loadVolume()); }, []);
+  const chooseVolume = (v: number) => { setVolume(v); setVolumeState(v); };
   useEffect(() => { try { setSoundsOn(localStorage.getItem('handsOnSounds') !== 'off'); } catch { /* private mode */ } }, []);
   const toggleSounds = () => setSoundsOn((on) => {
     try { localStorage.setItem('handsOnSounds', on ? 'off' : 'on'); } catch { /* private mode */ }
@@ -2167,7 +2171,9 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
                 const j = await judgeFinn(q, line.truth, turns);
                 if (j.kind) judged = j.kind;
                 saidRight = !!j.said;
-                if (j.complete || !j.ask) break;
+                // (one follow-up at most: once they've given a reason, the professor answers. Was: a second question,
+                // much like the first, and the learner said the same thing again)
+                if (j.complete || !j.ask || turns.some((t) => t.who === 'professor')) break;
                 ask = j.ask;
               }
               if (over()) return;
@@ -2207,7 +2213,8 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
                 `Then a kind word to ${CLASSMATE_NAME} (it's an easy mix-up). 2 or 3 short sentences.`
               : kind === 'fooled'
                 ? `The learner AGREED with ${CLASSMATE_NAME}, so they believe the mistake too. Start with "Actually${you}, that isn't true." Kindly explain what's right and why, ` +
-                  `and say it's an easy mix-up, kindly to ${CLASSMATE_NAME} too. 3 or 4 short sentences.`
+                  `and say it's an easy mix-up, kindly to ${CLASSMATE_NAME} too. If the reason the learner gave is itself true (it's the right fact, or part of it), ` +
+                  `say that part is right first, then show how ${CLASSMATE_NAME}'s sentence is different from it. 3 or 4 short sentences.`
                 : kind === 'unsure' && silent
                   ? `The learner DIDN'T ANSWER. Start with "Let's look at that one together${you}." Say ${CLASSMATE_NAME} wasn't right, then explain what's right and why. 3 or 4 short sentences.`
                 : kind === 'unsure'
@@ -2222,7 +2229,8 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
               `\nYou asked the learner if ${CLASSMATE_NAME} was right. ${turns.length > 1
                 ? `You talked it through:\n${turns.map((t) => `${t.who === 'professor' ? 'You' : 'Learner'}: ${t.text}`).join('\n')}\nRespond to what they said, building on their reasons.`
                 : `The learner answered: "${verdict || '(nothing)'}".`}` +
-              `\n${how}${helper ? ' End with one short sentence saying you\'ll show it another way.' : ''} No question at the end.`,
+              `\n${how}${helper ? ' End with one short sentence saying you\'ll show it another way.' : ''} No question at the end.` +
+              ` Talk to the learner${name ? ` (${name})` : ''}, not to ${CLASSMATE_NAME}: only the kind word is for ${CLASSMATE_NAME}.`,
               { asker: CLASSMATE_NAME });
             // Finn takes it well: thanks for the catch, or owns the mix-up
             if (!superseded && !over() && (kind === 'caught' || kind === 'fooled' || kind === 'unsure')) await mateSays('finn', pickOne(kind === 'caught' ? FINN_THANKS : FINN_OOPS));
@@ -3728,6 +3736,16 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
                     </button>
                   ))}
                 </div>
+              </div>
+              {/* Volume: how loud every voice is */}
+              <div className="px-2.5 pt-1 pb-2 border-b border-white/10 mb-1" data-volume>
+                <label className="flex items-center justify-between text-sm font-medium" htmlFor="lesson-volume">
+                  <span><Icon name="speaker" /> Volume</span>
+                  <span className="text-xs text-white/70 tabular-nums">{Math.round(volume * 100)}%</span>
+                </label>
+                <input id="lesson-volume" type="range" min={0} max={100} step={5} value={Math.round(volume * 100)}
+                  onChange={(e) => chooseVolume(Number(e.target.value) / 100)}
+                  className="mt-1.5 w-full accent-cyan-400 cursor-pointer" aria-valuetext={`${Math.round(volume * 100)} percent`} />
               </div>
               {([
                 ...(isStatic ? [] : [['microphone', 'Interrupt', 'Talk over the professor any time (uses the microphone)', interruptOn, () => {

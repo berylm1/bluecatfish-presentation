@@ -140,8 +140,10 @@ export function placeholders(p: LessonProfile): Record<string, string> {
     teacher: p.teacher.name,
     about: p.about,
     subject: p.subject,
-    ages: `${p.ageMin} to ${p.ageMax}`,
-    kidAge: String(Math.round((p.ageMin + p.ageMax) / 2)),
+    // (a range to 99 is "everyone" or "adults": no top age)
+    ages: p.ageMax >= 99 ? `${p.ageMin} and older (${p.ageMin <= 8 ? 'everyone' : 'adults'})` : `${p.ageMin} to ${p.ageMax}`,
+    // (the classmates' age: the middle of the range, but no more than a few years over the youngest. Same for 10 to 14)
+    kidAge: String(Math.min(Math.round((p.ageMin + p.ageMax) / 2), p.ageMin + 4)),
     practical: p.practical,
     language: p.language,
     jokesAt: p.jokesAt,

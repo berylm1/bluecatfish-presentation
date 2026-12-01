@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import EditCanvas from '@/components/editor/EditCanvas';
 import SlideList from '@/components/editor/SlideList';
 import { SlideStatsPanel } from '@/components/editor/LearnerStats';
@@ -34,7 +34,7 @@ import { deckAbout, deckSections, findCrossSectionRepeats } from '@/lib/lessonOv
 import { DEFAULT_PDF, type PdfOptions } from '@/components/editor/exportPdf';
 import { DEFAULT_LESSON, type LessonInfo } from '@/lib/canvas/lessons';
 import type { CheckedClaim, Deck, DeckChecks, OrderMove, Slide, SlideElement } from '@/lib/canvas/types';
-import { ACTIVITY_KINDS, VISUAL_KINDS, activityTemplate, visualTemplate } from '@/components/editor/templates';
+import { ACTIVITY_GROUPS, SHAPES, VISUAL_GROUPS, activityTemplate, shapeTemplate, visualTemplate } from '@/components/editor/templates';
 import { applyMove, clearRewordedWords, moveDone, moveKey, openMoves, slideName } from '@/lib/canvas/order';
 import SavedVersions from '@/components/editor/SavedVersions';
 import AssistantBox from '@/components/editor/AssistantBox';
@@ -956,7 +956,9 @@ function Editor({
   useEffect(() => { setPlacingMark(null); }, [ed.selected, slideIdx, ed.layer]);   // null = closed; true = showing the helper
   useEffect(() => {
     if (morphPreview === null) return;
-    const t = setTimeout(() => setMorphPreview((v) => (v === null ? null : !v)), 2600);
+    // (starts on the slide itself, then turns into its helper, and back: was started on the helper, so it looked
+    // like a plain view of the helper until the first turn back)
+    const t = setTimeout(() => setMorphPreview((v) => (v === null ? null : !v)), morphPreview ? 2600 : 1400);
     return () => clearTimeout(t);
   }, [morphPreview]);
 
@@ -1064,7 +1066,7 @@ function Editor({
               [todo.helpers, 'helper slides to draft'], [todo.bank, 'topics that need class questions'], [todo.quiz, 'end-of-lesson quiz to write'],
               [todo.intros, 'topic introductions to write'], [todo.topics, 'slides that need a topic name'], [todo.captions, 'picture captions to write'],
               [todo.pointers, 'pictures that need laser-pointer marks'], [todo.answers, 'hands-on boxes whose answers need checking'],
-              [todo.pictures, 'slides to look at for pictures'], [todo.order, 'story-order check'],
+              [todo.pictures, 'slides to look at for pictures'], [todo.order, 'story-order check'], [todo.concepts, 'idea map to draft'],
             ];
             const open = rows.filter(([n]) => n > 0);
             return (
@@ -1185,15 +1187,34 @@ function Editor({
             <div className="flex flex-wrap items-center gap-0.5" role="group" aria-label="Add to this slide" data-add-group>
               <button data-help="add-text" className={tool} onClick={addText} title="Add a text box"><Icon name="text" size={16} /> <span className="hidden @[54rem]:inline">Text</span></button>
               <button data-help="add-image" className={tool} onClick={() => setPanel('images')} title="Add a picture"><Icon name="image" size={16} /> <span className="hidden @[54rem]:inline">Picture</span></button>
-              <Menu help="add-chart" className={tool} title="A chart or a diagram" label={<><Icon name="chart" size={16} /> <span className="hidden @[54rem]:inline">Chart</span> <Icon name="chevron-down" size={13} /></>} width="w-56">
-                {(close) => VISUAL_KINDS.map(([k, name]) => <MenuItem key={k} onClick={() => { close(); addElement(visualTemplate(k)); }}>{name}</MenuItem>)}
+              <Menu help="add-chart" className={tool} title="A chart, a diagram or a shape" label={<><Icon name="chart" size={16} /> <span className="hidden @[54rem]:inline">Chart</span> <Icon name="chevron-down" size={13} /></>} width="w-[32rem]">
+                {(close) => (
+                  <div className="grid grid-cols-2 gap-x-2" data-chart-menu>
+                    {/* charts and diagrams on the left; math and the shapes on the right */}
+                    {[VISUAL_GROUPS.slice(0, 2), VISUAL_GROUPS.slice(2)].map((col, c) => (
+                      <div key={c} className="flex flex-col">
+                        {col.map(([group, kinds]) => (
+                          <Fragment key={group}>
+                            <MenuHeading>{group}</MenuHeading>
+                            {kinds.map(([k, name]) => <MenuItem key={k} onClick={() => { close(); addElement(visualTemplate(k)); }}>{name}</MenuItem>)}
+                          </Fragment>
+                        ))}
+                        {c === 1 && <ShapePicker onAdd={(el) => { close(); addElement(el); }} />}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </Menu>
               <Menu help="hands-on" className={tool} label={handsOnBusy ? 'Making a hands-on slide…' : <><Icon name="hands-on-activity" size={16} /> <span className="hidden @[54rem]:inline">Hands-on</span> <Icon name="chevron-down" size={13} /></>} disabled={!!handsOnBusy} width="w-72">
                 {(close) => (
                   <>
                     <MenuItem onClick={() => { close(); aiHandsOn(); }} hint="The AI makes a hands-on slide from what this slide teaches"><span className="text-violet-700"><Icon name="sparkle" size={14} /> Hands-on slide from this slide</span></MenuItem>
-                    <MenuHeading>Add an example to edit</MenuHeading>
-                    {ACTIVITY_KINDS.map(([k, name]) => <MenuItem key={k} onClick={() => { close(); addElement(activityTemplate(k)); }}>{name}</MenuItem>)}
+                    {ACTIVITY_GROUPS.map(([group, kinds]) => (
+                      <Fragment key={group}>
+                        <MenuHeading>{group} (an example to edit)</MenuHeading>
+                        {kinds.map(([k, name]) => <MenuItem key={k} onClick={() => { close(); addElement(activityTemplate(k)); }}>{name}</MenuItem>)}
+                      </Fragment>
+                    ))}
                   </>
                 )}
               </Menu>
@@ -1231,9 +1252,12 @@ function Editor({
                 Helper{(helperState === 'none' || helperState === 'off') && <span aria-hidden className="inline-block w-1.5 h-1.5 ml-1.5 rounded-full border border-current opacity-70 align-middle" />}
               </button>
             </div>
+            {/* the morph preview: on either tab (was: only on the Helper tab) */}
+            {helperState !== 'none' && helperState !== 'off' && (
+              <button className={toolIcon} onClick={() => setMorphPreview(false)} title="Preview the morph: the slide turning into its helper" aria-label="Preview the morph" data-morph-preview><Icon name="play" size={16} /></button>
+            )}
             {ed.layer === 'helper' && helperState !== 'none' && helperState !== 'off' && (
               <span className="flex items-center" data-helper-actions>
-                <button className={toolIcon} onClick={() => setMorphPreview(true)} title="Preview the morph: the slide turning into its helper" aria-label="Preview the morph"><Icon name="play" size={16} /></button>
                 <button className={`${toolIcon} !text-violet-800`} onClick={aiHelper} title="Redo with AI: throw this helper away; the AI drafts a new one when you save" aria-label="Redo the helper with AI"><Icon name="sparkle" size={16} /></button>
                 <button className={`${toolIcon} hover:!bg-red-50 hover:!text-red-700`} onClick={noHelper} title="No helper for this slide" aria-label="No helper for this slide"><Icon name="trash" size={16} /></button>
               </span>
@@ -1797,6 +1821,29 @@ function Editor({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** The Chart menu's shapes: one button per shape, and an angle of any size (1 to 180 degrees) */
+function ShapePicker({ onAdd }: { onAdd: (el: SlideElement) => void }) {
+  const [deg, setDeg] = useState(45);
+  return (
+    <div data-shape-picker>
+      <MenuHeading>Shapes</MenuHeading>
+      <div className="grid grid-cols-2 gap-0.5">
+        {SHAPES.map(([name]) => (
+          <button key={name} role="menuitem" onClick={() => onAdd(shapeTemplate(name))} className="text-left px-2.5 py-1 rounded-md hover:bg-slate-100 capitalize">{name}</button>
+        ))}
+      </div>
+      <div className="mt-1 flex items-center gap-1.5 px-2.5 py-1">
+        <label className="text-slate-800" htmlFor="new-angle">Angle</label>
+        <input id="new-angle" type="number" min={1} max={180} value={deg} onChange={(e) => setDeg(Math.max(1, Math.min(180, Math.round(Number(e.target.value)) || 1)))}
+          onKeyDown={(e) => { if (e.key === 'Enter') onAdd(shapeTemplate('angle', deg)); }}
+          className="w-16 rounded border border-slate-300 px-1.5 py-0.5 text-sm" aria-label="Degrees" />
+        <span className="text-slate-500">°</span>
+        <button role="menuitem" onClick={() => onAdd(shapeTemplate('angle', deg))} className="ml-auto rounded-md bg-slate-900 text-white px-2 py-0.5 text-xs hover:bg-slate-700">Add</button>
+      </div>
     </div>
   );
 }

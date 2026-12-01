@@ -24,6 +24,14 @@ const tag = (v: unknown): string | undefined => (typeof v === 'string' && /^[a-z
 const id = (v: unknown, fallback: string): string =>
   typeof v === 'string' && /^[\w-]{1,64}$/.test(v) ? v : fallback;
 
+// A box's own colours (charts, diagrams, hands-on): up to 8, each "#rrggbb" or "" (the usual one)
+const colors = (v: unknown): string[] | undefined => {
+  if (!Array.isArray(v)) return undefined;
+  const out = v.slice(0, 8).map((c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : ''));
+  while (out.length && !out[out.length - 1]) out.pop();
+  return out.length ? out : undefined;
+};
+
 function element(raw: any, fallbackId: string): SlideElement | null {
   if (!raw || typeof raw !== 'object') return null;
   const w = num(raw.w, 1, 100, 30);
@@ -71,7 +79,7 @@ function element(raw: any, fallbackId: string): SlideElement | null {
       .filter((b: { label: string }) => b.label);
     if (!bars.length) return null;
     const kind = raw.kind === 'line' || raw.kind === 'pie' ? raw.kind : undefined;
-    const el: ChartElement = { ...base, type: 'chart', kind, bars, unit: str(raw.unit, 12), alt: str(raw.alt, 2000) };
+    const el: ChartElement = { ...base, type: 'chart', kind, bars, unit: str(raw.unit, 12), alt: str(raw.alt, 2000), colors: colors(raw.colors) };
     return el;
   }
   if (raw.type === 'diagram') {
@@ -90,7 +98,7 @@ function element(raw: any, fallbackId: string): SlideElement | null {
     if (!items.length) return null;
     const cols = Array.isArray(raw.columns) ? raw.columns.map((c: unknown) => str(c, 30) ?? '') : null;
     const el: DiagramElement = {
-      ...base, type: 'diagram', kind, items, unit: str(raw.unit, 12), alt: str(raw.alt, 2000),
+      ...base, type: 'diagram', kind, items, unit: str(raw.unit, 12), alt: str(raw.alt, 2000), colors: colors(raw.colors),
       columns: cols && cols.length >= 2 && (cols[0] || cols[1]) ? [cols[0], cols[1]] : undefined,
       ...(kind === 'numberline' ? {
         from: typeof raw.from === 'number' ? num(raw.from, -1e6, 1e6, 0) : undefined,
@@ -132,7 +140,7 @@ function element(raw: any, fallbackId: string): SlideElement | null {
     })() : undefined;
     // Kept even half made (the editor saves work in progress); the lesson skips one that isn't ready (activityReady)
     const el: ActivityElement = {
-      ...base, type: 'activity', kind, prompt: str(raw.prompt, 120), alt: str(raw.alt, 2000),
+      ...base, type: 'activity', kind, prompt: str(raw.prompt, 120), alt: str(raw.alt, 2000), colors: colors(raw.colors),
       groups: kind === 'sort' || (kind === 'blank' && groups.length) ? groups : undefined, items: kind === 'slider' ? undefined : items,
       src: safeUrl(raw.src), slider,
       answerCheck: raw.answerCheck && typeof raw.answerCheck === 'object' && tag(raw.answerCheck.from) ? {

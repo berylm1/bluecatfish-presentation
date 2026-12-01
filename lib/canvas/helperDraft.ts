@@ -3,7 +3,7 @@ import { enterProfile } from './lessonContext';
 import { profileOf } from './profile';
 import { STYLE, chat, knowledge } from './ai';
 import { autoFix, formatGuide, imagesFor, problems, type LibImage } from './generate';
-import { fingerprint, sayBasis, slideBasis } from './aiFields';
+import { fingerprint, helperUseful, sayBasis, slideBasis } from './aiFields';
 import { shownWords } from './queue';
 import { slidesOnly } from '@/lib/study/content';
 
@@ -116,11 +116,17 @@ export async function draftHelper(slide: Slide, deck: Deck): Promise<SlideHelper
   let raw = JSON.parse(await chat(SYSTEM, user, true, 3000));
   let elements = toHelper(raw, slide, images);
   const view = (els: SlideElement[]): Slide => ({ id: `${slide.id}~helper`, elements: els });
-  const issues = problems({ elements: (raw?.elements ?? []).filter((e: any) => e?.image !== 'keep') }, view(elements), images);
-  if (issues.length || !elements.length) {
+  // (a helper that's only a title says nothing: was kept, and showed in the lesson as an empty slide with a heading)
+  const empty = 'it has no text box besides the title: add one or two short text boxes that explain the idea another way (a comparison, an example), and say them';
+  let issues = problems({ elements: (raw?.elements ?? []).filter((e: any) => e?.image !== 'keep') }, view(elements), images);
+  if (!helperUseful(elements)) issues.push(empty);
+  for (let tries = 0; tries < 2 && (issues.length || !elements.length) && (tries === 0 || !helperUseful(elements)); tries++) {
     raw = JSON.parse(await chat(SYSTEM, `${user}\n\nYour previous helper had these problems, fix them:\n- ${issues.join('\n- ') || 'it had no usable elements'}\nPrevious answer: ${JSON.stringify(raw).slice(0, 4000)}`, true, 3000));
     elements = toHelper(raw, slide, images);
+    issues = helperUseful(elements) ? [] : [empty];
   }
+  // still nothing to say: not saved (it's tried again next time), rather than a slide with only a title
+  if (!helperUseful(elements)) throw new Error('The helper slide came back with only a title');
   const fixed = view(elements);
   autoFix(fixed);
   return { elements: fixed.elements, byAI: true, from: fingerprint(basis) };
