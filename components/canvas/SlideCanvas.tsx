@@ -426,7 +426,7 @@ function SlideCanvas({
         borderRadius: '1.5cqh',
         boxShadow: shadow ? '0 20px 60px rgba(2, 6, 23, 0.35)' : undefined,
         backgroundColor: bg.color ?? '#ffffff',
-        backgroundImage: bg.image ? `url(${bg.image})` : undefined,
+        backgroundImage: bg.image ? `url("${bg.image.replace(/["\\\n\r]/g, '')}")` : undefined,
         backgroundSize: 'cover',
         backgroundPosition: 'center',
       }}

@@ -528,3 +528,13 @@ body {
   .lesson-big main .text-lg { font-size: 1.35rem; line-height: 1.45; }
   .lesson-big main input { font-size: 1.05rem; }
 }
+
+/* The lesson's Volume slider (Options): a cyan track filled up to the volume (--v), and a round handle */
+.lesson-volume { -webkit-appearance: none; appearance: none; height: 1.75rem; background: transparent; cursor: pointer; }
+.lesson-volume::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: linear-gradient(to right, #22d3ee var(--v, 70%), rgba(255, 255, 255, 0.18) var(--v, 70%)); }
+.lesson-volume::-moz-range-track { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.18); }
+.lesson-volume::-moz-range-progress { height: 6px; border-radius: 999px; background: #22d3ee; }
+.lesson-volume::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; background: #fff; border: 3px solid #22d3ee; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45); transition: transform 120ms ease; }
+.lesson-volume::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 3px solid #22d3ee; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45); box-sizing: border-box; }
+.lesson-volume:hover::-webkit-slider-thumb, .lesson-volume:active::-webkit-slider-thumb { transform: scale(1.15); }
+.lesson-volume:focus-visible { outline: 2px solid #facc15; outline-offset: 2px; border-radius: 4px; }

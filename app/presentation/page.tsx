@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import SlideCanvas from '@/components/canvas/SlideCanvas';
 import { useDeckPlayer } from '@/components/canvas/useDeckPlayer';
@@ -565,6 +565,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   const [volume, setVolumeState] = useState(DEFAULT_VOLUME);
   useEffect(() => { setVolumeState(loadVolume()); }, []);
   const chooseVolume = (v: number) => { setVolume(v); setVolumeState(v); };
+  const lastVolume = useRef(DEFAULT_VOLUME);   // (what Unmute goes back to)
   useEffect(() => { try { setSoundsOn(localStorage.getItem('handsOnSounds') !== 'off'); } catch { /* private mode */ } }, []);
   const toggleSounds = () => setSoundsOn((on) => {
     try { localStorage.setItem('handsOnSounds', on ? 'off' : 'on'); } catch { /* private mode */ }
@@ -601,7 +602,8 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   // What to call the learner (optional, asked on the start screen; remembered on this browser)
   const [learnerName, setLearnerName] = useState('');
   // (the study: the name they gave on its name page, app/study; kept in this browser only, never sent to the study)
-  useEffect(() => { try { setLearnerName(localStorage.getItem('learnerName') ?? ''); } catch { /* private mode */ } }, []);
+  // (the same letters-only filter as typing it: what's kept on the browser goes into the AI's instructions)
+  useEffect(() => { try { setLearnerName((localStorage.getItem('learnerName') ?? '').replace(/[^\p{L}\p{N} '.-]/gu, '').slice(0, 24)); } catch { /* private mode */ } }, []);
   // Where they left off last time (not for previews, or a link to a given slide)
   const [resume, setResume] = useState<(Progress & { index: number }) | null>(null);
   useEffect(() => { if (!preview && !startAt) setResume(readProgress(deck)); }, [deck, preview, startAt]);
@@ -3738,14 +3740,19 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
                 </div>
               </div>
               {/* Volume: how loud every voice is */}
-              <div className="px-2.5 pt-1 pb-2 border-b border-white/10 mb-1" data-volume>
-                <label className="flex items-center justify-between text-sm font-medium" htmlFor="lesson-volume">
-                  <span><Icon name="speaker" /> Volume</span>
-                  <span className="text-xs text-white/70 tabular-nums">{Math.round(volume * 100)}%</span>
-                </label>
-                <input id="lesson-volume" type="range" min={0} max={100} step={5} value={Math.round(volume * 100)}
-                  onChange={(e) => chooseVolume(Number(e.target.value) / 100)}
-                  className="mt-1.5 w-full accent-cyan-400 cursor-pointer" aria-valuetext={`${Math.round(volume * 100)} percent`} />
+              <div className="px-2.5 pt-1 pb-2.5 border-b border-white/10 mb-1" data-volume>
+                <label className="block text-sm font-medium mb-1.5" htmlFor="lesson-volume">Volume</label>
+                <div className="flex items-center gap-2.5">
+                  {/* quiet / back to how loud it was */}
+                  <button type="button" onClick={() => { if (volume > 0) { lastVolume.current = volume; chooseVolume(0); } else chooseVolume(lastVolume.current || DEFAULT_VOLUME); }}
+                    className="w-8 h-8 shrink-0 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-base" aria-label={volume > 0 ? 'Mute' : 'Unmute'} title={volume > 0 ? 'Mute' : 'Unmute'}>
+                    <Icon name={volume === 0 ? 'speaker-off' : volume < 0.5 ? 'speaker-low' : 'speaker'} />
+                  </button>
+                  <input id="lesson-volume" type="range" min={0} max={100} step={5} value={Math.round(volume * 100)}
+                    onChange={(e) => chooseVolume(Number(e.target.value) / 100)}
+                    className="lesson-volume flex-1" style={{ '--v': `${Math.round(volume * 100)}%` } as React.CSSProperties} aria-valuetext={`${Math.round(volume * 100)} percent`} />
+                  <span className="w-10 text-right text-sm font-semibold tabular-nums">{Math.round(volume * 100)}%</span>
+                </div>
               </div>
               {([
                 ...(isStatic ? [] : [['microphone', 'Interrupt', 'Talk over the professor any time (uses the microphone)', interruptOn, () => {
@@ -3778,9 +3785,31 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
                 </button>
               ))}
               {easierToSee && (
-                <p className="px-2.5 pt-1.5 mt-1 border-t border-white/10 text-xs text-white/70 leading-snug" data-keys>
-                  Keys: <b>Space</b> pause or go on · <b>→</b> next part · <b>←</b> back · <b>Shift →</b> next slide · <b>Tab</b> to reach every button
-                </p>
+                // The keyboard, as keys to look at (was one line: "Keys: Space pause or go on · → next part · …")
+                <div className="px-2.5 pt-2 mt-1 border-t border-white/10" data-keys>
+                  <span className="block text-sm font-medium mb-1.5"><Icon name="keyboard" /> Using the keyboard</span>
+                  <dl className="grid grid-cols-[auto_1fr] items-center gap-x-2.5 gap-y-1.5 text-xs text-white/80">
+                    {([
+                      [['Space'], 'Pause, or carry on'],
+                      [['→'], 'Skip ahead a little'],
+                      [['←'], 'Go back a little'],
+                      [['Shift', '→'], 'Next slide'],
+                      [['Tab'], 'Move between buttons'],
+                    ] as const).map(([keys, what]) => (
+                      <Fragment key={what}>
+                        <dt className="flex items-center gap-1">
+                          {keys.map((k, i) => (
+                            <Fragment key={k}>
+                              {i > 0 && <span className="text-white/50">+</span>}
+                              <kbd className={`inline-flex items-center justify-center h-6 rounded-md border border-white/30 border-b-2 bg-white/10 px-1.5 font-sans text-[11px] font-semibold text-white ${k === 'Space' ? 'min-w-[4.5rem]' : 'min-w-6'}`}>{k === 'Space' ? <span aria-label="Space bar">space</span> : k}</kbd>
+                            </Fragment>
+                          ))}
+                        </dt>
+                        <dd>{what}</dd>
+                      </Fragment>
+                    ))}
+                  </dl>
+                </div>
               )}
             </div>
           )}

@@ -24,6 +24,9 @@ const ICONS = {
   'settings': '<path d="M9.7 3.4h4.6l.55 2.25 1.05.6 2.25-.64 2.3 3.98-1.68 1.61v1.2l1.68 1.61-2.3 3.98-2.25-.64-1.05.6-.55 2.25H9.7l-.55-2.25-1.05-.6-2.25.64-2.3-3.98 1.68-1.61v-1.2L3.55 9.59l2.3-3.98 2.25.64 1.05-.6z"/><circle cx="12" cy="12" r="2.75"/>',
   'simpler': '<path d="M12 20v-8m0 3C7 15 4 12 4 7c5 0 8 3 8 8Zm0-2c0-5 3-8 8-8 0 5-3 8-8 8ZM8 20h8"/>',
   'speaker': '<path d="M4 9h4l4-4v14l-4-4H4zM15.5 9a4.25 4.25 0 0 1 0 6m2.75-8.75a8.15 8.15 0 0 1 0 11.5"/>',
+  'speaker-low': '<path d="M4 9h4l4-4v14l-4-4H4zM15.5 9a4.25 4.25 0 0 1 0 6"/>',
+  'speaker-off': '<path d="M4 9h4l4-4v14l-4-4H4zM16 9.5l5 5m0-5l-5 5"/>',
+  'keyboard': '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M8 14.5h8"/>',
   'start-over': '<path d="M4 4.5V10h5.5M4.15 9.8A8.5 8.5 0 1 1 5.6 17.6"/>',
   // (drawn to match the set, for what it had no icon for)
   'smile': '<circle cx="12" cy="12" r="9"/><path d="M8.5 10h.01M15.5 10h.01M8 14.5c1 1.4 2.4 2 4 2s3-.6 4-2"/>',

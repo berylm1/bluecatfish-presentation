@@ -171,7 +171,7 @@ export default function Start() {
       {/* For the editors (Kai, Beryl, Dr. Cao): the editor asks for the password (lib/editorAuth.ts), and
           has Lesson review in its top bar. Was: big "Lesson Review" and "Slide Editor" buttons learners saw first */}
       <footer className="pb-5 flex items-center justify-center gap-4 text-xs">
-        <Link href="/slideEditor" className="text-slate-400 hover:text-white underline">Admin</Link>
+        <Link href={`/slideEditor?lesson=${encodeURIComponent(lesson ?? 'blue-catfish')}`} className="text-slate-400 hover:text-white underline">Admin</Link>
       </footer>
     </main>
   );

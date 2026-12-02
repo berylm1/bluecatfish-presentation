@@ -7,6 +7,7 @@ import { profileForLesson } from '@/lib/canvas/lessonProfiles';
 import { isLessonId } from '@/lib/canvas/store';
 import { lazySupabaseAdmin } from "@/lib/supabase/admin";
 import { requireIngestAdmin } from "@/lib/requireAdmin";
+import { EXTENSION, sniffPicture, suitablePicture } from "@/lib/imageCheck";
 
 const supabase = lazySupabaseAdmin();   // created on first use, so the build doesn't need env vars
 
@@ -62,17 +63,17 @@ export async function POST(req: Request) {
     const gate = await requireIngestAdmin(req);
     if (gate) return gate;
 
-    const formData = await req.formData();
+    const formData = await req.formData().catch(() => null);
+    if (!formData) return NextResponse.json({ error: "Send the picture as a form, in \"file\"" }, { status: 400 });
     const file = formData.get("file") as File;
-    const manualDescription = (formData.get("description") as string | null)?.trim() || null;
+    const rawDescription = formData.get("description");
+    const manualDescription = typeof rawDescription === "string" ? rawDescription.replace(/[\u0000-\u0008\u000b-\u001f]/g, "").trim().slice(0, 2000) || null : null;
     // The knowledge base it goes in ('shared': every lesson; none: the blue catfish lesson's)
     // (the lesson it's uploaded in, from the editor: the AI's description is written for that lesson, not the blue catfish one)
     const lessonId = String(formData.get("lesson") ?? "").trim();
     if (isLessonId(lessonId)) enterProfile(await profileForLesson(lessonId));
     const kbRaw = String(formData.get("kb") ?? "").trim();
     const kb = isKbId(kbRaw) ? kbRaw : "blue-catfish";
-    const tagged = await kbColumns();
-    if (!tagged && kb !== "blue-catfish") throw new Error("Run supabase/migrations/024_knowledge_bases.sql first: until then every picture is the blue catfish lesson's.");
 
     if (!file || typeof file === "string") {
       return NextResponse.json({ error: "Missing file" }, { status: 400 });
@@ -86,16 +87,31 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "That picture is over 10 MB. Please make it smaller." }, { status: 413 });
     }
 
-    // 1. Upload image to Supabase Storage (the name keeps only safe characters)
-    // was: const fileName = `${Date.now()}_${file.name}`;
-    const fileName = `${Date.now()}_${file.name.replace(/[^\w.-]+/g, "_").slice(-80)}`;
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
+    // What the file really is, from its bytes (the type above is only what the browser says)
+    const type = sniffPicture(buffer);
+    if (!type) {
+      return NextResponse.json({ error: "That file isn’t really a JPG, PNG, WebP or GIF picture." }, { status: 415 });
+    }
+    const tagged = await kbColumns();
+    if (!tagged && kb !== "blue-catfish") throw new Error("Run supabase/migrations/024_knowledge_bases.sql first: until then every picture is the blue catfish lesson's.");
+
+    // Right for a children's lesson? (the AI looks at it before it's stored anywhere)
+    const check = await suitablePicture(buffer, type);
+    if (!check.ok) {
+      return NextResponse.json({ error: `That picture can’t be used in a lesson${check.why ? `: ${check.why}` : ""}.` }, { status: 422 });
+    }
+
+    // 1. Upload image to Supabase Storage (the name keeps only safe characters, and ends in its real type)
+    // was: const fileName = `${Date.now()}_${file.name}`;
+    const base = file.name.replace(/\.[^.]*$/, "").replace(/[^\w-]+/g, "_").slice(-60) || "picture";
+    const fileName = `${Date.now()}_${base}.${EXTENSION[type]}`;
 
     const { error: uploadError } = await supabase.storage
       .from("slide-imagesv2")
       .upload(fileName, buffer, {
-        contentType: file.type,
+        contentType: type,
         upsert: false,
       });
 
@@ -125,8 +141,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ success: true, url, description });
   } catch (err: any) {
     console.error("Image ingestion error:", err);
+    // (editors only; still, no internal error text beyond a short reason)
     return NextResponse.json(
-      { error: err.message || "Failed to ingest image" },
+      { error: `The picture couldn’t be added${err?.message ? `: ${String(err.message).slice(0, 160)}` : ""}` },
       { status: 500 }
     );
   }
