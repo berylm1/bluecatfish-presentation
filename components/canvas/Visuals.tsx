@@ -1,6 +1,10 @@
 'use client';
 
+import { useLayoutEffect, useRef } from 'react';
 import type { ChartElement, DiagramElement } from '@/lib/canvas/types';
+import { typeset } from '@/lib/mathText';
+import { FractionBars, Graph, NumberLine, Worked } from './MathVisuals';
+import { AreaModel, Clocks, Money, Shapes, Table } from './MoreVisuals';
 
 /*
  * The drawn visuals: charts (bars, a line, a pie) and diagrams (steps, a
@@ -9,7 +13,8 @@ import type { ChartElement, DiagramElement } from '@/lib/canvas/types';
  * are in slide units (cqh), so they look the same at any size.
  */
 
-export const PALETTE = ['#2563eb', '#f97316', '#16a34a', '#a855f7', '#e11d48', '#0891b2', '#ca8a04', '#475569'];
+import { PALETTE, colorAt } from './palette';
+export { PALETTE, colorAt };
 const INK = '#0f172a';
 const SOFT = '#334155';
 const pop = (i: number, base = 150) => `pop-in 500ms cubic-bezier(0.34, 1.4, 0.64, 1) ${base + i * 220}ms both`;
@@ -34,11 +39,11 @@ function BarChart({ el }: { el: ChartElement }) {
         <div key={i} style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', minWidth: 0 }}>
           <div style={{ fontSize: '3.4cqh', fontWeight: 800, color: INK, whiteSpace: 'nowrap' }}>{fmt(b.value, el.unit)}</div>
           <div style={{
-            width: '78%', height: `${Math.max(2, (b.value / max) * 62)}%`, background: b.color ?? PALETTE[i % PALETTE.length],
+            width: '78%', height: `${Math.max(2, (b.value / max) * 62)}%`, background: colorAt(el, i, b.color),
             borderRadius: '0.8cqh 0.8cqh 0 0', transformOrigin: 'bottom',
             animation: `bar-grow 700ms cubic-bezier(0.34, 1.3, 0.64, 1) ${200 + i * 220}ms both`,
           }} />
-          <div style={{ fontSize: '2.8cqh', fontWeight: 600, color: SOFT, textAlign: 'center', lineHeight: 1.15, marginTop: '0.6cqh', overflowWrap: 'anywhere' }}>{b.label}</div>
+          <div style={{ fontSize: '2.8cqh', fontWeight: 600, color: SOFT, textAlign: 'center', lineHeight: 1.15, marginTop: '0.6cqh', overflowWrap: 'anywhere' }}>{typeset(b.label)}</div>
         </div>
       ))}
     </div>
@@ -55,7 +60,7 @@ function LineChart({ el }: { el: ChartElement }) {
   const px = (i: number) => (n === 1 ? 50 : L + (i / (n - 1)) * (R - L));
   const py = (v: number) => B - ((v - min) / (max - min || 1)) * (B - T);
   const d = el.bars.map((b, i) => `${i ? 'L' : 'M'}${px(i)},${py(b.value)}`).join(' ');
-  const color = el.bars[0]?.color ?? PALETTE[0];
+  const color = colorAt(el, 0, el.bars[0]?.color);
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' }} aria-hidden>
@@ -72,7 +77,7 @@ function LineChart({ el }: { el: ChartElement }) {
             borderRadius: '50%', background: '#fff', border: `0.5cqh solid ${b.color ?? color}`, animation: pop(i, 200 + (1000 * i) / Math.max(1, n - 1) * 0.8) }} />
           <span style={{ position: 'absolute', left: `${px(i)}%`, top: `${py(b.value)}%`, transform: 'translate(-50%, -150%)', fontSize: '3cqh', fontWeight: 800, color: INK, whiteSpace: 'nowrap',
             animation: pop(i, 300 + (1000 * i) / Math.max(1, n - 1) * 0.8) }}>{fmt(b.value, el.unit)}</span>
-          <span style={{ position: 'absolute', left: `${px(i)}%`, top: `${B + 3}%`, transform: 'translateX(-50%)', fontSize: '2.7cqh', fontWeight: 600, color: SOFT, whiteSpace: 'nowrap' }}>{b.label}</span>
+          <span style={{ position: 'absolute', left: `${px(i)}%`, top: `${B + 3}%`, transform: 'translateX(-50%)', fontSize: '2.7cqh', fontWeight: 600, color: SOFT, whiteSpace: 'nowrap' }}>{typeset(b.label)}</span>
         </div>
       ))}
     </div>
@@ -86,7 +91,7 @@ function PieChart({ el }: { el: ChartElement }) {
   const stops = el.bars.map((b, i) => {
     const from = at;
     at += (b.value / total) * 360;
-    return `${b.color ?? PALETTE[i % PALETTE.length]} ${from}deg ${at}deg`;
+    return `${colorAt(el, i, b.color)} ${from}deg ${at}deg`;
   });
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', gap: '5%', padding: '0 3%' }}>
@@ -95,7 +100,7 @@ function PieChart({ el }: { el: ChartElement }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1.4cqh', minWidth: 0 }}>
         {el.bars.map((b, i) => (
           <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '1cqh', animation: pop(i, 500) }}>
-            <span style={{ width: '3cqh', height: '3cqh', borderRadius: '0.5cqh', background: b.color ?? PALETTE[i % PALETTE.length], flexShrink: 0 }} />
+            <span style={{ width: '3cqh', height: '3cqh', borderRadius: '0.5cqh', background: colorAt(el, i, b.color), flexShrink: 0 }} />
             <span style={{ fontSize: '3.8cqh', color: INK, lineHeight: 1.15 }}>
               <b>{Math.round((b.value / total) * 100)}%</b> {b.label}
             </span>
@@ -108,17 +113,64 @@ function PieChart({ el }: { el: ChartElement }) {
 
 /* ------------------------------------------------------------ diagrams */
 
-export function DiagramView({ el }: { el: DiagramElement }) {
+/** active: it's the box being said now (a worked example shows its lines as the professor gets to them) */
+export function DiagramView({ el, active = false }: { el: DiagramElement; active?: boolean }) {
   const label = el.alt ?? el.items.map((it) => [it.label, it.detail].filter(Boolean).join(': ')).join(el.kind === 'steps' ? ' → ' : ', ');
+  const box = useFitInside();
   return (
-    <div role="img" aria-label={label} data-visual="diagram" style={{ position: 'absolute', inset: 0 }}>
-      {el.kind === 'cycle' ? <Cycle el={el} />
+    <div ref={box} role="img" aria-label={label} data-visual="diagram" style={{ position: 'absolute', inset: 0 }}>
+      {el.kind === 'numberline' ? <NumberLine el={el} />
+        : el.kind === 'fraction' ? <FractionBars el={el} />
+        : el.kind === 'graph' ? <Graph el={el} />
+        : el.kind === 'worked' ? <Worked el={el} active={active} />
+        : el.kind === 'area' ? <AreaModel el={el} />
+        : el.kind === 'clock' ? <Clocks el={el} />
+        : el.kind === 'money' ? <Money el={el} />
+        : el.kind === 'shape' ? <Shapes el={el} />
+        : el.kind === 'table' ? <Table el={el} />
+        : el.kind === 'cycle' ? <Cycle el={el} />
         : el.kind === 'timeline' ? <Timeline el={el} />
           : el.kind === 'compare' ? <Compare el={el} />
             : el.kind === 'sizes' ? <Sizes el={el} />
               : <Steps el={el} />}
     </div>
   );
+}
+
+/**
+ * A diagram with more in it than its box holds (long words, many rows) is drawn smaller, so it stays inside the box,
+ * and the highlight round the box goes round all of it. (Was: it spilled out above and below, past the highlight.)
+ * One that fits is left exactly as it is.
+ */
+function useFitInside() {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const outer = box.current;
+    const root = outer?.firstElementChild as HTMLElement | null;
+    if (!outer || !root) return;
+    const fit = () => {
+      outer.style.transform = '';
+      const kids = [...root.children] as HTMLElement[];
+      if (!kids.length || !root.clientHeight) return;
+      let top = Infinity, bottom = -Infinity, left = Infinity, right = -Infinity;
+      for (const k of kids) {
+        top = Math.min(top, k.offsetTop); bottom = Math.max(bottom, k.offsetTop + k.offsetHeight);
+        left = Math.min(left, k.offsetLeft); right = Math.max(right, k.offsetLeft + k.offsetWidth);
+      }
+      const h = root.clientHeight, w = root.clientWidth;
+      const s = Math.min(1, h / (bottom - top || 1), w / (right - left || 1));
+      if (s > 0.98) return;   // (fits, or near enough)
+      const cx = (left + right) / 2, cy = (top + bottom) / 2;
+      outer.style.transformOrigin = `${cx}px ${cy}px`;
+      outer.style.transform = `translate(${w / 2 - cx}px, ${h / 2 - cy}px) scale(${s * 0.98})`;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(root);
+    document.fonts?.ready.then(fit).catch(() => {});
+    return () => ro.disconnect();
+  });
+  return box;
 }
 
 const card = (i: number, color?: string): React.CSSProperties => ({
@@ -133,9 +185,9 @@ function Steps({ el }: { el: DiagramElement }) {
       {el.items.map((it, i) => (
         <div key={i} style={{ display: 'contents' }}>
           {i > 0 && <span aria-hidden style={{ fontSize: '6cqh', color: '#94a3b8', fontWeight: 900, animation: pop(i, 50) }}>→</span>}
-          <div style={{ ...card(i, it.color), flex: 1, maxHeight: '100%', minHeight: '45%', display: 'flex', flexDirection: 'column', justifyContent: 'center', animation: pop(i) }}>
-            <div style={{ fontSize: '4cqh', fontWeight: 800, color: INK, lineHeight: 1.15 }}>{it.label}</div>
-            {it.detail && <div style={{ fontSize: '3cqh', color: SOFT, marginTop: '0.6cqh', lineHeight: 1.2 }}>{it.detail}</div>}
+          <div style={{ ...card(i, colorAt(el, i, it.color)), flex: 1, maxHeight: '100%', minHeight: '45%', display: 'flex', flexDirection: 'column', justifyContent: 'center', animation: pop(i) }}>
+            <div style={{ fontSize: '4cqh', fontWeight: 800, color: INK, lineHeight: 1.15 }}>{typeset(it.label)}</div>
+            {it.detail && <div style={{ fontSize: '3cqh', color: SOFT, marginTop: '0.6cqh', lineHeight: 1.2 }}>{typeset(it.detail)}</div>}
           </div>
         </div>
       ))}
@@ -168,10 +220,10 @@ function Cycle({ el }: { el: DiagramElement }) {
       {el.items.map((it, k) => {
         const p = at(k);
         return (
-          <div key={k} style={{ ...card(k, it.color), position: 'absolute', left: `${p.x}%`, top: `${p.y}%`, transform: 'translate(-50%, -50%)',
+          <div key={k} style={{ ...card(k, colorAt(el, k, it.color)), position: 'absolute', left: `${p.x}%`, top: `${p.y}%`, transform: 'translate(-50%, -50%)',
             maxWidth: `${Math.max(18, 70 / n)}%`, animation: pop(k) }}>
-            <div style={{ fontSize: '3.6cqh', fontWeight: 800, color: INK, lineHeight: 1.15 }}>{it.label}</div>
-            {it.detail && <div style={{ fontSize: '2.7cqh', color: SOFT, marginTop: '0.3cqh', lineHeight: 1.2 }}>{it.detail}</div>}
+            <div style={{ fontSize: '3.6cqh', fontWeight: 800, color: INK, lineHeight: 1.15 }}>{typeset(it.label)}</div>
+            {it.detail && <div style={{ fontSize: '2.7cqh', color: SOFT, marginTop: '0.3cqh', lineHeight: 1.2 }}>{typeset(it.detail)}</div>}
           </div>
         );
       })}
@@ -192,11 +244,11 @@ function Timeline({ el }: { el: DiagramElement }) {
         return (
           <div key={i}>
             <span aria-hidden style={{ position: 'absolute', left: `${x(i)}%`, top: '50%', width: '2.6cqh', height: '2.6cqh', margin: '-1.3cqh 0 0 -1.3cqh', borderRadius: '50%',
-              background: it.color ?? PALETTE[i % PALETTE.length], border: '0.5cqh solid #fff', boxShadow: '0 0 0 0.3cqh #94a3b8', animation: pop(i, 400) }} />
+              background: colorAt(el, i, it.color), border: '0.5cqh solid #fff', boxShadow: '0 0 0 0.3cqh #94a3b8', animation: pop(i, 400) }} />
             <div style={{ position: 'absolute', left: `${x(i)}%`, [up ? 'bottom' : 'top']: '57%', transform: 'translateX(-50%)', width: `${Math.min(30, 90 / n)}%`,
               textAlign: 'center', animation: pop(i, 500) }}>
-              <div style={{ fontSize: '4.4cqh', fontWeight: 900, color: it.color ?? PALETTE[i % PALETTE.length], lineHeight: 1.1 }}>{it.label}</div>
-              {it.detail && <div style={{ fontSize: '3cqh', color: SOFT, lineHeight: 1.2, marginTop: '0.4cqh' }}>{it.detail}</div>}
+              <div style={{ fontSize: '4.4cqh', fontWeight: 900, color: colorAt(el, i, it.color), lineHeight: 1.1 }}>{typeset(it.label)}</div>
+              {it.detail && <div style={{ fontSize: '3cqh', color: SOFT, lineHeight: 1.2, marginTop: '0.4cqh' }}>{typeset(it.detail)}</div>}
             </div>
           </div>
         );
@@ -211,11 +263,11 @@ function Compare({ el }: { el: DiagramElement }) {
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', alignContent: 'center', gap: '1.2cqh 1.5%', padding: '0 1%' }}>
       {(a || b) && [a, b].map((h, i) => (
-        <div key={`h${i}`} style={{ fontSize: '4cqh', fontWeight: 900, color: '#fff', background: PALETTE[i], borderRadius: '1cqh', padding: '1.2cqh 1.4cqh', textAlign: 'center', animation: pop(i, 100) }}>{h}</div>
+        <div key={`h${i}`} style={{ fontSize: '4cqh', fontWeight: 900, color: '#fff', background: colorAt(el, i), borderRadius: '1cqh', padding: '1.2cqh 1.4cqh', textAlign: 'center', animation: pop(i, 100) }}>{h}</div>
       ))}
       {el.items.map((it, i) => [it.label, it.detail ?? ''].map((t, j) => (
         <div key={`${i}-${j}`} style={{ fontSize: '3.6cqh', color: INK, background: j ? '#f1f5f9' : '#eff6ff', borderRadius: '1cqh', padding: '1.4cqh 1.6cqh',
-          lineHeight: 1.2, fontWeight: j ? 500 : 700, animation: pop(i + j * 0.5, 350) }}>{t}</div>
+          lineHeight: 1.2, fontWeight: j ? 500 : 700, animation: pop(i + j * 0.5, 350) }}>{typeset(t)}</div>
       )))}
     </div>
   );
@@ -230,9 +282,9 @@ function Sizes({ el }: { el: DiagramElement }) {
         const share = Math.sqrt((it.value ?? 1) / max);   // by area, as eyes compare circles
         return (
           <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', height: '100%', justifyContent: 'flex-end', minWidth: 0, flex: 1 }}>
-            <div style={{ height: `${Math.max(8, share * 66)}%`, aspectRatio: '1', borderRadius: '50%', background: it.color ?? PALETTE[i % PALETTE.length],
+            <div style={{ height: `${Math.max(8, share * 66)}%`, aspectRatio: '1', borderRadius: '50%', background: colorAt(el, i, it.color),
               opacity: 0.9, transformOrigin: 'bottom', animation: pop(i, 200) }} />
-            <div style={{ fontSize: '3cqh', fontWeight: 800, color: INK, marginTop: '0.6cqh', textAlign: 'center', lineHeight: 1.1 }}>{it.label}</div>
+            <div style={{ fontSize: '3cqh', fontWeight: 800, color: INK, marginTop: '0.6cqh', textAlign: 'center', lineHeight: 1.1 }}>{typeset(it.label)}</div>
             {(it.value !== undefined || it.detail) && (
               <div style={{ fontSize: '2.5cqh', color: SOFT, textAlign: 'center', lineHeight: 1.15 }}>{it.detail ?? fmt(it.value!, el.unit)}</div>
             )}

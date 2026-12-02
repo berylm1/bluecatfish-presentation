@@ -24,6 +24,37 @@ export function setVoiceSpeed(v: VoiceSpeed): void {
   for (const a of playing) a.playbackRate = v;
 }
 
+// How loud the voices are (Options → Volume): 0 to 1, 70% to begin with, remembered on this browser. Every voice
+// is made with voiced(), which keeps the volume the lesson asks for (full, or lowered while the learner talks)
+// and plays it at that times this.
+const VOLUME_KEY = 'voiceVolume';
+export const DEFAULT_VOLUME = 0.7;
+let volume = DEFAULT_VOLUME;
+const voices = new Set<WeakRef<HTMLAudioElement>>();
+const volumeOf = typeof HTMLMediaElement === 'undefined' ? undefined : Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume');   // (none on the server)
+
+export function loadVolume(): number {
+  try {
+    const raw = localStorage.getItem(VOLUME_KEY);
+    const v = raw === null ? NaN : Number(raw);
+    if (Number.isFinite(v) && v >= 0 && v <= 1) volume = v;
+  } catch { /* private mode */ }
+  return volume;
+}
+
+export function setVolume(v: number): void {
+  volume = Math.min(1, Math.max(0, v));
+  try { localStorage.setItem(VOLUME_KEY, String(volume)); } catch { /* private mode */ }
+  for (const r of [...voices]) {
+    const a = r.deref();
+    if (!a) { voices.delete(r); continue; }
+    const wanted = a.volume;
+    a.volume = wanted;   // (the same wanted level, at the new volume)
+  }
+}
+
+export const volumeNow = (): number => volume;
+
 // One voice at a time. Every voice in the lesson (the professor's clips, answers, cues, the classmates) is made
 // with voiced(), so this is the one place they meet: a clip asked to play while another is still talking waits
 // for it to stop (ended or paused), then plays. (was: nothing stopped two from playing over each other, e.g. a
@@ -41,6 +72,19 @@ function leave(a: HTMLAudioElement): void {
 
 /** Plays this clip at the chosen speed (and keeps it there if the speed changes mid-clip), after any voice still talking. */
 export function voiced(a: HTMLAudioElement): HTMLAudioElement {
+  // the volume the lesson asks for, times the learner's volume
+  if (volumeOf?.get && volumeOf.set) {
+    let wanted = 1;
+    const set = volumeOf.set;
+    Object.defineProperty(a, 'volume', {
+      configurable: true,
+      get: () => wanted,
+      set: (v: number) => { wanted = v; set.call(a, Math.min(1, Math.max(0, v * volume))); },
+    });
+    a.volume = 1;
+    if (voices.size > 300) for (const r of [...voices]) if (!r.deref()) voices.delete(r);
+    voices.add(new WeakRef(a));
+  }
   a.preservesPitch = true;
   a.playbackRate = speed;
   // the browser resets the rate when a new source loads

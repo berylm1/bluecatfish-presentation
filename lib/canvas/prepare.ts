@@ -1,10 +1,13 @@
+import { draftConcepts } from './conceptsDraft';
 import { lazySupabaseAdmin } from '@/lib/supabase/admin';
-import { TTS_VOICE, VOICE_INSTRUCTIONS, SIMPLE_VOICE_INSTRUCTIONS } from '@/lib/voice';
+import { currentProfile, enterProfile } from './lessonContext';
+import { profileOf } from './profile';
+import { voiceFor } from '@/lib/voice';
 import type { Deck, Pointer, Slide, SlideElement } from './types';
 import { spokenText } from './queue';
 import { introBasis, introText } from './intro';
 import {
-  answerBasis, applyPatches, bankBasis, bankElements, needsBank, needsOrderCheck, needsPictureCheck, pictureBasis, needsQuiz, orderBasis, quizBasis, quizKey, audioKey, fingerprint, helperElements, needsAnswerCheck, needsAudio, needsCaption, needsHelper, needsIntro, needsIntroAudio, needsPlain, needsPlainAudio, needsPointers, needsSay, needsTopic,
+  answerBasis, applyPatches, bankBasis, bankElements, needsBank, needsConcepts, needsOrderCheck, needsPictureCheck, pictureBasis, needsQuiz, orderBasis, quizBasis, quizKey, audioKey, fingerprint, helperElements, needsAnswerCheck, needsAudio, needsCaption, needsHelper, needsIntro, needsIntroAudio, needsPlain, needsPlainAudio, needsPointers, needsSay, needsTopic,
   pointersBasis,
   plainText, sayBasis, slideBasis, type Patch,
 } from './aiFields';
@@ -20,6 +23,7 @@ const AUDIO_BUCKET = 'slide-audio';
 const AUDIO_FOLDER = 'canvas';
 const QUIZ_TIME_MS = 25_000;   // the quiz's check, write and check, roughly
 const ORDER_TIME_MS = 12_000;  // the story-order check, roughly
+const CONCEPTS_TIME_MS = 30_000;   // the idea map, roughly
 const BANK_TIME_MS = 35_000;
 const PICTURE_TIME_MS = 15_000;   // a slide's picture check (a search, one AI read, maybe a fix), roughly   // a topic's question bank (one long AI write, a fix or two), roughly
 
@@ -81,7 +85,7 @@ async function writeIntro(deck: Deck, i: number): Promise<string> {
 /** A short caption for a picture, from its description. */
 async function writeCaption(el: SlideElement): Promise<string> {
   const out = await chat(
-    'Write a short caption shown under a picture in a lesson for 10-14 year olds: 3 to 10 words saying what the picture shows ' +
+    'Write a short caption shown under a picture in a lesson for {{ages}} year olds: 3 to 10 words saying what the picture shows ' +
       '("A blue catfish caught in the James River"). Only what the description says. No "Image of", no quotation marks, no full stop at the end.',
     `Picture description: ${el.type === 'image' ? el.alt ?? '' : ''}`,
   );
@@ -146,6 +150,7 @@ async function nameTopics(deck: Deck): Promise<Map<number, string>> {
 }
 
 export async function writeRecap(deck: Deck): Promise<string> {
+  enterProfile(profileOf(deck));   // (the AI's instructions: this lesson's teacher and topic)
   const outline = deck.slides.map((s) => `[${s.topic ?? ''}] ${s.elements.map((e) => spokenText(e)).filter(Boolean).join(' ')}`).join('\n').slice(0, 12000);
   // was: 3 to 5 sentences (60-100 words) on the main ideas; the ending now goes on to the learner's own achievements, so this is one quick line
   return chat(
@@ -171,8 +176,8 @@ export async function recordClip(text: string, simple: boolean): Promise<{ url: 
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
     body: JSON.stringify({
       model: 'gpt-4o-mini-tts',
-      voice: TTS_VOICE,
-      instructions: simple ? SIMPLE_VOICE_INSTRUCTIONS : VOICE_INSTRUCTIONS,
+      voice: voiceFor(currentProfile()).voice,
+      instructions: simple ? voiceFor(currentProfile()).simple : voiceFor(currentProfile()).instructions,
       input: text,
     }),
   });
@@ -261,6 +266,7 @@ export async function prepareDeck(
   out: { patches: Patch[]; errors: string[] } = { patches: [], errors: [] },
 ): Promise<{ patches: Patch[]; errors: string[] }> {
   const deck: Deck = structuredClone(source);
+  enterProfile(profileOf(deck));   // (the AI's instructions: this lesson's teacher and topic)
   const { patches, errors } = out;
   const keep = (p: Patch) => { patches.push(p); applyPatches(deck, [p]); };
   const fail = (what: string, e: unknown) => {
@@ -414,6 +420,13 @@ export async function prepareDeck(
     } catch (e) { fail('Writing the question bank', e); }
   })) : Promise.resolve();
 
+  // The idea map, once the class questions are all written (then each gets its idea); none yet → a later round
+  const conceptsTask = needsConcepts(deck) && !bankTopicsToDo.length && timeFor(CONCEPTS_TIME_MS) ? (async () => {
+    try {
+      keep({ slideId: '', kind: 'concepts', concepts: await draftConcepts(structuredClone(deck)) });
+    } catch (e) { fail('Drafting the idea map', e); }
+  })() : Promise.resolve();
+
   // 3. Audio, last: the lesson's spoken words and plain versions (and its topic introductions) now; the bank's
   //    answer slides once the bank is written
   const record = async ({ slide, el, simple, helper, bank }: Job & { simple: boolean }) => {
@@ -439,6 +452,6 @@ export async function prepareDeck(
   const bankAudio = bankTask.then(() => pool(
     jobs(deck, needsAudio, false, true).filter((j) => j.bank).map((j) => ({ ...j, simple: false })), deadline, record));
 
-  await Promise.all([lessonAudio, introAudio, bankAudio, pictureTask, quizTask, orderTask]);
+  await Promise.all([lessonAudio, introAudio, bankAudio, pictureTask, quizTask, orderTask, conceptsTask]);
   return { patches, errors };
 }

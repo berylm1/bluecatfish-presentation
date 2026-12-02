@@ -2,139 +2,90 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
-import Icon, { type IconName } from '@/components/Icon';
-import { STUDY_OPEN } from '@/lib/settings';
+import { useCallback, useEffect, useState } from 'react';
+import SlideCanvas from '@/components/canvas/SlideCanvas';
+import Icon from '@/components/Icon';
+import type { Slide } from '@/lib/canvas/types';
 
-// The two versions of the lesson (STUDY_OPEN off: Start offers them; nothing is saved to the study)
-const VERSIONS: { href: string; name: string; line: string; has: { icon: IconName; text: string }[] }[] = [
-  {
-    href: '/presentation', name: 'Adaptive', line: 'The lesson notices you and answers back.',
-    has: [{ icon: 'microphone', text: 'Ask the professor anything' }, { icon: 'classmates', text: 'Classmates Maya, Finn and Leo' }, { icon: 'simpler', text: 'Simpler words, another way to see it' }],
-  },
-  {
-    href: '/presentation?mode=static', name: 'Static', line: 'The same slides, narrated start to finish.',
-    has: [{ icon: 'speaker', text: 'The professor reads each slide' }, { icon: 'hands-on-activity', text: 'The same hands-on activities' }, { icon: 'pause', text: 'Pause, back and next, like a video' }],
-  },
-];
+/** A published lesson, as the Presentations page shows it (app/api/lessons) */
+type Card = { id: string; title: string; pitch: string; subject: string; ages: string; teacher: string; slides: number; cover: Slide };
 
-// The landing page, in the lesson's own dark ocean look (was: a light silver page, so
-// the lesson felt like a different site), with the editors' way in kept small at the bottom.
-export default function Home() {
+// The home page: every published lesson, as a card with its cover on it (lib/canvas/cover.ts, made in the editor).
+// A card opens the lesson's start page (app/start). (Was: the blue catfish lesson's start page; that's now /start.)
+export default function Presentations() {
   const router = useRouter();
-  // (STUDY_OPEN off) Start pressed: adaptive or static; adaptive: the camera, then the microphone, then the lesson
-  const [step, setStep] = useState<'start' | 'choose' | 'camera' | 'mic'>('start');
-  const [camera, setCamera] = useState(false);
-  const [asking, setAsking] = useState(false);   // the browser's permission prompt is up
-  // The browser's prompt for the camera or the microphone (what's allowed is remembered for the lesson); no or an error: fine,
-  // the lesson goes on without it. Nothing is kept: the stream stops at once
-  const allow = async (kind: 'video' | 'audio'): Promise<boolean> => {
-    setAsking(true);
-    try {
-      const s = await navigator.mediaDevices.getUserMedia(kind === 'video' ? { video: true } : { audio: true });
-      s.getTracks().forEach((t) => t.stop());
-      return true;
-    } catch {
-      return false;
-    } finally {
-      setAsking(false);
-    }
-  };
-  const go = (cam: boolean) => router.push(cam ? '/presentation?camera=1' : '/presentation');
+  const [cards, setCards] = useState<Card[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => {
+    setFailed(false);
+    fetch('/api/lessons').then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d) => setCards(Array.isArray(d.lessons) ? d.lessons : []))
+      .catch(() => setFailed(true));
+  }, []);
+  useEffect(() => {
+    // (an old link to a lesson, /?lesson=<id>: its start page, as before)
+    const lesson = new URLSearchParams(window.location.search).get('lesson');
+    if (lesson && /^[a-z0-9][a-z0-9-]{0,60}$/.test(lesson)) { router.replace(`/start?lesson=${encodeURIComponent(lesson)}`); return; }
+    load();
+  }, [load, router]);
+
+  // (about a quarter of the width each on a wide screen; two, then one, on smaller ones)
+  const cardWidth = 'w-full sm:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)] xl:w-[calc(25%-1.125rem)]';
   return (
     <main className="min-h-screen flex flex-col bg-gradient-to-br from-sky-950 via-slate-900 to-cyan-950 text-white">
-      <div className="flex-1 flex items-center justify-center px-6 py-12">
-        <div className="max-w-3xl text-center flex flex-col items-center">
-          {/* the lesson's own catfish (was: an emoji fish) */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/canvas-sample/catfish.svg" alt="" className="w-56 max-w-[60vw] mb-6 drop-shadow-[0_12px_30px_rgba(34,211,238,0.25)]" />
-          <p className="text-xs uppercase tracking-[0.25em] text-cyan-300/80 mb-3">A lesson with Professor Marine</p>
-          <h1 className="text-5xl md:text-7xl font-bold mb-5">Meet the Blue Catfish</h1>
-          <p className="text-lg md:text-xl text-slate-300 mb-10 max-w-xl">
-            A short, hands-on lesson about the giant fish that&apos;s changing the Chesapeake Bay.
-          </p>
-          {STUDY_OPEN ? (
-            <>
-              {/* The main study, static vs adaptive (in person: app/study, consent first) */}
-              <Link
-                href="/study"
-                className="inline-block px-10 py-5 rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-slate-900 text-2xl font-bold shadow-[0_10px_40px_rgba(34,211,238,0.35)] transition-colors"
-              >
-                ▶ Start the lesson
-              </Link>
-              {/* The lesson on its own, outside the study (nothing saved to the study) */}
-              <Link href="/presentation" className="mt-6 text-sm text-slate-400 hover:text-white underline">
-                Just the lesson (not the study)
-              </Link>
-            </>
-          ) : step === 'start' ? (
-            <button
-              onClick={() => setStep('choose')}
-              className="inline-block px-10 py-5 rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-slate-900 text-2xl font-bold shadow-[0_10px_40px_rgba(34,211,238,0.35)] transition-colors"
-            >
-              ▶ Start the lesson
-            </button>
-          ) : step === 'camera' ? (
-            // Adaptive: the camera, yes or no (was the study's camera check)
-            <div className="w-full max-w-md animate-[pop-in_300ms_ease-out_both]" data-setup="camera">
-              <div className="text-4xl text-cyan-300 mb-3"><Icon name="camera" /></div>
-              <h2 className="text-2xl font-bold">Do you want the camera on?</h2>
-              <p className="mt-2 text-slate-300">Raise your hand to ask a question, and the professor notices if you look puzzled. Nothing is recorded, and it stays on this device.</p>
-              <div className="mt-6 grid grid-cols-2 gap-3">
-                <button disabled={asking} onClick={async () => { setCamera(await allow('video')); setStep('mic'); }}
-                  className="py-4 rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-slate-900 text-xl font-bold disabled:opacity-60">{asking ? 'Allow it above…' : 'Yes'}</button>
-                <button disabled={asking} onClick={() => { setCamera(false); setStep('mic'); }}
-                  className="py-4 rounded-2xl bg-white/10 hover:bg-white/15 text-white text-xl font-bold disabled:opacity-60">No</button>
+      <header className="px-6 pt-16 pb-12 md:pt-20 md:pb-14 text-center">
+        <h1 className="inline-block text-5xl md:text-7xl font-extrabold tracking-tight text-white" data-home-title>
+          Presentations
+          <span aria-hidden className="block mx-auto mt-3 h-1.5 w-2/5 rounded-full bg-gradient-to-r from-cyan-300 to-sky-400" />
+        </h1>
+        <p className="mt-5 text-lg text-slate-300">Short lessons with a teacher who talks you through, and answers your questions.</p>
+      </header>
+
+      <section className="flex-1 w-full max-w-[1680px] mx-auto px-4 sm:px-8 pb-16" aria-label="Presentations">
+        {failed ? (
+          <div className="text-center text-slate-300">
+            <p>The presentations couldn’t be loaded.</p>
+            <button onClick={load} className="mt-3 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 font-semibold">Try again</button>
+          </div>
+        ) : !cards ? (
+          <div className="flex flex-wrap justify-center gap-6" aria-label="Loading">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className={`${cardWidth} rounded-3xl bg-white/[0.05] ring-1 ring-white/10 overflow-hidden`}>
+                <div className="aspect-video bg-white/[0.06] animate-pulse" />
+                <div className="p-5 flex flex-col gap-2"><div className="h-6 w-2/3 rounded bg-white/10 animate-pulse" /><div className="h-4 w-full rounded bg-white/[0.07] animate-pulse" /></div>
               </div>
-              <p className="mt-4 text-sm text-slate-400">You can always turn it off later, in Options.</p>
-            </div>
-          ) : step === 'mic' ? (
-            // Adaptive: the microphone (its prompt comes now, not the first time they hold Ask)
-            <div className="w-full max-w-md animate-[pop-in_300ms_ease-out_both]" data-setup="mic">
-              <div className="text-4xl text-cyan-300 mb-3"><Icon name="microphone" /></div>
-              <h2 className="text-2xl font-bold">Turn on the microphone</h2>
-              <p className="mt-2 text-slate-300">Then you can hold Ask and say your question out loud.</p>
-              <button disabled={asking} onClick={async () => { await allow('audio'); go(camera); }}
-                className="mt-6 w-full py-4 rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-slate-900 text-xl font-bold disabled:opacity-60">
-                <Icon name="microphone" /> {asking ? 'Allow it above…' : 'Activate mic'}
-              </button>
-              <button disabled={asking} onClick={() => go(camera)}
-                className="mt-3 w-full py-4 rounded-2xl bg-white/10 hover:bg-white/15 text-white text-xl font-bold disabled:opacity-60">Skip</button>
-              <p className="mt-4 text-sm text-slate-400">That&apos;s fine too: you can type your questions, or turn the mic on later.</p>
-            </div>
-          ) : (
-            // The study's two versions, to try either (was: Start went to the study, consent first)
-            <div className="w-full max-w-2xl animate-[pop-in_300ms_ease-out_both]" data-version-choice>
-              <p className="text-xs uppercase tracking-[0.25em] text-cyan-300/80 mb-4">Pick a version</p>
-              <div className="grid sm:grid-cols-2 gap-4 text-left">
-                {VERSIONS.map((v) => (
-                  // (adaptive: the camera and microphone first)
-                  <Link key={v.name} href={v.href} onClick={(e) => { if (v.name === 'Adaptive') { e.preventDefault(); setStep('camera'); } }}
-                    className="group rounded-2xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] hover:border-cyan-300/50 p-5 transition-colors flex flex-col">
-                    <span className="flex items-baseline justify-between gap-3">
-                      <span className="text-2xl font-bold">{v.name}</span>
-                      <span className="text-cyan-300/70 group-hover:text-cyan-200 text-sm transition-colors">Start →</span>
-                    </span>
-                    <span className="mt-1 text-sm text-slate-300">{v.line}</span>
-                    <ul className="mt-4 flex flex-col gap-2 text-sm text-slate-400">
-                      {v.has.map((h) => (
-                        <li key={h.text} className="flex items-center gap-2.5"><span className="text-cyan-300/80"><Icon name={h.icon} /></span>{h.text}</li>
-                      ))}
-                    </ul>
-                  </Link>
-                ))}
-              </div>
-              <button onClick={() => setStep('start')} className="mt-5 text-sm text-slate-400 hover:text-white underline">Back</button>
-            </div>
-          )}
-          {/* The classic version, hidden for now (the study's lesson is the canvas one):
-          <Link href="/presentationv2" className="mt-6 text-sm text-slate-400 hover:text-white underline">
-            Classic version (full AI lesson)
-          </Link> */}
-        </div>
-      </div>
-      {/* For the editors (Kai, Beryl, Dr. Cao): the editor asks for the password (lib/editorAuth.ts), and
-          has Lesson review in its top bar. Was: big "Lesson Review" and "Slide Editor" buttons learners saw first */}
+            ))}
+          </div>
+        ) : !cards.length ? (
+          <p className="text-center text-slate-300">Nothing is published yet.</p>
+        ) : (
+          <ul className="flex flex-wrap justify-center gap-6" data-presentations>
+            {cards.map((c) => (
+              <li key={c.id} className={cardWidth}>
+                <Link href={c.id === 'blue-catfish' ? '/start' : `/start?lesson=${encodeURIComponent(c.id)}`} data-card={c.id}
+                  className="group h-full flex flex-col rounded-3xl overflow-hidden bg-white/[0.06] ring-1 ring-white/10 shadow-[0_12px_40px_rgba(2,6,23,0.45)] transition duration-200 hover:-translate-y-1 hover:ring-cyan-300/60 hover:bg-white/[0.09] hover:shadow-[0_20px_60px_rgba(8,145,178,0.25)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">
+                  {/* the lesson's cover, as made in the editor */}
+                  <div className="pointer-events-none border-b border-white/10 [&_*]:![animation:none]" aria-hidden>
+                    <SlideCanvas slide={c.cover} width="100%" shadow={false} />
+                  </div>
+                  <div className="flex-1 flex flex-col gap-2 p-5">
+                    <h2 className="text-xl md:text-2xl font-bold leading-tight">{c.title}</h2>
+                    {c.pitch && <p className="text-sm text-slate-300 leading-snug line-clamp-2">{c.pitch}</p>}
+                    <div className="mt-auto pt-3 flex flex-wrap items-center gap-1.5 text-xs text-slate-300">
+                      {c.subject && <span className="rounded-full bg-white/10 px-2.5 py-1 capitalize">{c.subject}</span>}
+                      <span className="rounded-full bg-white/10 px-2.5 py-1">Ages {c.ages}</span>
+                      <span className="rounded-full bg-white/10 px-2.5 py-1">{c.teacher}</span>
+                      <span className="ml-auto font-semibold text-cyan-300 group-hover:text-cyan-200 transition-colors">Open <Icon name="chevron-right" size={12} /></span>
+                    </div>
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* For the editors: the editor asks for the password (lib/editorAuth.ts) */}
       <footer className="pb-5 flex items-center justify-center gap-4 text-xs">
         <Link href="/slideEditor" className="text-slate-400 hover:text-white underline">Admin</Link>
       </footer>
