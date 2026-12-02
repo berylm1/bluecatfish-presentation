@@ -46,7 +46,9 @@ export async function openai(path: string, init: RequestInit): Promise<Response>
       // what it used, added to the lesson's running total (lib/usage.ts: the editor's "AI use so far")
       // (through a hook the server sets when it starts, instrumentation.ts: this file is also bundled for the browser,
       // where there is no Redis to count in)
-      await (globalThis as { __aiUsage?: (path: string, body: unknown, res: Response, lesson?: string) => Promise<void> }).__aiUsage?.(path, init.body, res, currentProfile().lessonId);
+      // (not waited for: the answer goes back at once. It takes its own copy of the answer before this returns;
+      // was: every answer waited for the count, up to 0.3 s more when Redis was slow)
+      void (globalThis as { __aiUsage?: (path: string, body: unknown, res: Response, lesson?: string) => Promise<void> }).__aiUsage?.(path, init.body, res, currentProfile().lessonId)?.catch(() => {});
       return res;
     }
     const after = Number(res.headers.get('retry-after'));

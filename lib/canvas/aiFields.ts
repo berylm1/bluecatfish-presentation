@@ -107,7 +107,9 @@ export function needsHelper(slide: Slide): boolean {
   if (h?.off) return false;
   if (!slide.elements.some(speaksAtAll)) return false;   // nothing taught here (a title card): no helper
   if (slide.elements.some((e) => e.type === 'activity')) return false;   // a hands-on slide is already the other way to see it
-  if (!h || !h.elements.length) return true;
+  if (!h) return true;
+  // (empty: drafted again, unless the AI already tried this version of the slide and found nothing worth showing)
+  if (!h.elements.length) return !(h.byAI && h.from === fingerprint(slideBasis(slide)));
   // an AI draft that is only a title (nothing to read or hear: useless in the lesson): drafted again
   if (h.byAI && !helperUseful(h.elements)) return true;
   // an AI draft with nothing to say (only silent boxes): drafted again (it sat silent in the lesson)

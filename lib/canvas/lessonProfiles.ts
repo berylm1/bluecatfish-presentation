@@ -3,7 +3,7 @@
  * holds the lesson being worked on; this finds it for a request from the lesson page (its X-Lesson header).
  */
 import { BLUE_CATFISH, profileOf, type LessonProfile } from './profile';
-import { isLessonId, readDeck } from './store';
+import { isLessonId, listLessons, readDeck } from './store';
 import { editorOf } from '@/lib/rateLimit';
 
 export const LESSON_HEADER = 'x-lesson';
@@ -17,6 +17,17 @@ const KEEP_MS = 60_000;
 // (the blue catfish lesson and its copies, the study's among them, are the site's public lesson whatever their own state)
 const alwaysOpen = (lesson: string) => /^blue-catfish/.test(lesson) || lesson === 'sample';
 
+// The lessons there are, kept a minute: an id that isn't one is never looked up (was: any made-up id in the header
+// was read from Redis and then the backup database, twice, and took a place in the cache above)
+let known: { at: number; ids: Promise<Set<string>> } | null = null;
+function knownLessons(): Promise<Set<string>> {
+  if (!known || Date.now() - known.at > KEEP_MS) {
+    const ids = listLessons().then((l) => new Set(l.map((x) => x.id))).catch(() => new Set<string>());
+    known = { at: Date.now(), ids };
+  }
+  return known.ids;
+}
+
 async function load(lesson: string): Promise<Entry> {
   if (!isLessonId(lesson)) return { profile: BLUE_CATFISH, open: true };
   try {
@@ -28,6 +39,12 @@ async function load(lesson: string): Promise<Entry> {
   } catch {
     return { profile: profileOf({ lessonId: lesson }), open: alwaysOpen(lesson) };
   }
+}
+
+/** For anyone's request (not the editor's): a lesson that doesn't exist is answered without reading anything */
+async function publicEntryFor(lesson: string): Promise<Entry> {
+  if (isLessonId(lesson) && !alwaysOpen(lesson) && !(await knownLessons()).has(lesson)) return { profile: BLUE_CATFISH, open: false };
+  return entryFor(lesson);
 }
 
 function entryFor(lesson: string): Promise<Entry> {
@@ -43,7 +60,7 @@ function entryFor(lesson: string): Promise<Entry> {
 export const profileForLesson = (lesson: string): Promise<LessonProfile> => entryFor(lesson).then((e) => e.profile);
 
 /** A lesson's profile as anyone may see it: null for one learners can't open yet (never published, no AI-made deck) and for an id that isn't a lesson */
-export const publicProfile = (lesson: string): Promise<LessonProfile | null> => entryFor(lesson).then((e) => (e.open ? e.profile : null));
+export const publicProfile = (lesson: string): Promise<LessonProfile | null> => publicEntryFor(lesson).then((e) => (e.open ? e.profile : null));
 
 /**
  * A request from the lesson page: its lesson (the X-Lesson header), none: blue catfish. The route enters it ITSELF, as
@@ -59,9 +76,10 @@ export const publicProfile = (lesson: string): Promise<LessonProfile | null> => 
 export async function lessonOf(req: Request): Promise<LessonProfile> {
   const lesson = req.headers.get(LESSON_HEADER);
   if (!lesson) return BLUE_CATFISH;
-  const e = await entryFor(lesson);
-  if (e.open) return e.profile;
-  return (await editorOf(req)) ? e.profile : BLUE_CATFISH;
+  // (an editor: any lesson, a brand-new one too; anyone else: only one that exists is looked up)
+  if (await editorOf(req)) return (await entryFor(lesson)).profile;
+  const e = await publicEntryFor(lesson);
+  return e.open ? e.profile : BLUE_CATFISH;
 }
 
 /** For a kept (cached) AI answer's key: the asking lesson, so lessons never share one ("" for blue catfish: its keys stay as they were) */

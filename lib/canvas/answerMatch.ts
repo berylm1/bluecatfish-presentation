@@ -32,8 +32,10 @@ export function parseNumber(raw: string): number | null {
   return pct ? v / 100 : v;
 }
 
-const words = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
-  .replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w && !['a', 'an', 'the'].includes(w)).join(' ');
+// (any alphabet: letters and digits of every language are kept, accents on Latin letters dropped. Was: a-z only, so a
+// Japanese, Russian or Greek answer was emptied out and could never be right)
+const words = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').normalize('NFKC')
+  .replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w && !['a', 'an', 'the'].includes(w)).join(' ');
 
 /** At most one letter added, left out or changed */
 function nearlySame(a: string, b: string): boolean {

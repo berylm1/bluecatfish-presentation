@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { newLessonId } from '@/lib/canvas/lessons';
 import { editorName } from '@/lib/editorAuth';
 import { ensureLesson, listLessons, writeDeck } from '@/lib/canvas/store';
 import { profileFromOutline, sanitizeOutline } from '@/lib/canvas/outline';
@@ -19,10 +20,8 @@ export async function POST(req: Request) {
   if (!outline) return NextResponse.json({ error: 'The outline needs a title and at least one section' }, { status: 400 });
   const material = typeof body.material === 'string' ? body.material.trim().slice(0, 60000) : '';
   const by = await editorName(req);
-  const base = outline.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'lesson';
   const taken = new Set((await listLessons()).map((l) => l.id));
-  let id = base;
-  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+  const id = newLessonId(outline.title, taken);
   const notes: string[] = [];
   const warning = await ensureLesson({ id, title: outline.title }, by);
   if (warning) notes.push(warning);

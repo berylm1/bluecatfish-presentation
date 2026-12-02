@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { newLessonId } from '@/lib/canvas/lessons';
 import { editorName } from '@/lib/editorAuth';
 import { ensureLesson, isLessonId, listLessons, readDeck, writeDeck } from '@/lib/canvas/store';
 import { profileOf } from '@/lib/canvas/profile';
@@ -17,10 +18,8 @@ export async function POST(req: Request) {
   const source = (await readDeck(body.from, 'draft')) ?? (await readDeck(body.from, 'live')) ?? (await readDeck(body.from, 'ai'));
   if (!source) return NextResponse.json({ error: 'That lesson has no slides to copy yet: save it first' }, { status: 404 });
   const by = await editorName(req);
-  const base = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'lesson';
   const taken = new Set((await listLessons()).map((l) => l.id));
-  let id = base;
-  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+  const id = newLessonId(title, taken);
   const warning = await ensureLesson({ id, title }, by);
   // The whole profile is written out (a copy of the blue catfish lesson keeps its settings, which were defaults by its id)
   const copy = structuredClone(source);

@@ -557,13 +557,24 @@ function TypeAnswer({ el, kit }: { el: ActivityElement; kit: Kit }) {
  */
 function Match({ el, kit }: { el: ActivityElement; kit: Kit }) {
   const items = useMemo(() => (el.items ?? []).slice(0, 6), [el.items]);
-  const order = useMemo(() => shuffled(items.length, `${el.id}:match`), [items.length, el.id]);
+  const shuffledOrder = useMemo(() => shuffled(items.length, `${el.id}:match`), [items.length, el.id]);
+  const [order, setOrder] = useState(shuffledOrder);
+  useEffect(() => { setOrder(shuffledOrder); }, [shuffledOrder]);
   const [made, setMade] = useState<Set<number>>(() => new Set(kit.solved ? items.map((_, i) => i) : []));
   const [left, setLeft] = useState<number | null>(null);
   const [wrong, setWrong] = useState<number | null>(null);   // the right-hand one just tried, wrongly
-  const pick = (r: number) => {
+  const pick = (tapped: number) => {
+    let r = tapped;
     if (!kit.interactive || left === null || made.has(r)) return;
     kit.touch();
+    // (two pairs with the same right-hand words: either row is right, the two rows swap places, which looks the same.
+    // Was: only its own row, so tapping the other one was a mistake)
+    const same = (a: string | undefined, b: string | undefined) => !!a?.trim() && a.trim().toLowerCase() === (b ?? '').trim().toLowerCase();
+    if (r !== left && same(items[r].back, items[left].back)) {
+      const lt = left, rt = r;
+      setOrder((o) => o.map((x) => (x === rt ? lt : x === lt ? rt : x)));
+      r = lt;
+    }
     if (r === left) {
       kit.sound('good');
       const next = new Set(made).add(r);

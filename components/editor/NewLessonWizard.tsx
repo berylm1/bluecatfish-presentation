@@ -37,14 +37,13 @@ export default function NewLessonWizard({ onClose, onCreated, onBlank }: {
   const [step, setStep] = useState<Step>('what');
   const [topic, setTopic] = useState('');
   const [material, setMaterial] = useState('');
-  const [ages, setAges] = useState<string>(AI);         // "10-14", or AI
-  const [ageFrom, ageTo] = ages ? ages.split('-') : ['', ''];
-  // (either box on its own: the other follows, so the range is never upside down)
-  const setAgeRange = (from: string, to: string) => {
-    if (!from && !to) return setAges(AI);
-    const a = from || to, b = to || from;
-    setAges(`${a}-${b}`);
-  };
+  // The two age boxes, each as typed (either can be cleared and typed again); a group button fills both.
+  // (Was one "from-to" value: clearing a box copied the other number straight back into it)
+  const [ageFrom, setAgeFrom] = useState('');
+  const [ageTo, setAgeTo] = useState('');
+  const setAges = (range: string) => { const [a = '', b = ''] = range ? range.split('-') : []; setAgeFrom(a); setAgeTo(b); };
+  // the range asked for: one box on its own is that age; both empty: the AI picks
+  const ages = ageFrom || ageTo ? `${ageFrom || ageTo}-${ageTo || ageFrom}` : AI;
   const [minutes, setMinutes] = useState<string>(AI);
   const [subject, setSubject] = useState('');
   const [language, setLanguage] = useState('English');
@@ -227,10 +226,10 @@ export default function NewLessonWizard({ onClose, onCreated, onBlank }: {
                 {/* any range in the two boxes, or one of the groups (empty boxes: the AI picks) */}
                 <div className="flex items-center gap-1.5" data-ages>
                   <input className={`${box} !w-20`} type="number" min={3} max={99} placeholder="AI" aria-label="Youngest" value={ageFrom}
-                    onChange={(e) => setAgeRange(e.target.value, ageTo)} />
+                    onChange={(e) => setAgeFrom(e.target.value.slice(0, 2))} />
                   <span className="text-sm text-slate-500">to</span>
                   <input className={`${box} !w-20`} type="number" min={3} max={99} placeholder="AI" aria-label="Oldest" value={ageTo}
-                    onChange={(e) => setAgeRange(ageFrom, e.target.value)} />
+                    onChange={(e) => setAgeTo(e.target.value.slice(0, 2))} />
                 </div>
                 <div className="mt-1.5 flex flex-wrap gap-1">
                   {AGE_GROUPS.map(([name, range]) => (

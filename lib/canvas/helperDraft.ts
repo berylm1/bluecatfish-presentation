@@ -125,8 +125,9 @@ export async function draftHelper(slide: Slide, deck: Deck): Promise<SlideHelper
     elements = toHelper(raw, slide, images);
     issues = helperUseful(elements) ? [] : [empty];
   }
-  // still nothing to say: not saved (it's tried again next time), rather than a slide with only a title
-  if (!helperUseful(elements)) throw new Error('The helper slide came back with only a title');
+  // still nothing to say: kept as an empty helper for this version of the slide (the lesson has none to show), so it
+  // isn't drafted again on every save; a change to the slide drafts it again. (Was: kept as a slide with only a title)
+  if (!helperUseful(elements)) return { elements: [], byAI: true, from: fingerprint(basis) };
   const fixed = view(elements);
   autoFix(fixed);
   return { elements: fixed.elements, byAI: true, from: fingerprint(basis) };

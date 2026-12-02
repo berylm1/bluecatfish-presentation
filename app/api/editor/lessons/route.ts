@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { editorName } from '@/lib/editorAuth';
 import { deleteLesson, ensureLesson, isLessonId, listLessons } from '@/lib/canvas/store';
-import { DEFAULT_LESSON } from '@/lib/canvas/lessons';
+import { DEFAULT_LESSON, newLessonId } from '@/lib/canvas/lessons';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,10 +15,8 @@ export async function POST(req: Request) {
   const { title } = await req.json().catch(() => null) ?? {};
   const clean = typeof title === 'string' ? title.trim().slice(0, 100) : '';
   if (!clean) return NextResponse.json({ error: 'Give the lesson a name' }, { status: 400 });
-  const base = clean.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'lesson';
   const taken = new Set((await listLessons()).map((l) => l.id));
-  let id = base;
-  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+  const id = newLessonId(clean, taken);
   const warning = await ensureLesson({ id, title: clean }, await editorName(req));
   return NextResponse.json({ lesson: { id, title: clean }, warning });
 }
