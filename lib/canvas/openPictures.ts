@@ -1,3 +1,4 @@
+import { sniffPicture } from '@/lib/imageCheck';
 import { hasWords } from './pictures';
 import { createHash } from 'crypto';
 import { chat, chatVision, isPublicHttps, openai } from './ai';
@@ -177,6 +178,8 @@ export async function addOpenPicture(pic: OpenPicture, kb: string, about: string
     if (!res?.ok || !TYPES[type]) return { skipped: 'the picture couldn\'t be fetched' };
     const bytes = Buffer.from(await res.arrayBuffer());
     if (!bytes.length || bytes.length > MAX_BYTES) return { skipped: 'the picture is too big' };
+    // (what it really is, from its bytes: the other site's word for it isn't enough. lib/imageCheck.ts)
+    if (sniffPicture(bytes) !== type) return { skipped: 'the file isn\'t really the picture it says it is' };
 
     const seen = JSON.parse(await chatVision(
       'You look at a picture someone wants to use in a lesson for {{ages}} year olds about {{about}}. Reply as JSON: ' +

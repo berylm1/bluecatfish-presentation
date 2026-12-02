@@ -13,7 +13,8 @@ export const OCEAN = '/canvas-sample/ocean.svg';
 
 /** The lesson's cover: its own, or one made from its details */
 export function coverOf(deck: Pick<Deck, 'lessonId' | 'title' | 'profile' | 'slides' | 'cover'>): Slide {
-  return deck.cover?.elements.length ? deck.cover : defaultCover(deck);
+  // (one someone emptied stays empty: only "no cover at all" means the one made from the details)
+  return deck.cover ?? defaultCover(deck);
 }
 
 /** A cover from the lesson's details (its first picture, else its teacher's) */

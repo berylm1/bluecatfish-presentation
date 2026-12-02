@@ -24,7 +24,8 @@ export async function POST(req: Request) {
   enterProfile(profileOf(deck));
   try {
     const part = deck.slides.slice(from, from + PER_ROUND);
-    await Promise.all([translateSlides(part, language), from === 0 ? translateDeckWords(deck, language) : null]);
+    // (the cover too, with the first slides: was left in the old language)
+    await Promise.all([translateSlides(from === 0 && deck.cover?.elements.length ? [...part, deck.cover] : part, language), from === 0 ? translateDeckWords(deck, language) : null]);
     const failed = await writeDeck(body.lesson, 'draft', deck, await editorName(req));
     if (failed) return NextResponse.json({ error: failed }, { status: 500 });
     const next = from + PER_ROUND < deck.slides.length ? from + PER_ROUND : null;

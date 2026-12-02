@@ -27,6 +27,9 @@ export async function POST(req: Request) {
   copy.title = title;
   copy.profile = { ...profileOf(source), title };
   copy.basedOn = undefined;
+  // (a cover someone made: the old lesson's name on it becomes the new one's. Was: the copy's card showed the old name)
+  const oldNames = new Set([source.title, profileOf(source).title].map((t) => t.trim()).filter(Boolean));
+  for (const e of copy.cover?.elements ?? []) if (e.type === 'text' && oldNames.has(e.text.trim())) e.text = title;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   delete (copy as any).savedAs;
   const failed = await writeDeck(id, 'draft', copy, by);

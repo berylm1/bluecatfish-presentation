@@ -398,6 +398,7 @@ function Editor({
   const [autoHeld, setAutoHeld] = useState(false);   // an autosave didn't go through: no more until a Save by hand does
   const save = useCallback(async (opts: { force?: boolean; then?: 'save' | 'publish'; quiet?: boolean } = {}): Promise<boolean> => {
     setSaving(true);
+    const sentAt = ed.editCount();   // (what this save sends: edits made while it's on its way aren't in it)
     try {
       const res = await fetch('/api/editor/deck', {
         method: 'PUT',
@@ -412,7 +413,8 @@ function Editor({
       }
       if (res.status === 401) throw new Error('You were locked out: unlock again in a new tab, then press Save.');
       if (!res.ok || d.error) throw new Error(d.error || `Save failed (${res.status})`);
-      ed.setDirty(false);
+      // (edited while it was sending: still unsaved, so autosave or Save sends the rest. Was: marked saved, and lost)
+      if (ed.editCount() === sentAt) ed.setDirty(false);
       setAutoHeld(false);
       baseRev.current = d.editRev;
       setSaved({ at: d.savedAt, by: d.by });
@@ -1169,7 +1171,7 @@ function Editor({
             onSplitTopic={askSplit}
             slides={deck.slides}
             current={ed.layer === 'cover' ? -1 : slideIdx}
-            cover={{ slide: coverOf(deck), open: ed.layer === 'cover', own: !!deck.cover?.elements.length, onOpen: () => { switchLayer('cover'); setPanel('props'); } }}
+            cover={{ slide: coverOf(deck), open: ed.layer === 'cover', own: !!deck.cover, onOpen: () => { switchLayer('cover'); setPanel('props'); } }}
             warnCounts={allWarnings.map((w) => w.filter((x) => x.level === 'warn').length)}
             heat={heat ?? undefined}
             onOpen={(i) => { ed.setSlideIdx(i); ed.setSelected(null); }}
@@ -1464,7 +1466,7 @@ function Editor({
                   onPickPicture={() => setPanel('activity-picture')}
                 />
               ) : ed.layer === 'cover' ? (
-                <CoverInspector cover={slide} own={!!deck.cover?.elements.length} published={!!live}
+                <CoverInspector cover={slide} own={!!deck.cover} published={!!live}
                   update={(p) => ed.updateSlide(p)} onPickBackground={() => setPanel('background')}
                   onReset={() => { ed.change((d) => { d.cover = undefined; }); ed.setSelected(null); }} />
               ) : (
@@ -1604,7 +1606,7 @@ function Editor({
           <div className="fixed inset-0 z-[1000] bg-black/40 flex items-center justify-center p-6" onClick={() => setPublishAsk(null)}>
             <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg p-6 flex flex-col gap-4" role="alertdialog" aria-labelledby="publish-title" onClick={(e) => e.stopPropagation()}>
               <h2 id="publish-title" className="font-bold text-lg">Publish this lesson?</h2>
-              <p className="text-sm text-slate-600">Learners will see this deck instead of the AI lesson, and it shows on the Presentations page (the home page) with its cover as its card{deck.cover?.elements.length ? '' : ' (a cover made from the lesson’s details: change it under “Cover” at the top of the slides)'}. Checks you&apos;ve already done are remembered: only what changed since needs another look.</p>
+              <p className="text-sm text-slate-600">Learners will see this deck instead of the AI lesson, and it shows on the Presentations page (the home page) with its cover as its card{deck.cover ? '' : ' (a cover made from the lesson’s details: change it under “Cover” at the top of the slides)'}. Checks you&apos;ve already done are remembered: only what changed since needs another look.</p>
               <ul className="text-sm flex flex-col gap-2">
                 {a.warnings > 0
                   ? row('warn', '⚠', <>{a.warnings === 1 ? '1 warning' : `${a.warnings} warnings`} on the slides (marked ⚠)</>)

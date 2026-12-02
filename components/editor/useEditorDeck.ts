@@ -60,7 +60,7 @@ export function layerElements(d: Deck, slideIdx: number, layer: Layer): SlideEle
 }
 /** The cover, made the lesson's own (from its details) so it can be changed */
 export function coverToEdit(d: Deck): Slide {
-  if (!d.cover?.elements.length) d.cover = defaultCover(d);
+  if (!d.cover) d.cover = defaultCover(d);
   return d.cover;
 }
 
@@ -78,6 +78,8 @@ export function useEditorDeck(initial: Deck) {
   const lastGroup = useRef<{ key: string; at: number } | null>(null);
   const deckRef = useRef(deck);
   deckRef.current = deck;
+  // How many edits so far (not the AI's fill-ins): a save checks nothing was edited while it was sending
+  const edits = useRef(0);
 
   /** Apply a change. `group` merges quick repeats (typing, dragging) into one undo step. */
   const change = useCallback((fn: (d: Deck) => void, group?: string) => {
@@ -94,6 +96,7 @@ export function useEditorDeck(initial: Deck) {
     deckRef.current = next;
     setDeck(next);
     setDirty(true);
+    edits.current++;
   }, []);
 
   const undo = useCallback(() => {
@@ -104,6 +107,7 @@ export function useEditorDeck(initial: Deck) {
     deckRef.current = prev;
     setDeck(prev);
     setDirty(true);
+    edits.current++;
     setSlideIdx((i) => Math.min(i, prev.slides.length - 1));
   }, []);
 
@@ -115,6 +119,7 @@ export function useEditorDeck(initial: Deck) {
     deckRef.current = next;
     setDeck(next);
     setDirty(true);
+    edits.current++;
     setSlideIdx((i) => Math.min(i, next.slides.length - 1));
   }, []);
 
@@ -157,6 +162,7 @@ export function useEditorDeck(initial: Deck) {
     deckRef.current = next;
     setDeck(next);
     setDirty(true);
+    edits.current++;
   }, []);
 
   /** A change the server already saved (e.g. the recap written on publish): no undo step, not "unsaved". */
@@ -194,6 +200,7 @@ export function useEditorDeck(initial: Deck) {
   }, []);
 
   return {
+    editCount: () => edits.current,
     deck, slide, mainSlide, slideIdx, setSlideIdx: openSlide, element, selected, setSelected, layer, setLayer,
     dirty, setDirty, change, undo, redo, reset, updateElement, updateSlide, applyRemote, mergeRemote, annotate,
     canUndo: past.current.length > 0, canRedo: future.current.length > 0,

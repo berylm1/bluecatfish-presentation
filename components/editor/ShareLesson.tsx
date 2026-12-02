@@ -18,7 +18,8 @@ export default function ShareLesson({ lessonId, title, published, onClose }: { l
     document.addEventListener('keydown', esc);
     return () => document.removeEventListener('keydown', esc);
   }, [onClose]);
-  const link = origin ? `${origin}/presentation?lesson=${encodeURIComponent(lessonId)}${plain ? '&mode=static' : ''}` : '';
+  // (the lesson's start page, its cover first; the plain version goes straight into the lesson, as there's nothing to choose)
+  const link = origin ? (plain ? `${origin}/presentation?lesson=${encodeURIComponent(lessonId)}&mode=static` : `${origin}/start?lesson=${encodeURIComponent(lessonId)}`) : '';
   const cells = useMemo(() => {
     if (!link) return null;
     const qr = qrcode(0, 'M');
