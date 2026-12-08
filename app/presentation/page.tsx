@@ -168,11 +168,11 @@ const FINN_ASK: Record<FinnKind, string[]> = {
 const pickOne = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
 // The learner caught Finn AND said what's right: the professor confirms it, without saying it all again (was: the AI was
 // told not to repeat them, and still did: "Good catch! Actually, blue catfish are native to the Mississippi, Missouri…")
-const FINN_CAUGHT_RIGHT = (you: string) => pickOne([
-  `Good catch${you}! That's exactly right.`,
-  `Good catch${you}! You've got it exactly right.`,
-  `Spot on${you}! Good catch.`,
-]) + ' ' + pickOne([`Easy mix-up, ${CLASSMATE_NAME}!`, `Nice try, ${CLASSMATE_NAME}. That one trips people up.`, `Don't worry, ${CLASSMATE_NAME}, easy one to mix up.`]);
+const FINN_CAUGHT_RIGHT = (you: string) => t(pickOne([
+  "Good catch{you}! That's exactly right.",
+  "Good catch{you}! You've got it exactly right.",
+  'Spot on{you}! Good catch.',
+] as const), { you }) + ' ' + t(pickOne(['Easy mix-up, {mate}!', 'Nice try, {mate}. That one trips people up.', "Don't worry, {mate}, easy one to mix up."] as const), { mate: CLASSMATE_NAME });
 
 /** Is the learner's answer on Finn's mistake complete, or is there a follow-up to ask? (On any failure: complete.) */
 async function judgeFinn(mistake: string, truth: string, turns: { who: 'professor' | 'learner'; text: string }[]): Promise<{ kind: FinnKind | null; complete: boolean; said?: boolean; ask?: string }> {
@@ -196,7 +196,7 @@ const SPEAKING: string[] = ['playing', 'loading', 'finishing', 'waiting'];
 const GO_ON = /^(?:no|nope|nah|no thanks?|ok(?:ay)?|go on|let'?s go on|carry on|continue|keep going|move on|next|that'?s (?:all|it)|nothing(?: else)?|i'?m (?:good|fine|ok(?:ay)?)|all good)\b/i;
 // The lesson's teacher (its profile, lib/canvas/profile.ts): set by the Player for the lesson on the page
 let TEACHER: LessonProfile['teacher'] = BLUE_CATFISH.teacher;
-const MATE_UNSURE = () => pickOne([`Hmm, I’m not sure. ${TEACHER.name}?`, `Good question. I don’t know! ${TEACHER.name}?`]);
+const MATE_UNSURE = () => t(pickOne(['Hmm, I’m not sure. {teacher}?', 'Good question. I don’t know! {teacher}?'] as const), { teacher: TEACHER.name });
 /** "Maya, why is that?" / "what do you think, Leo?": the classmate the learner is talking to, and what they said to them */
 function addressed(text: string): { who: ClassmateId; text: string } | null {
   const t = text.trim();
@@ -403,7 +403,7 @@ const NICE_TRY = `Nice try, ${CLASSMATE_NAME}! Not quite.`;
 const TAKE_ANOTHER_LOOK = `Hmm, almost! Take another look at where ${CLASSMATE_NAME} put his.`;
 
 /** The hello with the learner's name: one clip, so there's no gap around the name. */
-const greeting = (name: string) => `Hey ${name}! I'm ${TEACHER.name}. Let's dive in.`;
+const greeting = (name: string) => t("Hey {name}! I'm {teacher}. Let's dive in.", { name, teacher: TEACHER.name });
 
 /** How the learner did on Finn's mistakes, in a few words for the end screen ("You caught 2 of Finn's 3 mix-ups"), or ''. */
 function finnScore(finn: ReadonlyMap<number, FinnResult>): string {
@@ -479,7 +479,7 @@ function readProgress(deck: Deck): (Progress & { index: number }) | null {
     return null;
   }
 }
-const welcomeBack = (name: string) => `Welcome back${name ? `, ${name}` : ''}! Let's pick up where we left off.`;
+const welcomeBack = (name: string) => (name ? t("Welcome back, {name}! Let's pick up where we left off.", { name }) : t("Welcome back! Let's pick up where we left off."));
 
 function Player({ deck, preview, startAt = 0, study = null, staticMode = false, cameraStart = false }: { deck: Deck; preview: boolean; startAt?: number; study?: StudyRecord | null; staticMode?: boolean; cameraStart?: boolean }) {
   // The study's group without the classmates: no Maya, Finn or Leo anywhere (and no switch to bring them in).
@@ -2064,7 +2064,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
         classmateAsked.current.push(q);
         tracking.track('tutor_decision', { action: line.truth ? 'classmate_mistake' : 'classmate', question: q.slice(0, 300), who: line.who, why: plan.why, struggling: plan.struggling, byMeter: plan.struggling && !line.truth, ...meterNow(topic) }, { classmate_turns: 1 });
         const name = learnerName.trim();
-        const turnTo = name ? `Hmm. ${name}, what do you think? Is ${CLASSMATE_NAME} right?` : `Hmm. What do you think, is ${CLASSMATE_NAME} right?`;
+        const turnTo = name ? t('Hmm. {name}, what do you think? Is {mate} right?', { name, mate: CLASSMATE_NAME }) : t('Hmm. What do you think, is {mate} right?', { mate: CLASSMATE_NAME });
         if (line.truth) cues.preload(turnTo);   // ready by the time Finn finishes
         // (not for a learner who's struggling: they get the answer straight away)
         const discuss = DISCUSSION && LIVE_CLASSMATES && !!line.bank && !line.truth && !plan.struggling && roomCount.current < DISCUSS_MAX;
@@ -2867,7 +2867,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   }, [player.status, player.mode, player.plainWords, player.activeId, player.slideIndex, player.getAudio, deck, variant, helperActive, getCueAudio]);
 
   /* ------------------------------------------------ hands-on boxes */
-  const praise = learnerName.trim() ? `Nice work, ${learnerName.trim()}!` : 'Nice work!';
+  const praise = learnerName.trim() ? t('Nice work, {name}!', { name: learnerName.trim() }) : t('Nice work!');
   useEffect(() => { if (yourTurn) { preloadCue(praise); preloadCue(SHOWN_LINE); } }, [yourTurn, praise, preloadCue]);   // ready the moment they finish
   const { track } = tracking;   // stable (the tracking object itself is new every render)
   /** Resolves once nobody is talking (the professor's answer, or a line) — so lines don't overlap. At most 15 s. */
@@ -3207,7 +3207,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     const name = learnerName.trim();
     if (!study) try { localStorage.setItem('learnerName', name); } catch { /* private mode */ }
     // A name: a personal hello (spoken live); otherwise the recorded intro. Coming back: "Welcome back"
-    (from ? cues.play({ text: welcomeBack(name) }) : name ? cues.play({ text: greeting(name) }) : TEACHER.name === BLUE_CATFISH.teacher.name ? cues.play('cue_intro') : cues.play({ text: `Hey! I'm ${TEACHER.name}. Let's dive in.` })).finally(() => setIntroDone(true));
+    (from ? cues.play({ text: welcomeBack(name) }) : name ? cues.play({ text: greeting(name) }) : TEACHER.name === BLUE_CATFISH.teacher.name && isEnglish(profile.language) ? cues.play('cue_intro') : cues.play({ text: t("Hey! I'm {teacher}. Let's dive in.", { teacher: TEACHER.name }) })).finally(() => setIntroDone(true));
   }
 
   if (!started && !guideSeen) return <LessonGuide isStatic={isStatic} mates={matesAllowed && classmateOn} onDone={() => { setGuideSeen(true); window.scrollTo(0, 0); }} />;

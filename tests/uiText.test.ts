@@ -40,3 +40,21 @@ describe('needsUi: when a lesson needs its copy made', () => {
     expect(needsUi(deck('Spanish', { language: 'Spanish', from: uiStringsKey(), text: {} }))).toBeNull();
   });
 });
+
+describe('spoken lines (tr) and the AI told the lesson language', () => {
+  it('a line in the list is said in the lesson language; any other line as it is', async () => {
+    const { tr } = await import('@/lib/uiText');
+    setUiText({ 'Nice work!': '¡Buen trabajo!' });
+    expect(tr('Nice work!')).toBe('¡Buen trabajo!');
+    expect(tr('Something the AI wrote')).toBe('Something the AI wrote');
+    setUiText(null);
+    expect(tr('Nice work!')).toBe('Nice work!');
+  });
+  it('a lesson not in English: the AI is told to write in its language; English: nothing added', async () => {
+    const { inLessonLanguage } = await import('@/lib/canvas/ai');
+    const body = JSON.stringify({ messages: [{ role: 'system', content: 'Write a caption.' }, { role: 'user', content: 'x' }] });
+    expect(JSON.parse(inLessonLanguage(body, 'Spanish')).messages[0].content).toContain('The lesson is in Spanish');
+    expect(inLessonLanguage(body, 'English')).toBe(body);
+    expect(inLessonLanguage('not json', 'Spanish')).toBe('not json');
+  });
+});

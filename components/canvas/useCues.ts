@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CUE_TEXT, type CueKey } from '@/lib/canvas/cues';
 import { learnerHeaders } from '@/lib/learnerSession';
 import { voiced } from '@/lib/voiceSpeed';
+import { tr } from '@/lib/uiText';
 import { TTS_WAIT_MS } from '@/lib/voice';
 import type { ClassmateId } from '@/lib/classmates';
 
@@ -74,7 +75,8 @@ export function useCues(enabled: boolean) {
   }, []);
 
   /** Starts making a live line now (e.g. while something else is said), so play() can start it at once. */
-  const livePromise = useCallback((text: string, who?: ClassmateId) => {
+  const livePromise = useCallback((said: string, who?: ClassmateId) => {
+    const text = tr(said);   // (in the lesson's language: lib/uiText.ts)
     const key = `${who ?? ''}|${text}`;
     if (!live.current.has(key)) {
       const made = liveClip(text, who);
@@ -90,7 +92,7 @@ export function useCues(enabled: boolean) {
   const play = useCallback((what: CueKey | { text: string; url?: string | null; who?: ClassmateId }): Promise<boolean> => {
     stop();
     const my = ++seq.current;
-    const text = typeof what === 'string' ? CUE_TEXT[what] : what.text;
+    const text = typeof what === 'string' ? CUE_TEXT[what] : tr(what.text);
     const known = typeof what === 'string' ? urls.current[what] : what.url ?? undefined;
     const source: Promise<Live | null> = known
       ? Promise.resolve({ url: known, start: 0, end: null })
