@@ -50,12 +50,14 @@ export default function Start() {
   const [info, setInfo] = useState<{ title: string; pitch: string; about: string; teacher: string; picture: string; cover?: Slide } | null>(null);
   const [missing, setMissing] = useState(false);   // (no such lesson, or one that isn't open to learners yet)
   const [failed, setFailed] = useState(false);     // (couldn't ask: the cover's place shows the lesson's name instead)
+  // (this lesson's words, every time: not the last lesson's, while this one's are on their way)
+  setUiText((info as { ui?: Parameters<typeof setUiText>[0] } | null)?.ui ?? null);
   useEffect(() => {
     const raw = new URLSearchParams(window.location.search).get('lesson');
     const id = raw && /^[a-z0-9][a-z0-9-]{0,60}$/.test(raw) ? raw : 'blue-catfish';
     if (id !== 'blue-catfish') setLesson(id);   // (Blue Catfish: the lesson's page with no ?lesson, as it always was)
     fetch(`/api/deck/info?lesson=${encodeURIComponent(id)}`).then((r) => { if (r.status === 404) setMissing(true); else if (!r.ok) setFailed(true); return r.ok ? r.json() : null; })
-      .then((d) => { if (d?.title) { setUiText(d.ui); setInfo(d); document.title = d.title; } }).catch(() => setFailed(true));
+      .then((d) => { if (d?.title) { setInfo(d); document.title = d.title; } }).catch(() => setFailed(true));
   }, []);
   /** The lesson's page, for this lesson and these choices */
   const lessonUrl = (o: { mode?: string; camera?: boolean } = {}) => {
