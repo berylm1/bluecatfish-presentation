@@ -92,6 +92,14 @@ if (problems.length) { failed.push(LESSON); console.error(`FAILED: ${LESSON}\n- 
 else console.log(`PASSED: ${LESSON} played to the end in ${((Date.now() - t0) / 60000).toFixed(1)} min`);
 }
 // The lessons to play: the one asked for, or every lesson on the Presentations page
+// (a preview Vercel keeps behind its own login answers with its sign-in page, not the site: nothing to play, not a
+// failure of the site. scripts/preview-check.mjs skips it the same way)
+const probe = await fetch(`${BASE}/api/deck/info?lesson=blue-catfish`).catch(() => null);
+if (probe?.ok && !/json/i.test(probe.headers.get('content-type') ?? '')) {
+  console.log('SKIPPED: this preview is behind a Vercel login (deployment protection), so it can’t be played from outside.');
+  await browser.close();
+  process.exit(0);
+}
 const lessons = LESSON === 'all'
   ? await fetch(`${BASE}/api/lessons`).then((r) => r.json()).then((d) => (d.lessons ?? []).map((l) => l.id)).catch(() => [])
   : [LESSON];
