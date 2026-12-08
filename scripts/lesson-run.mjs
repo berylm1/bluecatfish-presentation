@@ -67,9 +67,11 @@ try {
     }
     const skip = await p.$('[data-skip]');
     if (skip && await skip.isVisible().catch(() => false)) { handsOn++; await skip.click().catch(() => {}); await p.waitForTimeout(800); continue; }
-    for (const t of ['Not sure', 'Back to the lesson', 'No thanks', 'No, keep going', 'Go on']) {
-      const b = await p.$(`button:has-text("${t}")`);
-      if (b && await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); await p.waitForTimeout(1000); }
+    // (an offer or a question on the slide: on with the lesson. By their marks, any language; the guide by its words)
+    for (const sel of ['[data-run-on]', 'button:has-text("Back to the lesson")']) {
+      for (const b of await p.$$(sel)) {
+        if (await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); await p.waitForTimeout(1000); break; }
+      }
     }
     const next = await p.$('button[data-ctl="next"]:not([disabled])');
     if (next) await next.click().catch(() => {});

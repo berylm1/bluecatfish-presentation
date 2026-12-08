@@ -61,6 +61,13 @@ export const UI_STRINGS = [
   '3 things to tell your family', 'Learn more:', 'Scan to learn more', 'Your badge', 'Badge earned', 'Save the badge',
   'You caught Finn’s mix-up!', 'You caught both of Finn’s mix-ups!', 'You caught all {n} of Finn’s mix-ups!', 'You caught {n} of Finn’s {of} mix-ups!',
   'Finn mixes things up on purpose, and you spotted it.',
+  // offers and check-ins on the slide
+  'What do you think, {name}?', 'What do you think?', 'Start the lesson over from the first slide?', 'Back to the lesson →', 'Got it, back to the lesson →',
+  'How did that section go?', 'How did that go?', 'Got it', 'Kind of', 'Lost me', 'Or just say it (or press 1, 2 or 3).',
+  'See that part a different way?', 'No, keep going', 'Or say it: “yes” or “no”', 'Listening', 'Or say it',
+  'Tell me more', 'Go ahead: say it or type it', 'Anything else?', 'Ask another', 'Go on', 'View sources',
+  'Interrupt on: just start talking and the professor will finish the sentence and listen.',
+  'Camera on: raise your hand to ask, and the professor notices if you look lost or step away. Nothing leaves your device.',
 ] as const;
 
 export type UiString = (typeof UI_STRINGS)[number];

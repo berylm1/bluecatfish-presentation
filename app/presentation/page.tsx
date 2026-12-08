@@ -300,7 +300,7 @@ function slideEntryAt(c: ChatEntry[]): number {
   while (j >= 0 && c[j].kind === 'line' && (c[j] as { who: Speaker }).who === 'professor') j--;
   return j >= 0 && c[j].kind === 'slide' ? j : -1;
 }
-const SELF_CHECK_SAID: Record<SelfCheckRating, string> = { got: 'Got it', kind: 'Kind of', lost: 'Lost me' };
+const SELF_CHECK_SAID: Record<SelfCheckRating, UiString> = { got: 'Got it', kind: 'Kind of', lost: 'Lost me' };
 
 /** What the learner covered, in one quick line: the lesson's recap if it's the short kind, else its parts by name */
 function shortRecap(deck: Deck): string {
@@ -2077,7 +2077,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
         const discuss = DISCUSSION && LIVE_CLASSMATES && !!line.bank && !line.truth && !plan.struggling && roomCount.current < DISCUSS_MAX;
         // (the discussion: "What do you think, Kai?" is said with the question, as one line. Was a clip of its own: a
         // few words in a classmate's voice came out as an odd noise, heard at the end of the two topics with a discussion)
-        const sayQ = discuss ? `${q} ${name ? `What do you think, ${name}?` : 'What do you think?'}` : q;
+        const sayQ = discuss ? `${q} ${name ? t('What do you think, {name}?', { name }) : t('What do you think?')}` : q;
         if (discuss) cues.preload(sayQ, line.who);
         await headsUp(line.who);
         if (over()) { setClassmateSaying(null); return; }
@@ -2393,7 +2393,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   const answerSelfCheck = useCallback((rating: SelfCheckRating, inChat = false) => {
     const sc = selfCheck;
     if (!sc) return;
-    if (!inChat) addLine('you', SELF_CHECK_SAID[rating]);
+    if (!inChat) addLine('you', t(SELF_CHECK_SAID[rating]));
     tracking.track('self_check', { rating }, { self_check: rating });
     feel(rating === 'got' ? 'check_got' : rating === 'kind' ? 'check_kind' : 'check_lost', { slide: sc.from, box: null });
     checked.current.add(sc.from);
@@ -2756,7 +2756,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     if (!asked) return;
     checkIn.current = null;
     checkInAnswered(asked, yes ? 'yes' : 'no', 'button');
-    addLine('you', yes ? 'Yes' : 'No thanks');
+    addLine('you', yes ? t('Yes') : t('No thanks'));
     resumeAfterTurn.current = false;   // the button decides what happens next, not the end of the mic turn
     // The mic is listening for the spoken answer: stop it, and ignore what it heard
     if (micStatus === 'listening' || micStatus === 'processing') {
@@ -3361,8 +3361,8 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
         {/* Start over from the first slide: small and out of the way (the lesson may have picked up where they left off).
             (was: fixed at the top left, where the chat now goes on a wide screen) */}
         {player.status !== 'finished' && !study && (
-          <button onClick={() => { if (window.confirm('Start the lesson over from the first slide?')) startOver(); }} className={edgeBtn}
-            title="Start the lesson over from the first slide" aria-label={t('Start over')}><Icon name="start-over" /><span className={label}> {t('Start over')}</span></button>
+          <button onClick={() => { if (window.confirm(t('Start the lesson over from the first slide?'))) startOver(); }} className={edgeBtn}
+            title={t('Start the lesson over from the first slide?')} aria-label={t('Start over')}><Icon name="start-over" /><span className={label}> {t('Start over')}</span></button>
         )}
       </div>
       <div className={`uppercase tracking-widest text-cyan-200/70 text-center ${sideDock ? 'text-[10px] leading-tight' : 'text-xs'}`}>
@@ -3470,36 +3470,36 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
           <button
             onClick={() => { closedByLearner.current = true; closeVariant(); }}
             className="absolute bottom-3 right-3 z-20 px-4 py-2 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 text-sm font-semibold shadow-lg"
-            aria-label={variant.variant === 'answer' || variant.variant === 'board' ? 'Back to the lesson' : 'Another way to see it: back to the lesson'}
+            aria-label={variant.variant === 'answer' || variant.variant === 'board' ? t('Back to the lesson') : t('Got it, back to the lesson →')} data-run-on
           >
-            {variant.variant === 'answer' || variant.variant === 'board' ? 'Back to the lesson →' : 'Got it, back to the lesson →'}
+            {variant.variant === 'answer' || variant.variant === 'board' ? t('Back to the lesson →') : t('Got it, back to the lesson →')}
           </button>
         )}
         {selfCheck && !variant && (
-          <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm rounded-2xl" role="dialog" aria-label="How did that go?">
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm rounded-2xl" role="dialog" aria-label={t('How did that go?')}>
             <div className="bg-white text-slate-900 rounded-2xl p-8 text-center shadow-2xl">
-              <h3 className="text-2xl font-bold mb-6">How did that section go?</h3>
+              <h3 className="text-2xl font-bold mb-6">{t('How did that section go?')}</h3>
               <div className="flex gap-4 justify-center">
                 {([['got', 'smile', 'Got it'], ['kind', 'meh', 'Kind of'], ['lost', 'frown', 'Lost me']] as const).map(([r, emoji, label]) => (
                   <button key={r} onClick={() => answerSelfCheck(r)} className="flex flex-col items-center gap-1 px-5 py-4 rounded-xl border-2 border-slate-200 hover:border-cyan-500 hover:bg-cyan-50">
                     <span className="text-4xl text-slate-700"><Icon name={emoji} /></span>
-                    <span className="font-semibold">{label}</span>
+                    <span className="font-semibold">{t(label)}</span>
                     <kbd className="text-[10px] text-slate-400 font-mono">{r === 'got' ? 1 : r === 'kind' ? 2 : 3}</kbd>
                   </button>
                 ))}
               </div>
-              <p className="text-xs text-slate-500 mt-4">Or just say it (or press 1, 2 or 3).</p>
+              <p className="text-xs text-slate-500 mt-4">{t('Or just say it (or press 1, 2 or 3).')}</p>
             </div>
           </div>
         )}
         {/* Low-key, like "Is Finn right?": a pill at the bottom of the slide (was: a blurred pop-up over the slide) */}
         {replayOffer && !variant && !selfCheck && (
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-4 py-2 rounded-full bg-slate-900/90 text-white text-sm shadow-lg whitespace-nowrap max-sm:whitespace-normal max-sm:flex-wrap max-sm:justify-center max-sm:rounded-2xl max-sm:w-[94%] max-sm:bottom-2" role="dialog" aria-label="See it a different way?">
-            <span>See that part a different way?</span>
-            <button className="px-3 py-1 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-semibold" onClick={() => answerReplay(true, 'button')}>Yes, show me</button>
-            <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => answerReplay(false, 'button')}>No, keep going</button>
+            <span>{t('See that part a different way?')}</span>
+            <button className="px-3 py-1 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-semibold" onClick={() => answerReplay(true, 'button')}>{t('Yes, show me')}</button>
+            <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => answerReplay(false, 'button')} data-run-on>{t('No, keep going')}</button>
             <button className={`w-8 h-8 rounded-full ${micStatus === 'listening' ? 'bg-red-500 animate-pulse' : 'bg-white/15 hover:bg-white/25'}`}
-              onClick={() => talk()} disabled={micStatus === 'processing'} title="Or say it: “yes” or “no”" aria-label={micStatus === 'listening' ? 'Listening' : 'Or say it'}>
+              onClick={() => talk()} disabled={micStatus === 'processing'} title={t('Or say it: “yes” or “no”')} aria-label={micStatus === 'listening' ? t('Listening') : t('Or say it')}>
               {micStatus === 'listening' ? '●' : <Icon name="microphone" />}
             </button>
           </div>
@@ -3513,18 +3513,18 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
             <button key={c.key} onClick={() => void tellMore(c.key)} data-tell-more={c.area}
               className="absolute z-20 -translate-x-full -translate-y-[115%] whitespace-nowrap px-2.5 py-1 rounded-full bg-cyan-500/90 hover:bg-cyan-400 text-slate-950 text-xs font-semibold shadow-md inline-flex items-center gap-1 animate-[fade-in_300ms_ease]"
               style={{ left: `${lab.x + lab.w}%`, top: `${lab.y}%` }} aria-label={`Tell me more: ${c.label}'s question`}>
-              <Icon name="plus" /> Tell me more
+              <Icon name="plus" /> {t('Tell me more')}
             </button>
           );
         })}
         {moreOffer && !selfCheck && (
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-4 py-2 rounded-full bg-slate-900/90 text-white text-sm shadow-lg whitespace-nowrap max-sm:whitespace-normal max-sm:flex-wrap max-sm:justify-center" role="dialog" aria-label="Anything else?">
-            <span>{moreOffer === 'waiting' ? 'Go ahead: say it or type it' : 'Anything else?'}</span>
+            <span>{moreOffer === 'waiting' ? t('Go ahead: say it or type it') : t('Anything else?')}</span>
             {moreOffer === 'asked' && moreChips.length === 1 && moreChips[0].area === undefined && (
-              <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 inline-flex items-center gap-1" onClick={() => void tellMore(moreChips[0].key)}><Icon name="plus" /> Tell me more</button>
+              <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 inline-flex items-center gap-1" onClick={() => void tellMore(moreChips[0].key)}><Icon name="plus" /> {t('Tell me more')}</button>
             )}
-            {moreOffer === 'asked' && <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={askAnother}>Ask another</button>}
-            <button className="px-3 py-1 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-semibold" onClick={() => endMore(true, 'button')}>Go on</button>
+            {moreOffer === 'asked' && <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={askAnother}>{t('Ask another')}</button>}
+            <button className="px-3 py-1 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-semibold" onClick={() => endMore(true, 'button')} data-run-on>{t('Go on')}</button>
           </div>
         )}
         {askingHelp && !variant && !selfCheck && (
@@ -3533,7 +3533,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
             <button className="px-3 py-1 rounded-full bg-cyan-500 hover:bg-cyan-400 font-semibold" onClick={() => answerCheckInButton(true)}>
               {askingHelp === 'confused' ? t('Yes, show me') : t('Yes')}
             </button>
-            <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => answerCheckInButton(false)}>{t('No thanks')}</button>
+            <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => answerCheckInButton(false)} data-run-on>{t('No thanks')}</button>
           </div>
         )}
         {/* Under the slide, in the gap above the buttons (was: on the slide's top-left, over its title) */}
@@ -3560,7 +3560,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
               <span>{t('Is {name} right?', { name: CLASSMATE_NAME })}</span>
               <button className="px-3 py-1 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-900 font-semibold" onClick={() => finnVerdict(`Not quite, ${CLASSMATE_NAME} is wrong.`, 'button')}>{t('Not quite!')}</button>
               <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => finnVerdict(`Yes, ${CLASSMATE_NAME} is right.`, 'button')}>{t('He’s right')}</button>
-              <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => finnVerdict("I'm not sure.", 'button')}>{t('Not sure')}</button>
+              <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => finnVerdict("I'm not sure.", 'button')} data-run-on>{t('Not sure')}</button>
             </div>
             <form className="flex items-center gap-2 pl-3 pr-1 py-1 rounded-full bg-white/10"
               onSubmit={(e) => { e.preventDefault(); if (finnReply.trim()) finnVerdict(finnReply.trim().slice(0, 400), 'typed'); }}>
@@ -3767,11 +3767,11 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
               {([
                 ...(isStatic ? [] : [['microphone', t('Interrupt'), t('Talk over the professor any time (uses the microphone)'), interruptOn, () => {
                   setInterruptOn((on) => !on);
-                  if (!interruptOn) say('Interrupt on: just start talking and the professor will finish the sentence and listen.');
+                  if (!interruptOn) say(t('Interrupt on: just start talking and the professor will finish the sentence and listen.'));
                 }],
                 ['camera', t('Camera'), t('Raise your hand to ask; the professor notices if you look lost or step away. Stays on this device.'), cameraOn, () => {
                   setCameraOn((on) => !on);
-                  if (!cameraOn) say('Camera on: raise your hand to ask, and the professor notices if you look lost or step away. Nothing leaves your device.');
+                  if (!cameraOn) say(t('Camera on: raise your hand to ask, and the professor notices if you look lost or step away. Nothing leaves your device.'));
                 }]] as const),   // (static: nothing to interrupt or notice)
                 // (not in the study: the group decides)
                 ...(study || isStatic ? [] : [['classmates', t('Classmates'), t('Maya, Finn and Leo: they ask questions, and Finn has a go at the hands-on activities'), classmateOn, () => setClassmateOn((v) => !v)] as const]),
@@ -3828,7 +3828,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
       {/* (was under the lesson: it led out of the lesson mid-way. Now on the lesson's end screen, and the study's last page) */}
       {SHOW_SOURCES_UNDER_LESSON && (
       <footer className="text-xs text-white/40 [@media(max-height:500px)]:hidden" data-bubble-avoid>
-        <Link href={`/sources?lesson=${encodeURIComponent(deck.lessonId)}`} className="underline hover:text-white/70">View sources</Link>
+        <Link href={`/sources?lesson=${encodeURIComponent(deck.lessonId)}`} className="underline hover:text-white/70">{t('View sources')}</Link>
       </footer>
       )}
 
