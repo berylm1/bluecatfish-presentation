@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 /**
  * A toolbar button with a small menu under it: opens toward the side with
@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
  */
 export default function Menu({ label, title, className, width = 'w-64', disabled, children, help }: {
   label: ReactNode;
-  /** Where the ✨ helper can point ([data-help]) */
+  /** Where the helper can point ([data-help]) */
   help?: string;
   title?: string;
   className: string;
@@ -20,6 +20,12 @@ export default function Menu({ label, title, className, width = 'w-64', disabled
   const [open, setOpen] = useState(false);
   const [right, setRight] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  // (a wide menu that would run off the right edge: opens to the left instead)
+  useLayoutEffect(() => {
+    if (!open || right || !list.current) return;
+    if (list.current.getBoundingClientRect().right > window.innerWidth - 8) setRight(true);
+  }, [open, right]);
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
@@ -35,7 +41,7 @@ export default function Menu({ label, title, className, width = 'w-64', disabled
         {label}
       </button>
       {open && (
-        <div className={`absolute ${right ? 'right-0' : 'left-0'} top-full mt-1 z-50 ${width} max-w-[90vw] rounded-lg border border-slate-200 bg-white shadow-xl p-1.5 flex flex-col text-sm`} role="menu">
+        <div ref={list} className={`absolute ${right ? 'right-0' : 'left-0'} top-full mt-1 z-50 ${width} max-w-[90vw] max-h-[78vh] overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl p-1.5 flex flex-col text-sm`} role="menu">
           {children(() => setOpen(false))}
         </div>
       )}
@@ -55,5 +61,5 @@ export function MenuItem({ onClick, children, hint, danger, disabled }: { onClic
 }
 
 export const MenuHeading = ({ children }: { children: ReactNode }) => (
-  <div className="px-2.5 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">{children}</div>
+  <div className="px-2.5 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-400">{children}</div>
 );
