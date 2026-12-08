@@ -1,5 +1,6 @@
 import type { ActivityElement, ChartElement, CheckedClaim, Deck, DeckChecks, DiagramElement, ImageElement, Slide, SlideElement, TextElement, TextStyle } from './types';
 import { sanitizeProfile } from './profile';
+import { cleanUiText } from '@/lib/uiText';
 
 // Cleans a deck that came from the editor (or an AI) before it's stored:
 // known fields only, numbers kept on the slide, strings capped, and only
@@ -374,6 +375,9 @@ export function sanitizeDeck(raw: any, lessonId: string, source: Deck['source'])
     // (the cover: a slide like the others, always with the id "cover", no helper)
     cover: raw.cover && typeof raw.cover === 'object' && Array.isArray(raw.cover.elements)
       ? { ...slide(raw.cover, 9999), id: 'cover', helper: undefined, topic: undefined } : undefined,
+    closed: raw.closed === true ? true : undefined,
+    ui: raw.ui && typeof raw.ui === 'object' && typeof raw.ui.language === 'string' && tag(raw.ui.from)
+      ? { language: raw.ui.language.slice(0, 40), from: raw.ui.from, text: cleanUiText(raw.ui.text) } : undefined,
     source,
   };
 }

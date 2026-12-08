@@ -1,4 +1,6 @@
 import { draftConcepts } from './conceptsDraft';
+import { translateAll } from './translate';
+import { UI_STRINGS, cleanUiText, uiStringsKey } from '@/lib/uiText';
 import { lazySupabaseAdmin } from '@/lib/supabase/admin';
 import { currentProfile, enterProfile } from './lessonContext';
 import { profileOf } from './profile';
@@ -7,7 +9,7 @@ import type { Deck, Pointer, Slide, SlideElement } from './types';
 import { spokenText } from './queue';
 import { introBasis, introText } from './intro';
 import {
-  answerBasis, applyPatches, bankBasis, bankElements, needsBank, needsConcepts, needsOrderCheck, needsPictureCheck, pictureBasis, needsQuiz, orderBasis, quizBasis, quizKey, audioKey, fingerprint, helperElements, needsAnswerCheck, needsAudio, needsCaption, needsHelper, needsIntro, needsIntroAudio, needsPlain, needsPlainAudio, needsPointers, needsSay, needsTopic,
+  answerBasis, applyPatches, bankBasis, bankElements, needsBank, needsConcepts, needsUi, needsOrderCheck, needsPictureCheck, pictureBasis, needsQuiz, orderBasis, quizBasis, quizKey, audioKey, fingerprint, helperElements, needsAnswerCheck, needsAudio, needsCaption, needsHelper, needsIntro, needsIntroAudio, needsPlain, needsPlainAudio, needsPointers, needsSay, needsTopic,
   pointersBasis,
   plainText, sayBasis, slideBasis, type Patch,
 } from './aiFields';
@@ -24,6 +26,7 @@ const AUDIO_FOLDER = 'canvas';
 const QUIZ_TIME_MS = 25_000;   // the quiz's check, write and check, roughly
 const ORDER_TIME_MS = 12_000;  // the story-order check, roughly
 const CONCEPTS_TIME_MS = 30_000;   // the idea map, roughly
+const UI_TIME_MS = 25_000;   // the lesson page's buttons in the lesson's language, roughly
 const BANK_TIME_MS = 35_000;
 const PICTURE_TIME_MS = 15_000;   // a slide's picture check (a search, one AI read, maybe a fix), roughly   // a topic's question bank (one long AI write, a fix or two), roughly
 
@@ -427,6 +430,15 @@ export async function prepareDeck(
     } catch (e) { fail('Drafting the idea map', e); }
   })() : Promise.resolve();
 
+  // The lesson page's buttons, in the lesson's language (one read of the list, lib/uiText.ts)
+  const uiLanguage = needsUi(deck);
+  const uiTask = uiLanguage && timeFor(UI_TIME_MS) ? (async () => {
+    try {
+      const map = await translateAll([...UI_STRINGS], uiLanguage);
+      keep({ slideId: '', kind: 'ui', ui: { language: uiLanguage, from: uiStringsKey(), text: cleanUiText(Object.fromEntries(map)) } });
+    } catch (e) { fail('Translating the lesson page’s buttons', e); }
+  })() : Promise.resolve();
+
   // 3. Audio, last: the lesson's spoken words and plain versions (and its topic introductions) now; the bank's
   //    answer slides once the bank is written
   const record = async ({ slide, el, simple, helper, bank }: Job & { simple: boolean }) => {
@@ -452,6 +464,6 @@ export async function prepareDeck(
   const bankAudio = bankTask.then(() => pool(
     jobs(deck, needsAudio, false, true).filter((j) => j.bank).map((j) => ({ ...j, simple: false })), deadline, record));
 
-  await Promise.all([lessonAudio, introAudio, bankAudio, pictureTask, quizTask, orderTask, conceptsTask]);
+  await Promise.all([lessonAudio, introAudio, bankAudio, pictureTask, quizTask, orderTask, conceptsTask, uiTask]);
   return { patches, errors };
 }

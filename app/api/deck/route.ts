@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { isLessonId, readDeck } from '@/lib/canvas/store';
 import { STUDY_LESSON } from '@/lib/study/content';
 import { studyDeck } from '@/lib/study/version';
-import { rateLimit } from '@/lib/rateLimit';
+import { editorOf, rateLimit } from '@/lib/rateLimit';
+import { publicProfile } from '@/lib/canvas/lessonProfiles';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +21,8 @@ export async function GET(req: Request) {
     const frozen = await (study === '1' || study === '2' ? studyDeck(null, study === '2' ? 2 : 1) : studyDeck(study)).catch(() => null);
     if (frozen?.deck) return NextResponse.json({ deck: frozen.deck, source: 'study', version: frozen.version }, { headers: { 'Cache-Control': 'no-store' } });
   }
+  // (a lesson taken off the site, or one nobody can open yet: nothing, unless an editor is asking)
+  if (!(await publicProfile(lesson)) && !(await editorOf(req))) return NextResponse.json({ deck: null, source: 'ai' }, { headers: { 'Cache-Control': 'no-store' } });
   const live = await readDeck(lesson, 'live');
   const deck = live?.slides?.length ? live : await readDeck(lesson, 'ai');
   return NextResponse.json({ deck: deck?.slides?.length ? deck : null, source: deck === live ? 'live' : 'ai' }, { headers: { 'Cache-Control': 'no-store' } });

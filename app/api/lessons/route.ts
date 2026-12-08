@@ -3,6 +3,7 @@ import { listLessons, readDeck } from '@/lib/canvas/store';
 import { profileOf } from '@/lib/canvas/profile';
 import { coverOf } from '@/lib/canvas/cover';
 import { rateLimit } from '@/lib/rateLimit';
+import { publicProfile } from '@/lib/canvas/lessonProfiles';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,9 +18,11 @@ export async function GET(req: Request) {
   // (Blue Catfish is always there: its AI-made lesson if it has no published one)
   const decks = await Promise.all(lessons.map(async (l) => (await readDeck(l.id, 'live').catch(() => null))
     ?? (l.id === 'blue-catfish' ? await readDeck(l.id, 'ai').catch(() => null) : null)));
+  // (one taken off the site isn't listed, whatever's stored)
+  const open = await Promise.all(lessons.map((l) => publicProfile(l.id).then(Boolean).catch(() => false)));
   const out = lessons.flatMap((l, i) => {
     const deck = decks[i];
-    if (!deck?.slides?.length) return [];
+    if (!deck?.slides?.length || !open[i]) return [];
     const p = profileOf({ ...deck, lessonId: l.id });
     return [{
       id: l.id,

@@ -31,11 +31,12 @@ function knownLessons(): Promise<Set<string>> {
 async function load(lesson: string): Promise<Entry> {
   if (!isLessonId(lesson)) return { profile: BLUE_CATFISH, open: true };
   try {
-    const live = await readDeck(lesson, 'live');
-    const draft = live ? null : await readDeck(lesson, 'draft');
+    const [live, draft] = await Promise.all([readDeck(lesson, 'live'), readDeck(lesson, 'draft')]);
     // (the AI-made deck: read when there's no published one, to know whether learners have anything to open)
     const ai = live?.slides?.length ? null : await readDeck(lesson, 'ai');
-    return { profile: profileOf(live ?? draft ?? ai ?? { lessonId: lesson }), open: alwaysOpen(lesson) || !!live?.slides?.length || !!ai?.slides?.length };
+    // (taken off the site: nobody but its editors can open it, published deck or not)
+    const closed = !alwaysOpen(lesson) && draft?.closed === true;
+    return { profile: profileOf(live ?? draft ?? ai ?? { lessonId: lesson }), open: !closed && (alwaysOpen(lesson) || !!live?.slides?.length || !!ai?.slides?.length) };
   } catch {
     return { profile: profileOf({ lessonId: lesson }), open: alwaysOpen(lesson) };
   }
@@ -55,6 +56,9 @@ function entryFor(lesson: string): Promise<Entry> {
   if (cache.size > 200) cache.delete(cache.keys().next().value!);
   return p;
 }
+
+/** Forget what's kept about a lesson (it was just published, taken down or opened again): the next request reads it afresh */
+export function forgetLesson(lesson: string): void { cache.delete(lesson); known = null; }
 
 /** The profile of a lesson (by its id), from the stored deck. For the editor's own routes: any lesson, published or not. */
 export const profileForLesson = (lesson: string): Promise<LessonProfile> => entryFor(lesson).then((e) => e.profile);

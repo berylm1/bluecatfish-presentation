@@ -1,5 +1,7 @@
 'use client';
 
+import { t } from '@/lib/uiText';
+
 import Icon from '@/components/Icon';
 import { teacherInitials, teacherName, teacherPictureNow } from '@/lib/teacher';
 import { typeset } from '@/lib/mathText';
@@ -128,9 +130,9 @@ export default function ClassChat({ entries, learnerName, liveSlide, getAudio, t
   }, [entries.length, lastText, shownThinking]);
 
   return (
-    <section className={`flex flex-col min-h-0 rounded-2xl ${solid ? 'bg-slate-950/95' : 'bg-slate-950/70'} backdrop-blur border border-white/10 shadow-2xl text-white ${className}`} aria-label="Class chat" data-bubble-avoid data-class-chat>
+    <section className={`flex flex-col min-h-0 rounded-2xl ${solid ? 'bg-slate-950/95' : 'bg-slate-950/70'} backdrop-blur border border-white/10 shadow-2xl text-white ${className}`} aria-label={t('Class chat')} data-bubble-avoid data-class-chat>
       <header className={`flex items-center gap-2 border-b border-white/10 ${compact ? 'px-2 py-1.5' : 'px-3 py-2.5'}`}>
-        <h2 className="font-semibold text-sm flex-1">Class chat</h2>
+        <h2 className="font-semibold text-sm flex-1">{t('Class chat')}</h2>
         {/* who's in the class (a ring on whoever is talking) */}
         <div className="flex -space-x-1.5" aria-label={mates ? `In the class: ${teacherName()}, you, Maya, Finn and Leo` : `In the class: ${teacherName()} and you`}>
           {(['professor', 'you', ...(mates ? CLASSMATE_IDS : [])] as Speaker[]).map((w) => <Avatar key={w} who={w} learnerName={learnerName} size={22} speaking={speaking === w} />)}
@@ -152,7 +154,7 @@ export default function ClassChat({ entries, learnerName, liveSlide, getAudio, t
                   onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(e.id)) n.delete(e.id); else n.add(e.id); return n; })}
                   aria-expanded={live ? undefined : shown} disabled={live && !earlier}>
                   <span aria-hidden>{live ? <Icon name="speaker" /> : shown ? '▾' : '▸'}</span>
-                  <span className="flex-1 truncate">Slide {e.slide + 1}{e.title ? ` · ${e.title}` : ''}</span>
+                  <span className="flex-1 truncate">{t('Slide {n}', { n: e.slide + 1 })}{e.title ? ` · ${e.title}` : ''}</span>
                   {!live && <span className="normal-case tracking-normal text-white/40">{e.lines.length} line{e.lines.length === 1 ? '' : 's'}</span>}
                   {live && earlier > 0 && <span className="normal-case tracking-normal text-white/40">+{earlier} earlier</span>}
                 </button>
@@ -200,9 +202,9 @@ export default function ClassChat({ entries, learnerName, liveSlide, getAudio, t
         })()}
       </div>
       {onSend && <form className="flex items-center gap-1.5 p-2 border-t border-white/10" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) { onSend(typed.trim()); setTyped(''); stick.current = true; } }}>
-        <input value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={500} placeholder="Ask the professor anything…" aria-label="Type to the class"
+        <input value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={500} placeholder={t('Ask the professor anything…')} aria-label={t('Type to the class')}
           className={`flex-1 min-w-0 rounded-lg bg-white/10 placeholder:text-white/40 outline-none focus:bg-white/15 ${compact ? 'px-2 py-1.5 text-[12px]' : 'px-3 py-2 text-[0.95rem]'}`} />
-        <button className={`${compact ? 'px-2 py-1.5 text-xs' : 'px-3 py-2 text-sm'} rounded-lg bg-cyan-500/90 hover:bg-cyan-400 text-slate-950 font-semibold disabled:opacity-40`} disabled={!typed.trim()}>Send</button>
+        <button className={`${compact ? 'px-2 py-1.5 text-xs' : 'px-3 py-2 text-sm'} rounded-lg bg-cyan-500/90 hover:bg-cyan-400 text-slate-950 font-semibold disabled:opacity-40`} disabled={!typed.trim()}>{t('Send')}</button>
       </form>}
     </section>
   );

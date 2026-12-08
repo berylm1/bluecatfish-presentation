@@ -1,6 +1,7 @@
 'use client';
 
 import Icon, { type IconName } from '@/components/Icon';
+import { t, type UiString } from '@/lib/uiText';
 
 /**
  * "Here's what you can do": what a learner can do in the lesson, before its start screen (a page of its own, in the
@@ -8,7 +9,7 @@ import Icon, { type IconName } from '@/components/Icon';
  * the classmates (only for the group with them). The static lesson has its own, shorter list (nothing to ask).
  */
 
-const ITEMS: { icon: IconName; title: string; text: string; mates?: boolean }[] = [
+const ITEMS: { icon: IconName; title: UiString; text: UiString; mates?: boolean }[] = [
   { icon: 'microphone', title: 'Ask the professor anything', text: 'Hold Ask, say it out loud, then let go. Or type your question in the chat.' },
   { icon: 'simpler', title: 'Simpler words', text: 'Hear the part again in simpler words. You can also just say “simpler please”.' },
   { icon: 'confused', title: 'Show another way', text: 'Lost? This shows the part on a different slide. Or say “I’m lost”. There are no wrong questions.' },
@@ -31,27 +32,27 @@ export default function LessonGuide({ mates, onDone, overlay = false, isStatic =
   const body = (
     <div className="w-full max-w-2xl flex flex-col items-center gap-6">
       <div className="text-center">
-        <p className="text-xs uppercase tracking-[0.25em] text-cyan-300/80">{overlay ? 'In this lesson' : 'Before you start'}</p>
-        <h1 className="mt-2 text-3xl sm:text-4xl font-bold">Here’s what you can do</h1>
+        <p className="text-xs uppercase tracking-[0.25em] text-cyan-300/80">{overlay ? t('In this lesson') : t('Before you start')}</p>
+        <h1 className="mt-2 text-3xl sm:text-4xl font-bold">{t('Here’s what you can do')}</h1>
       </div>
       <ul className="w-full grid sm:grid-cols-2 gap-3">
         {items.map((it) => (
           <li key={it.title} className="flex gap-3 rounded-2xl bg-white/5 border border-white/10 px-4 py-3">
             <span className="text-2xl leading-none mt-0.5 text-cyan-300"><Icon name={it.icon} /></span>
             <span>
-              <span className="block font-semibold text-cyan-100">{it.title}</span>
-              <span className="block text-sm text-slate-300 leading-snug mt-0.5">{it.text}</span>
+              <span className="block font-semibold text-cyan-100">{t(it.title)}</span>
+              <span className="block text-sm text-slate-300 leading-snug mt-0.5">{t(it.text)}</span>
             </span>
           </li>
         ))}
       </ul>
-      <button onClick={onDone} autoFocus className="px-8 py-4 rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-slate-900 text-xl font-semibold">
-        {overlay ? 'Back to the lesson' : 'Got it, continue'}
+      <button onClick={onDone} autoFocus data-got-it className="px-8 py-4 rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-slate-900 text-xl font-semibold">
+        {overlay ? t('Back to the lesson') : t('Got it, continue')}
       </button>
     </div>
   );
   return overlay ? (
-    <div role="dialog" aria-modal="true" aria-label="What you can do in the lesson" onKeyDown={(e) => { if (e.key === 'Escape') onDone(); }}
+    <div role="dialog" aria-modal="true" aria-label={t('What you can do in the lesson')} onKeyDown={(e) => { if (e.key === 'Escape') onDone(); }}
       className="fixed inset-0 z-[60] overflow-y-auto bg-slate-950/90 backdrop-blur text-white flex items-start sm:items-center justify-center p-6">
       {body}
     </div>

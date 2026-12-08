@@ -379,4 +379,10 @@ export interface Deck {
   /** The cover: what people see first when they open the lesson, and its card on the Presentations page
    *  (lib/canvas/cover.ts). Not set: one made from the lesson's details */
   cover?: Slide;
+  /** Taken off the site (on the draft): learners can't open it, even by its link, and it isn't on the Presentations
+   *  page, until it's published again or opened again (the editor's "Take it down") */
+  closed?: boolean;
+  /** The words on the lesson page's buttons and boxes, in the lesson's language (lib/uiText.ts): made when the lesson
+   *  is prepared, for a lesson not in English */
+  ui?: import('@/lib/uiText').UiText;
 }

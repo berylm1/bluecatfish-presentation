@@ -3,6 +3,7 @@ import { editorName } from '@/lib/editorAuth';
 import { deleteDeck, isLessonId, readDeck, writeDeck } from '@/lib/canvas/store';
 import { writeRecap } from '@/lib/canvas/prepare';
 import { cleanName, MAX_NAME, nameTaken, saveVersion } from '@/lib/canvas/saved';
+import { forgetLesson } from '@/lib/canvas/lessonProfiles';
 
 export const maxDuration = 120;   // (was 60: the bigger model takes longer per call)
 
@@ -46,14 +47,47 @@ export async function POST(req: Request) {
     if (e.type === 'activity' && e.answerCheck) e.answerCheck = { from: e.answerCheck.from, ok: e.answerCheck.ok };
   }
   live.savedAs = name;   // (the publish history's copy has its name too)
+  live.closed = undefined;
+  // (published again: back on the site, if it had been taken off)
+  if (draft.closed) { draft.closed = undefined; await writeDeck(lesson, 'draft', draft, by); }
   const saveError = await saveVersion(lesson, name, draft, by);
   const warning = (await writeDeck(lesson, 'live', live, by)) ?? recapError ?? (saveError ? `Published, but not saved under that name: ${saveError}` : null);
+  forgetLesson(lesson);
   return NextResponse.json({ ok: true, publishedAt: new Date().toISOString(), by, warning, savedAs: saveError ? null : name, recap: draft.recap ?? null, recapByAI: !!draft.recapByAI });
 }
 
+// DELETE { lesson, off? } → takes the published deck down. off: true also takes the lesson off the site: learners
+// can't open it (not even an AI-made version, not by its link) and it leaves the Presentations page, until it's
+// published again or opened again (PATCH). The draft stays either way. (The blue catfish lesson can't be taken off.)
 export async function DELETE(req: Request) {
+  const { lesson, off } = await req.json().catch(() => null) ?? {};
+  if (!isLessonId(lesson)) return NextResponse.json({ error: 'Bad lesson' }, { status: 400 });
+  if (off === true) {
+    if (/^blue-catfish/.test(lesson)) return NextResponse.json({ error: 'Blue Catfish is the main lesson, so it stays on the site' }, { status: 400 });
+    const failed = await setClosed(lesson, true, await editorName(req));
+    if (failed) return NextResponse.json({ error: failed }, { status: 400 });
+  }
+  const warning = await deleteDeck(lesson, 'live');
+  forgetLesson(lesson);
+  return NextResponse.json({ ok: true, warning, closed: off === true });
+}
+
+// PATCH { lesson } → a lesson taken off the site is opened again (as it is: its AI-made version, if it has one,
+// until it's published)
+export async function PATCH(req: Request) {
   const { lesson } = await req.json().catch(() => null) ?? {};
   if (!isLessonId(lesson)) return NextResponse.json({ error: 'Bad lesson' }, { status: 400 });
-  const warning = await deleteDeck(lesson, 'live');
-  return NextResponse.json({ ok: true, warning });
+  const failed = await setClosed(lesson, false, await editorName(req));
+  if (failed) return NextResponse.json({ error: failed }, { status: 400 });
+  forgetLesson(lesson);
+  return NextResponse.json({ ok: true, closed: false });
+}
+
+/** The draft's "taken off the site" mark (the draft holds it: it's what stays when nothing is published) */
+async function setClosed(lesson: string, closed: boolean, by: string): Promise<string | null> {
+  const draft = await readDeck(lesson, 'draft');
+  if (!draft) return 'That lesson has no draft';
+  if (!!draft.closed === closed) return null;
+  draft.closed = closed || undefined;
+  return writeDeck(lesson, 'draft', draft, by);
 }
