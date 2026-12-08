@@ -66,6 +66,7 @@ export const UI_STRINGS = [
   'How did that section go?', 'How did that go?', 'Got it', 'Kind of', 'Lost me', 'Or just say it (or press 1, 2 or 3).',
   'See that part a different way?', 'No, keep going', 'Or say it: “yes” or “no”', 'Listening', 'Or say it',
   'Tell me more', 'Go ahead: say it or type it', 'Anything else?', 'Ask another', 'Go on', 'View sources',
+  '1 line', '{n} lines', '+{n} earlier',
   'Interrupt on: just start talking and the professor will finish the sentence and listen.',
   'Camera on: raise your hand to ask, and the professor notices if you look lost or step away. Nothing leaves your device.',
 ] as const;

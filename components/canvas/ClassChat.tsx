@@ -155,8 +155,8 @@ export default function ClassChat({ entries, learnerName, liveSlide, getAudio, t
                   aria-expanded={live ? undefined : shown} disabled={live && !earlier}>
                   <span aria-hidden>{live ? <Icon name="speaker" /> : shown ? '▾' : '▸'}</span>
                   <span className="flex-1 truncate">{t('Slide {n}', { n: e.slide + 1 })}{e.title ? ` · ${e.title}` : ''}</span>
-                  {!live && <span className="normal-case tracking-normal text-white/40">{e.lines.length} line{e.lines.length === 1 ? '' : 's'}</span>}
-                  {live && earlier > 0 && <span className="normal-case tracking-normal text-white/40">+{earlier} earlier</span>}
+                  {!live && <span className="normal-case tracking-normal text-white/40">{e.lines.length === 1 ? t('1 line') : t('{n} lines', { n: e.lines.length })}</span>}
+                  {live && earlier > 0 && <span className="normal-case tracking-normal text-white/40">{t('+{n} earlier', { n: earlier })}</span>}
                 </button>
                 {shown && lines.length > 0 && (
                   <div className="px-2.5 pb-2 flex flex-col gap-1.5">

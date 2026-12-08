@@ -1770,7 +1770,7 @@ function Editor({
         <div className="fixed inset-0 z-[1000] bg-black/40 flex items-center justify-center p-6" onClick={() => !takeDown.busy && setTakeDown(null)}>
           <div className="bg-white rounded-xl shadow-2xl w-full max-w-md p-6 flex flex-col gap-3" onClick={(e) => e.stopPropagation()} role="alertdialog" aria-labelledby="takedown-title" data-take-down>
             <h2 id="takedown-title" className="font-bold text-lg">Take “{lessons.find((l) => l.id === lessonId)?.title ?? lessonId}” down?</h2>
-            <p className="text-sm text-slate-600">Your draft stays, with everything in it. Publish again whenever you like.</p>
+            <p className="text-sm text-slate-600">It’s off the site within a minute or so. Your draft stays, with everything in it. Publish again whenever you like.</p>
             {!/^blue-catfish/.test(lessonId) && (
               <button disabled={takeDown.busy} onClick={() => takeDownLesson(true)} data-take-off
                 className="text-left rounded-lg border-2 border-red-300 hover:bg-red-50 p-3 disabled:opacity-50">
