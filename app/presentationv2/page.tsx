@@ -707,7 +707,7 @@ function RemediationSlide({
 }) {
   return (
     <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl p-10 max-w-2xl mx-auto animate-[fadeInUp_0.5s_ease-out]">
-      <div className="text-sm font-semibold text-cyan-700 mb-4 text-center">Let's try that another way</div>
+      <div className="text-sm font-semibold text-cyan-700 mb-4 text-center">Let&apos;s try that another way</div>
       <HighlightedText
         text={text}
         currentTime={currentTime}
@@ -968,7 +968,7 @@ function ConclusionScreen({
       <div className="flex flex-col items-center justify-center text-center py-10 px-8 w-full">
         <div className="text-5xl mb-4">🎓</div>
         <h2 className="text-3xl md:text-4xl font-bold text-black mb-2">Lesson Complete!</h2>
-        <p className="text-blue-700 mb-8">Here's everything we covered</p>
+        <p className="text-blue-700 mb-8">Here&apos;s everything we covered</p>
       
         <SummaryFlowchart
           sections={sections}
@@ -1911,7 +1911,7 @@ function ReviewSlide({
 }) {
   return (
     <div className="bg-gradient-to-br from-mist-400 via-mist-300 to-mist-400 rounded-3xl border border-slate-200 shadow-2xl p-8 max-w-2xl mx-auto text-center">
-      <h3 className="text-2xl font-bold text-slate-900 mb-4">Let's Review</h3>
+      <h3 className="text-2xl font-bold text-slate-900 mb-4">Let&apos;s Review</h3>
         
         <div className="space-y-5 mb-6">
           {missedQuestions.map((q, idx) => {

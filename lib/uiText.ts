@@ -48,6 +48,19 @@ export const UI_STRINGS = [
   'It may not be published yet. Check the link with your teacher.',
   // what the professor and the classmates say (the cue player translates these as they're said: tr())
   'Ooh, I was thinking something like that too.', 'Hmm, I wasn’t sure about that one either.', 'I was wondering the same thing!', 'Good thinking, everyone. Here’s the answer.', 'Your turn! Give this one a go.', 'Oh! Right, thanks!', 'Ohh, I mixed that up. Thanks!', 'Got it. Thanks for catching that!', 'Okay, okay, I won’t mix that one up again!', 'Don’t worry, I remember now. No more mix-ups from me!', 'Oops, my bad!', 'Oh no, I got that one wrong. Sorry!', 'Ooh, I was wondering that too!', 'Thanks, that helped me too.', 'Oh, cool. I didn\'t know that!', 'No problem. Want to see that part a different way?', 'That\'s okay, it happens. Want me to show you that part a different way?', 'Great! That part had a few tricky bits, though. Want a quick look at it a different way, just in case?', 'Nice, that part went smoothly!', 'Now you\'ve seen how it goes. Let\'s keep going.', 'That part looked a little tricky. Want me to show it to you a different way?', 'Before you flip one, take a second to guess the answer in your head.', 'No problem. Here\'s how it goes.', 'What makes you say that?', 'Ooh, what do you think is actually true?', 'Interesting! What do you think the real answer is?', 'What makes you think he’s right?', 'Tell me more. Why do you think so?', 'That\'s okay! What\'s your best guess?', 'No problem. Which part are you not sure about?', 'Hey {name}! I\'m {teacher}. Let\'s dive in.', 'Hey! I\'m {teacher}. Let\'s dive in.', 'Welcome back, {name}! Let\'s pick up where we left off.', 'Welcome back! Let\'s pick up where we left off.', 'Nice work, {name}!', 'Nice work!', 'Hmm. {name}, what do you think? Is {mate} right?', 'Hmm. What do you think, is {mate} right?', 'Hmm, I’m not sure. {teacher}?', 'Good question. I don’t know! {teacher}?', 'Good catch{you}! That\'s exactly right.', 'Good catch{you}! You\'ve got it exactly right.', 'Spot on{you}! Good catch.', 'Easy mix-up, {mate}!', 'Nice try, {mate}. That one trips people up.', 'Don\'t worry, {mate}, easy one to mix up.',
+  // the end (said, and on the end screen)
+  'Great work, {name}!', 'Great work!', 'You covered {parts}.', '{list} and {last}', 'You {things}.',
+  'solved a hands-on activity', 'solved {n} hands-on activities', 'got the entire quiz right', 'got {right} of {of} on the quiz',
+  'caught {mate}\'s mix-up', 'caught all {n} of {mate}\'s mix-ups', 'caught {n} of {mate}\'s {of} mix-ups', 'asked a great question', 'asked {n} great questions',
+  'You stayed locked in for a whole minute.', 'You stayed locked in for a big {n} minutes.',
+  'You caught {mate}\'s mix-up.', 'You caught both of {mate}\'s mix-ups.', 'You caught all {n} of {mate}\'s mix-ups.', 'You caught {n} of {mate}\'s {of} mix-ups.',
+  'That\'s the lesson, {name}!', 'That\'s the lesson!', 'You finished every part: {parts}', 'You finished the lesson', 'You finished the lesson: {part}',
+  'You solved {n} hands-on activity yourself', 'You solved {n} hands-on activities yourself', 'Quiz: {right} of {of} right', 'Quiz: {right} of {of} right. Perfect!',
+  'You asked {n} question: curious minds learn more', 'You asked {n} questions: curious minds learn more', 'You stuck with it for {n} minute', 'You stuck with it for {n} minutes',
+  '{part} was the trickiest part.', 'Go over it again →', 'Where the lesson’s facts come from: all {n} sources',
+  '3 things to tell your family', 'Learn more:', 'Scan to learn more', 'Your badge', 'Badge earned', 'Save the badge',
+  'You caught Finn’s mix-up!', 'You caught both of Finn’s mix-ups!', 'You caught all {n} of Finn’s mix-ups!', 'You caught {n} of Finn’s {of} mix-ups!',
+  'Finn mixes things up on purpose, and you spotted it.',
 ] as const;
 
 export type UiString = (typeof UI_STRINGS)[number];

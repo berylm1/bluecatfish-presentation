@@ -57,7 +57,7 @@ import {
 import { FamilyCard, FinnBadge } from '@/components/TakeHome';
 import { BLUE_CATFISH, profileOf, teacherPicture, usesMath, type LessonProfile } from '@/lib/canvas/profile';
 import { setMathText } from '@/lib/mathText';
-import { isEnglish, setUiText, t } from '@/lib/uiText';
+import { isEnglish, setUiText, t, type UiString } from '@/lib/uiText';
 import { ClipAudio } from '@/components/canvas/MathVisuals';
 import { LIVE_VERSION, preloadedDeck, studyLesson, studyPost, writeStudy, type StudyRecord } from '@/lib/study/client';
 import { STUDIES } from '@/lib/study/content';
@@ -308,23 +308,25 @@ function shortRecap(deck: Deck): string {
   if (r && r.length <= 260 && /^you\b/i.test(r)) return /[.!?]$/.test(r) ? r : `${r}.`;
   const parts = [...new Set(deck.slides.map((s) => s.topic?.trim()).filter((t): t is string => !!t))];
   if (!parts.length) return '';
-  return `You covered ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]}.`;
+  return t('You covered {parts}.', { parts: listed(parts) });
 }
-const listed = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0] ?? '');
+const listed = (items: string[]) => (items.length > 1 ? t('{list} and {last}', { list: items.slice(0, -1).join(', '), last: items[items.length - 1] }) : items[0] ?? '');
 
 /** The ending, said once: what they covered, what they did, how long, and a sign-off */
 function endingLine(a: { name: string; covered: string; solved: number; quiz: { right: number; of: number } | null; finn: boolean[]; questions: number; minutes: number }): string {
   const did: string[] = [];
-  if (a.solved) did.push(a.solved === 1 ? 'solved a hands-on activity' : `solved ${a.solved} hands-on activities`);
-  if (a.quiz) did.push(a.quiz.right === a.quiz.of ? 'got the entire quiz right' : `got ${a.quiz.right} of ${a.quiz.of} on the quiz`);
+  // (in the lesson's language: t(); an English lesson says exactly what it always did)
+  const mate = CLASSMATE_NAME;
+  if (a.solved) did.push(a.solved === 1 ? t('solved a hands-on activity') : t('solved {n} hands-on activities', { n: a.solved }));
+  if (a.quiz) did.push(a.quiz.right === a.quiz.of ? t('got the entire quiz right') : t('got {right} of {of} on the quiz', { right: a.quiz.right, of: a.quiz.of }));
   const caught = a.finn.filter(Boolean).length;
-  if (caught) did.push(caught === a.finn.length ? (caught === 1 ? `caught ${CLASSMATE_NAME}'s mix-up` : `caught all ${caught} of ${CLASSMATE_NAME}'s mix-ups`) : `caught ${caught} of ${CLASSMATE_NAME}'s ${a.finn.length} mix-ups`);
-  if (a.questions) did.push(a.questions === 1 ? 'asked a great question' : `asked ${a.questions} great questions`);
+  if (caught) did.push(caught === a.finn.length ? (caught === 1 ? t("caught {mate}'s mix-up", { mate }) : t("caught all {n} of {mate}'s mix-ups", { n: caught, mate })) : t("caught {n} of {mate}'s {of} mix-ups", { n: caught, mate, of: a.finn.length }));
+  if (a.questions) did.push(a.questions === 1 ? t('asked a great question') : t('asked {n} great questions', { n: a.questions }));
   return [
-    a.name ? `Great work, ${a.name}!` : 'Great work!',
+    a.name ? t('Great work, {name}!', { name: a.name }) : t('Great work!'),
     a.covered,
-    did.length ? `You ${listed(did)}.` : '',
-    a.minutes ? `You stayed locked in for ${a.minutes === 1 ? 'a whole minute' : `a big ${a.minutes} minutes`}.` : '',
+    did.length ? t('You {things}.', { things: listed(did) }) : '',
+    a.minutes ? (a.minutes === 1 ? t('You stayed locked in for a whole minute.') : t('You stayed locked in for a big {n} minutes.', { n: a.minutes })) : '',
     TEACHER.signOff,
   ].filter(Boolean).join(' ');
 }
@@ -402,6 +404,10 @@ const goodCatch = (item: string, group: string, name: string) => `Good catch${na
 const NICE_TRY = `Nice try, ${CLASSMATE_NAME}! Not quite.`;
 const TAKE_ANOTHER_LOOK = `Hmm, almost! Take another look at where ${CLASSMATE_NAME} put his.`;
 
+/** A line with its {values} in bold (the end screen's achievements), in the lesson's language */
+const tb = (s: UiString, vars: Record<string, string | number>): React.ReactNode =>
+  t(s).split(/(\{\w+\})/).map((part, i) => { const k = part.match(/^\{(\w+)\}$/)?.[1]; return k && k in vars ? <b key={i}>{vars[k]}</b> : part; });
+
 /** The hello with the learner's name: one clip, so there's no gap around the name. */
 const greeting = (name: string) => t("Hey {name}! I'm {teacher}. Let's dive in.", { name, teacher: TEACHER.name });
 
@@ -410,8 +416,9 @@ function finnScore(finn: ReadonlyMap<number, FinnResult>): string {
   const all = [...finn.values()].filter((r) => r.kind !== 'other');   // (in their own words: the professor judged it, the page didn't)
   const caught = all.filter((r) => r.kind === 'caught').length;
   if (!all.length) return '';
-  if (caught === all.length) return all.length === 1 ? `You caught ${CLASSMATE_NAME}'s mix-up.` : `You caught ${all.length === 2 ? 'both' : `all ${all.length}`} of ${CLASSMATE_NAME}'s mix-ups.`;
-  return caught ? `You caught ${caught} of ${CLASSMATE_NAME}'s ${all.length} mix-ups.` : '';
+  const mate = CLASSMATE_NAME;
+  if (caught === all.length) return all.length === 1 ? t("You caught {mate}'s mix-up.", { mate }) : all.length === 2 ? t("You caught both of {mate}'s mix-ups.", { mate }) : t("You caught all {n} of {mate}'s mix-ups.", { n: all.length, mate });
+  return caught ? t("You caught {n} of {mate}'s {of} mix-ups.", { n: caught, mate, of: all.length }) : '';
 }
 
 /**
@@ -3286,15 +3293,15 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   const achievements: { icon: IconName; text: React.ReactNode }[] = [];
   if (player.status === 'finished') {
     const topics = lessonLength(deck.slides).topics.map((t) => deck.slides[t.start]?.topic?.trim()).filter(Boolean);
-    achievements.push({ icon: 'book', text: topics.length > 1 ? <>You finished every part: <b>{topics.join(', ')}</b></> : <>You finished the lesson{topics[0] ? <>: <b>{topics[0]}</b></> : ''}</> });
+    achievements.push({ icon: 'book', text: topics.length > 1 ? tb('You finished every part: {parts}', { parts: topics.join(', ') }) : topics[0] ? tb('You finished the lesson: {part}', { part: topics[0] }) : t('You finished the lesson') });
     const handsOn = [...activitiesSolved.current].filter((id) => !activitiesRevealed.current.has(id) && !answersShown.current.has(id)).length;
-    if (handsOn) achievements.push({ icon: 'hands-on-activity', text: <>You solved <b>{handsOn}</b> hands-on activit{handsOn === 1 ? 'y' : 'ies'} yourself</> });
-    if (quiz.state === 'done') achievements.push({ icon: 'check-mark', text: <>Quiz: <b>{quiz.right}</b> of <b>{quiz.questions.length}</b> right{quiz.right === quiz.questions.length ? '. Perfect!' : ''}</> });
+    if (handsOn) achievements.push({ icon: 'hands-on-activity', text: tb(handsOn === 1 ? 'You solved {n} hands-on activity yourself' : 'You solved {n} hands-on activities yourself', { n: handsOn }) });
+    if (quiz.state === 'done') achievements.push({ icon: 'check-mark', text: tb(quiz.right === quiz.questions.length ? 'Quiz: {right} of {of} right. Perfect!' : 'Quiz: {right} of {of} right', { right: quiz.right, of: quiz.questions.length }) });
     if (finnSummary) achievements.push({ icon: 'classmates', text: finnSummary });
     const asked = learnerQuestions.current;
-    if (asked) achievements.push({ icon: 'raised-hand', text: <>You asked <b>{asked}</b> question{asked === 1 ? '' : 's'}: curious minds learn more</> });
+    if (asked) achievements.push({ icon: 'raised-hand', text: tb(asked === 1 ? 'You asked {n} question: curious minds learn more' : 'You asked {n} questions: curious minds learn more', { n: asked }) });
     const minutes = lessonStartedAt.current ? Math.max(1, Math.round((Date.now() - lessonStartedAt.current) / 60000)) : 0;
-    if (minutes) achievements.push({ icon: 'clock', text: <>You stuck with it for <b>{minutes}</b> minute{minutes === 1 ? '' : 's'}</> });
+    if (minutes) achievements.push({ icon: 'clock', text: tb(minutes === 1 ? 'You stuck with it for {n} minute' : 'You stuck with it for {n} minutes', { n: minutes }) });
   }
   const sideDock = sideways && chatOpen && !desk;   // (a phone turned sideways, with the class chat on the right)
   // (sideways: each button fills its place in the two rows, its name beside the icon, smaller)
@@ -3404,7 +3411,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
             style={study ? { width: SLIDE_WIDTH, aspectRatio: '16 / 9' } : { width: SLIDE_WIDTH, minHeight: `calc(${SLIDE_WIDTH} * 9 / 16)`, maxHeight: 'calc(100vh - 150px)' }} data-end-screen
           >
             <div aria-hidden className="text-4xl sm:text-5xl animate-[pop-in_500ms_ease-out_both] text-cyan-600"><Icon name="celebration" /></div>
-            <h2 className="text-2xl sm:text-3xl font-bold">That&apos;s the lesson{learnerName.trim() ? `, ${learnerName.trim()}` : ''}!</h2>
+            <h2 className="text-2xl sm:text-3xl font-bold">{learnerName.trim() ? t("That's the lesson, {name}!", { name: learnerName.trim() }) : t("That's the lesson!")}</h2>
             {SHOW_RECAP_ON_END && deck.recap && <p className="text-lg max-w-2xl">{deck.recap}</p>}
             <ul className="w-full max-w-lg flex flex-col gap-2 text-left">
               {achievements.map((a, i) => (
@@ -3417,9 +3424,9 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
             </ul>
             {finishedHardest && !study && (
               <p className="text-sm sm:text-base text-slate-600 max-w-xl">
-                <b>{finishedHardest.name}</b> was the trickiest part.{' '}
+                {tb('{part} was the trickiest part.', { part: finishedHardest.name })}{' '}
                 <button className="underline text-cyan-700 hover:text-cyan-600 font-semibold"
-                  onClick={() => { cues.stop(); player.goToSlide(finishedHardest.index); }}>Go over it again →</button>
+                  onClick={() => { cues.stop(); player.goToSlide(finishedHardest.index); }}>{t('Go over it again →')}</button>
               </p>
             )}
             {/* the lesson on its own: what to take home (the study has them on its last screen, after quiz 2) */}
@@ -3434,11 +3441,11 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
               <Link href={STUDIES[study.study ?? 1].path} onClick={() => cues.stop()} className="mt-2 px-10 py-5 rounded-2xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-2xl font-bold shadow-lg shadow-cyan-500/40 ring-4 ring-cyan-300/40" data-study-next>Continue to Quiz 2 →</Link>
             ) : (
             <div className="flex flex-wrap gap-3 justify-center">
-              <button onClick={startOver} className="px-6 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 font-semibold"><Icon name="start-over" /> Start over</button>
+              <button onClick={startOver} className="px-6 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 font-semibold"><Icon name="start-over" /> {t('Start over')}</button>
               <Link href="/" onClick={() => cues.stop()} className="px-6 py-3 rounded-xl bg-slate-200 hover:bg-slate-300 font-semibold"><Icon name="home" /> {t('Back to home')}</Link>
             </div>
             )}
-            {!study && <Link href={`/sources?lesson=${encodeURIComponent(deck.lessonId)}`} target="_blank" className="text-sm underline text-slate-500 hover:text-slate-700" data-end-sources>{profile.sources.length > 1 ? `Where the lesson’s facts come from: all ${profile.sources.length} sources` : 'Where the lesson’s facts come from: view sources'}</Link>}
+            {!study && <Link href={`/sources?lesson=${encodeURIComponent(deck.lessonId)}`} target="_blank" className="text-sm underline text-slate-500 hover:text-slate-700" data-end-sources>{profile.sources.length > 1 ? t('Where the lesson’s facts come from: all {n} sources', { n: profile.sources.length }) : t('Where the lesson’s facts come from: view sources')}</Link>}
           </div>
         ) : (
           <ClipAudio.Provider value={variant ? null : player.getAudio}>
