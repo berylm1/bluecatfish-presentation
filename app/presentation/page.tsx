@@ -2320,18 +2320,24 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
    * Explain it to Finn (EXPLAIN_TO_FINN): the idea Finn asks about at this topic's end, or null (not due here). From the
    * lesson's 2nd topic, every other topic at most, EXPLAIN_MAX a lesson; never in the static version, the study, with the
    * classmates off or the lesson's own setting off, nor when the topic went badly (a classmate's question helps then).
-   * The idea: one this topic taught that the most others build on (its main one), else its last.
+   * The idea: one this topic taught that the most others build on (its main one), else its last; a lesson without
+   * ideas for it (no concept map): the topic itself, its main point.
    */
   function explainIdeaFor(topic: number): Concept | null {
     if (!EXPLAIN_TO_FINN || isStatic || study || !LIVE_CLASSMATES || !classmateOnRef.current || !explainsToFinn(profile, deck.lessonId)) return null;
     if (explainCount.current >= EXPLAIN_MAX || topic < 1 || topic - explainLast.current < 2 || classmateTopics.current.has(topic)) return null;
     if (meter.current.topic(topic).level === 'confused' || struggled(topic)) return null;
-    const map = conceptMap(deck);
-    if (!map) return null;
+    // (the lesson's ideas even when the concept map is switched off for the classmates: it's only which idea to ask about)
+    const ideas = (Array.isArray(deck.concepts?.ideas) ? deck.concepts.ideas : []).map((c) => ({ ...c, needs: Array.isArray(c.needs) ? c.needs : [] }));
     const at = new Map(deck.slides.map((s, i) => [s.id, i]));
-    const here = map.ideas.filter((c) => { const i = at.get(c.slide); return i !== undefined && topicOf[i] === topic && !!c.name.trim() && !explainedIdeas.current.has(c.id); });
-    if (!here.length) return null;
-    const usedBy = (c: Concept) => map.ideas.filter((o) => o.needs.includes(c.id)).length;
+    const here = ideas.filter((c) => { const i = at.get(c.slide); return i !== undefined && topicOf[i] === topic && !!c.name?.trim() && !explainedIdeas.current.has(c.id); });
+    if (!here.length) {
+      // No ideas for it: the topic's main point (checked against what its slides say)
+      const first = topicOf.indexOf(topic);
+      const name = topicName(topic).trim();
+      return first >= 0 && name && !explainedIdeas.current.has(`topic-${topic}`) ? { id: `topic-${topic}`, name, means: '', slide: deck.slides[first].id, needs: [] } : null;
+    }
+    const usedBy = (c: Concept) => ideas.filter((o) => o.needs.includes(c.id)).length;
     return [...here].sort((a, b) => usedBy(b) - usedBy(a) || (at.get(b.slide) ?? 0) - (at.get(a.slide) ?? 0))[0];
   }
   // Explain it to Finn: on a topic's last slide, his question is written ahead (when it's due there), so it's ready

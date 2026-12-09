@@ -128,7 +128,8 @@ const EXPLAIN_SYSTEM =
 const EXPLAIN_ASK_SYSTEM =
   `You are ${CLASSMATE_NAME}, a friendly {{kidAge}} year old in a class about {{about}}. The teacher just taught THE IDEA below, ` +
   'and you still don\'t quite get it. Ask your classmate (the learner) to explain it to you, out loud: say what you don\'t get, ' +
-  'as a kid would ("Wait, I still don\'t get why..."), then ask them to explain it. Use only THE IDEA: no other fact, number or ' +
+  'as a kid would ("Wait, I still don\'t get why..."), then ask them to explain it. When THE IDEA is only a topic\'s name, ask ' +
+  'about the main point of WHAT THE LESSON SAID about it. Use only THE IDEA and WHAT THE LESSON SAID: no other fact, number or ' +
   'name, and never the answer itself. Under 26 words, in kid words, ending with a question mark. Reply with only what you say.';
 
 const FOLLOWUP_SYSTEM =
@@ -193,7 +194,7 @@ export async function POST(req: Request) {
       if (!idea.name) return NextResponse.json({ line: null });
       try {
         const name = clean(x.name, 40);
-        const line = (await chat(EXPLAIN_ASK_SYSTEM, `THE IDEA: ${idea.name}${idea.means ? `: ${idea.means}` : ''}${name ? `\nThe learner's name: ${name}` : ''}`, false, 150))
+        const line = (await chat(EXPLAIN_ASK_SYSTEM, `THE IDEA: ${idea.name}${idea.means ? `: ${idea.means}` : ''}\nWHAT THE LESSON SAID: ${taught || '(the idea above)'}${name ? `\nThe learner's name: ${name}` : ''}`, false, 150))
           .replace(/^["'“]|["'”]$/g, '').replace(/\s+/g, ' ').trim().slice(0, 220);
         if (!line || !/\?\s*$/.test(line) || line.split(' ').length > 34) return NextResponse.json({ line: null });
         const check = JSON.parse(await chat(ADDS_SYSTEM, `THE LESSON SO FAR\n${idea.name}: ${idea.means}\n${taught}\n\nTHE REPLY\n${line}`, true, 200));
