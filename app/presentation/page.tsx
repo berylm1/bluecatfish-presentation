@@ -1015,12 +1015,13 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   /** Simpler words, asked for again: the SIMPLER_STICKS_AFTER-th time, the rest of the lesson is simpler (once: the switch decides after) */
   const simplerStick = useCallback(() => {
     simplerAsked.current++;
-    if (!SIMPLER_STICKS || isStatic || alwaysSimpler !== null || simplerAsked.current < SIMPLER_STICKS_AFTER) return;
+    // (not in Blue Catfish, the study's lesson: it stays as it was, like the other newer parts)
+    if (!SIMPLER_STICKS || isStatic || /^blue-catfish/.test(deck.lessonId) || alwaysSimpler !== null || simplerAsked.current < SIMPLER_STICKS_AFTER) return;
     setAlwaysSimpler(true);
     tracking.track('tutor_decision', { action: 'simpler_sticks', asked: simplerAsked.current });
     setTimeout(() => say(t('Simpler words from now on. You can switch it off under Simpler words.')), 2600);
     // (the ready-made reply to "simpler please" shows first)
-  }, [isStatic, alwaysSimpler, tracking, say]);
+  }, [isStatic, alwaysSimpler, tracking, say, deck.lessonId]);
   const switchSimpler = () => {
     const on = !alwaysSimpler;
     setAlwaysSimpler(on);
