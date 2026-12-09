@@ -42,7 +42,7 @@ describe('turning a PowerPoint file into a lesson (lib/canvas/pptx.ts)', () => {
     const zip = new JSZip();
     zip.file('hello.txt', 'hi');
     await expect(readPptx(await zip.generateAsync({ type: 'uint8array' }), parse)).rejects.toThrow(/PowerPoint/);
-    await expect(readPptx(new TextEncoder().encode('not a zip'), parse)).rejects.toThrow();
+    await expect(readPptx(new TextEncoder().encode('not a zip'), parse)).rejects.toThrow(/PowerPoint/);
   });
   it('a picture outside the file is never followed (external links)', async () => {
     const zip = await JSZip.loadAsync(file());

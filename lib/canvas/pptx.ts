@@ -77,7 +77,8 @@ function textOf(body: El | null): string {
 }
 
 export async function readPptx(data: ArrayBuffer | Uint8Array, parseXml: (xml: string) => Document): Promise<ImportedDeck> {
-  const zip = await JSZip.loadAsync(data);
+  // (not a zip at all: a renamed file, an old .ppt, a broken download)
+  const zip = await JSZip.loadAsync(data).catch(() => { throw new Error('That isn’t a PowerPoint file (.pptx), or it’s damaged'); });
   const text = async (path: string): Promise<string | null> => {
     const f = zip.file(path);
     if (!f) return null;
