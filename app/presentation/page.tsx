@@ -4047,12 +4047,12 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
         <div className={group} role="group" aria-label="Help">
           {SHOW_REPEAT && ctl('repeat', t('Repeat'), { onClick: () => { feel('again'); player.repeat(); } })}
           {!isStatic && (alwaysSimpler === null ? ctl('simpler', t('Simpler words'), { onClick: () => handleText('simpler please'), title: deck.ui ? t('Simpler words') : 'This part again, said in simpler words' }) : (
-            // (simpler words that stick: a little switch under the button, to turn it off, or on again)
+            // (simpler words that stick: a little switch under the button, to turn it off, or on again; on a short screen, on top of it)
             <span className="relative inline-flex flex-col items-stretch">
               {ctl('simpler', t('Simpler words'), { onClick: () => handleText('simpler please'), title: deck.ui ? t('Simpler words') : 'This part again, said in simpler words' })}
               <button role="switch" aria-checked={alwaysSimpler} onClick={switchSimpler} data-always-simpler
                 title={alwaysSimpler ? t('Simpler words for the rest of the lesson: on (click to switch off)') : t('Simpler words for the rest of the lesson: off (click to switch on)')}
-                className="absolute left-1/2 -translate-x-1/2 -bottom-2.5 z-10 flex items-center gap-1 px-1.5 py-[1px] rounded-full bg-slate-800 ring-1 ring-white/20 text-[10px] leading-none text-white/85 whitespace-nowrap hover:bg-slate-700">
+                className="absolute left-1/2 -translate-x-1/2 -bottom-2.5 [@media(max-height:500px)]:bottom-auto [@media(max-height:500px)]:-top-2.5 z-10 flex items-center gap-1 px-1.5 py-[1px] rounded-full bg-slate-800 ring-1 ring-white/20 text-[10px] leading-none text-white/85 whitespace-nowrap hover:bg-slate-700">
                 <span className={`relative w-5 h-2.5 rounded-full transition-colors ${alwaysSimpler ? 'bg-cyan-400' : 'bg-white/25'}`} aria-hidden>
                   <span className={`absolute top-[1px] w-2 h-2 rounded-full bg-white transition-all ${alwaysSimpler ? 'left-[11px]' : 'left-[1px]'}`} />
                 </span>
