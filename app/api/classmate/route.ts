@@ -196,10 +196,11 @@ export async function POST(req: Request) {
         const name = clean(x.name, 40);
         const line = (await chat(EXPLAIN_ASK_SYSTEM, `THE IDEA: ${idea.name}${idea.means ? `: ${idea.means}` : ''}\nWHAT THE LESSON SAID: ${taught || '(the idea above)'}${name ? `\nThe learner's name: ${name}` : ''}`, false, 150))
           .replace(/^["'“]|["'”]$/g, '').replace(/\s+/g, ' ').trim().slice(0, 220);
-        if (!line || !/\?\s*$/.test(line) || line.split(' ').length > 34) return NextResponse.json({ line: null });
+        const editor = await editorOf(req);   // (an editor sees why a line was dropped)
+        if (!line || !/\?\s*$/.test(line) || line.split(' ').length > 34) return NextResponse.json({ line: null, ...(editor ? { why: 'shape', line } : {}) });
         const check = JSON.parse(await chat(ADDS_SYSTEM, `THE LESSON SO FAR\n${idea.name}: ${idea.means}\n${taught}\n\nTHE REPLY\n${line}`, true, 200));
         const added = Array.isArray(check?.new) ? check.new.filter((v: unknown) => typeof v === 'string' && v.trim()) : null;
-        return NextResponse.json({ line: added && !added.length ? line : null });
+        return NextResponse.json(added && !added.length ? { line } : { line: null, ...(editor ? { why: 'fact check', said: line, added } : {}) });
       } catch (e) {
         console.error('classmate explain ask error:', e instanceof Error ? e.message : e);
         return NextResponse.json({ line: null });
