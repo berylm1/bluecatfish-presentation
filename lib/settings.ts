@@ -130,6 +130,12 @@ export const GUIDING_QUESTIONS = true;
 export const GUIDE_MAX = 3;               // at most this many times a lesson
 export const GUIDE_GAP_MS = 120_000;      // and this long apart
 export const GUIDE_WAIT_MS = 45_000;      // the learner says nothing for this long: the professor answers
+// A worked example after a hands-on box a learner was really stuck on (not one wrong move: wrong on 2 or more of its
+// items with 3 or more mistakes, or one item wrong 3 times): once it's done, the professor walks through the item they
+// got wrong most, step by step, on a board drawn for it. Once a box, WORKED_MAX a lesson. Never in the static version
+// or the study. A lesson can switch it off (Lesson panel). false: never (the box just moves on, as before)
+export const WORKED_EXAMPLES = true;
+export const WORKED_MAX = 2;
 
 /* ------------------------------------------------------------------ the study's pages */
 // The study is open: the home page's Start goes to it (consent, quizzes, survey), and /study and /study2 run.

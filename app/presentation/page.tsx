@@ -35,6 +35,7 @@ import { lessonText } from '@/lib/canvas/lessonText';
 import type { ActivityMistake, FinnEvent, FinnMove } from '@/components/canvas/Activity';
 import { focusSlide, helperSlide, ownHelper } from '@/lib/canvas/morph';
 import { isIntroId } from '@/lib/canvas/intro';
+import { stuckMistake } from '@/lib/canvas/stuck';
 import { activityReady, shownWords, speakingOrder, spokenText } from '@/lib/canvas/queue';
 import { splitSentences } from '@/components/canvas/useDeckPlayer';
 import { answerBasis, currentAudio, QUIZ_ASKED } from '@/lib/canvas/aiFields';
@@ -51,7 +52,7 @@ import {
   MORPH_HELPERS, HELPER_THEN_NEXT, SHORT_ANSWERS, RESUME_AFTER_ANSWER, MORE_WAIT_MS, MORE_WAIT_WITH_MORE_MS, HOLD_MIN_MS, CONFUSED_PAUSE_MS,
   METER_CHECK_IN, CHECK_IN_EVERY_MS, SELF_CHECK, OFFER_AFTER_GOT, ADAPTIVE_SECTION_CHECK, HARDEST_FROM_METER, SHOW_RECAP_ON_END, SPOKEN_FULL_RECAP,
   LIVE_CLASSMATES, LIVE_WORDS_WAIT_MS, SAID_FRESH_MS, FOLLOW_UPS_MAX, FOLLOW_UP_COOLDOWN_MS, REACT_CHANCE, CURIOUS_CHANCE, CONFUSED_CURIOUS,
-  SIMPLER_STICKS, SIMPLER_STICKS_AFTER, GUIDING_QUESTIONS, GUIDE_MAX, GUIDE_GAP_MS, GUIDE_WAIT_MS, DISCUSSION, DISCUSS_MAX, ROOM_WAIT_MS, HEADS_UP_SOUND, MIX_UP_EVERY, MIX_UP_EVERY_CLEAR, FINN_WAIT_MS, FINN_REMEMBERS, SHOW_END_QUIZ,
+  SIMPLER_STICKS, SIMPLER_STICKS_AFTER, WORKED_EXAMPLES, WORKED_MAX, GUIDING_QUESTIONS, GUIDE_MAX, GUIDE_GAP_MS, GUIDE_WAIT_MS, DISCUSSION, DISCUSS_MAX, ROOM_WAIT_MS, HEADS_UP_SOUND, MIX_UP_EVERY, MIX_UP_EVERY_CLEAR, FINN_WAIT_MS, FINN_REMEMBERS, SHOW_END_QUIZ,
   CLASSMATES_ON_SCREEN, FOLLOW_UP_SAME_MIN, MID_AFTER_ASK_MS, MID_ON_SCREEN_MIN, EXPLAIN_TO_FINN, EXPLAIN_MAX, EXPLAIN_WAIT_MS,
 } from '@/lib/settings';
 import { FamilyCard, FinnBadge } from '@/components/TakeHome';
@@ -3161,6 +3162,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   const onActivityMistake = useCallback((id: string, m: ActivityMistake) => {
     // (question and chosen: what was asked and what they answered, each whole, for the editor's "what learners answered")
     track('tutor_decision', { action: 'activity_wrong', item: m.label.slice(0, 80), question: m.item.slice(0, 120), chosen: m.chosen.slice(0, 60) });
+    boxMistakes.current.set(id, [...(boxMistakes.current.get(id) ?? []), m].slice(-50));
     noteStruggle(`${m.item} (goes with ${m.correct})`);
     const key = `${id}|${m.item}`;
     const n = (mistakeCounts.current.get(key) ?? 0) + 1;
@@ -3187,6 +3189,42 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
       .finally(() => { if (stepInFor.current === id) stepInFor.current = null; });
   }, [track, deck, tutor, slideContext, noteStruggle, feel]);
   const stepInFor = useRef<string | null>(null);   // the box the professor is explaining right now (after repeated mistakes)
+
+  // Worked examples (WORKED_EXAMPLES): a box the learner was really stuck on gets one, once it's done
+  const boxMistakes = useRef(new Map<string, ActivityMistake[]>());   // box → its wrong moves, in order
+  const workedDone = useRef(new Set<string>());
+  /** The mistake to walk through, if the learner was really stuck on the box (never for one slip), else null */
+  const stuckOn = useCallback((id: string): ActivityMistake | null => stuckMistake(boxMistakes.current.get(id) ?? []), []);
+  /** The professor walks through it, step by step, on a board drawn for it; resolves when it's over (or cut short) */
+  const workedExample = useCallback(async (id: string, m: ActivityMistake) => {
+    if (!WORKED_EXAMPLES || isStatic || study || !featureOn(profile, 'workedExamples', deck.lessonId)) return;
+    if (workedDone.current.has(id) || workedDone.current.size >= WORKED_MAX) return;
+    workedDone.current.add(id);
+    const i = playerRef.current.slideIndex;
+    const box = deck.slides[i]?.elements.find((e) => e.id === id);
+    const order = box?.type === 'activity' && box.kind === 'order';
+    const mistakes = boxMistakes.current.get(id)?.length ?? 0;
+    track('tutor_decision', { action: 'worked_example', item: m.item.slice(0, 80), mistakes, ...meterNow(topicOf[i] ?? 0) });
+    const what = order
+      ? `"${m.item}" (they tapped it too early; what comes next is "${m.correct}")`
+      : `"${m.item}" (they answered "${m.chosen}"; the right answer is "${m.correct}")`;
+    // the board: drawn for this one item (not shown if it's too slow)
+    let answering = true;
+    fetchBoard(order ? `Step by step: why "${m.correct}" comes before "${m.item}"` : `Step by step: why "${m.item}" goes with "${m.correct}", not "${m.chosen}"`,
+      deck.slides[i]?.topic ?? '', slideText(i)).then((board) => {
+      if (!board || !answering) return;
+      variantMode.current = 'answer';
+      setVariant({ title: '', body: '', narration: '', variant: 'board', slide: { ...board, id: `${deck.slides[i].id}~worked`, background: deck.slides[i].background } });
+    });
+    await tutor.ask(`${m.item}: a worked example`, slideContext() +
+      `\nThe learner found the hands-on activity on this slide really hard (${mistakes} mistakes) and has just finished it. Walk them through ONE ` +
+      `worked example, the item they got wrong most: ${what}. Step by step, in 3 or 4 short sentences: what to look at first, how that ` +
+      `${order ? 'shows what has to happen before it' : `rules out "${m.chosen}"`}, and why the right answer is right. Kind and encouraging, never "wrong". ` +
+      'End with a one-line tip they can use for the others. No question at the end.',
+      { asker: 'Hands-on' });
+    answering = false;
+    if (variantMode.current === 'answer') { setVariant(null); await new Promise((r) => setTimeout(r, MORPH_BACK_MS)); }
+  }, [isStatic, study, profile, deck, track, meterNow, topicOf, fetchBoard, slideText, tutor, slideContext]);
 
   // Finn's go in a hands-on box: he says what he did; the professor reacts when the learner sorts it out
   const finnMovesRef = useRef(finnMoves);
@@ -3292,9 +3330,12 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
       return;
     }
     setYourTurn(null);
-    // after the professor (an explanation, a reply to Finn) has finished, not over them
-    (isStatic ? Promise.resolve() : queueLine(() => playCue({ text: shown ? SHOWN_LINE : praise }))).then(() => { if (playerRef.current.activeId === id && !practiceHold.current) playerRef.current.nextClip(); });
-  }, [track, playCue, praise, queueLine, tutor, topicOf, feel]);
+    // after the professor (an explanation, a reply to Finn) has finished, not over them; really stuck on it: a worked example first
+    const stuck = isStatic ? null : stuckOn(id);
+    (isStatic ? Promise.resolve() : queueLine(() => playCue({ text: shown ? SHOWN_LINE : praise })))
+      .then(() => (stuck && playerRef.current.activeId === id ? workedExample(id, stuck) : undefined))
+      .then(() => { if (playerRef.current.activeId === id && !practiceHold.current) playerRef.current.nextClip(); });
+  }, [track, playCue, praise, queueLine, tutor, topicOf, feel, stuckOn, workedExample]);
   /** Skip: the box fills in its answers (so the learner still sees how it goes), a word from the professor, then on. */
   const skipActivity = () => {
     const id = yourTurnRef.current;
@@ -3308,7 +3349,10 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     setYourTurn(null);
     cuesRef.current.stop();   // Finn (or a reply) mid-line: not over what comes next
     // a moment to look at the answers while it's said, then the lesson goes on (if still on that box)
+    // (skipped after being really stuck on it: a worked example before the lesson goes on)
+    const stuck = isStatic ? null : stuckOn(id);
     (isStatic ? Promise.resolve() : queueLine(() => playCue({ text: SKIP_LINE }))).then(() => new Promise((r) => setTimeout(r, SKIP_LOOK_MS)))
+      .then(() => (stuck && playerRef.current.activeId === id ? workedExample(id, stuck) : undefined))
       .then(() => { if (playerRef.current.activeId === id && !practiceHold.current) playerRef.current.nextClip(); });
   };
   // Cards: the box waits a moment for a guess (Activity.tsx); said once, unless the instructions already ask for a guess

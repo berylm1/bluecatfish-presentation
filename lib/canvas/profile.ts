@@ -60,6 +60,8 @@ export interface LessonProfile {
   ownLanguage?: boolean;
   /** Now and then a guiding question before the answer (GUIDING_QUESTIONS). Not set: on, except for Blue Catfish */
   guidingQuestions?: boolean;
+  /** A worked example after a hands-on box the learner was really stuck on (WORKED_EXAMPLES). Not set: on, except for Blue Catfish */
+  workedExamples?: boolean;
   /** The knowledge bases it searches (its source chunks and pictures: supabase/migrations/024_knowledge_bases.sql).
    * Pictures in 'shared' are offered to every lesson too */
   knowledgeBases: string[];
@@ -136,7 +138,7 @@ export const teacherPicture = (p: Pick<LessonProfile, 'teacher'>): string =>
 
 /** Does the lesson use math (stacked fractions, the math visuals)? What's set, else by its subject */
 /** The lesson's own switches for the newer parts of the lesson page (each also has a switch for every lesson, lib/settings.ts) */
-export type LessonFeature = 'explainToFinn' | 'ownLanguage' | 'guidingQuestions';
+export type LessonFeature = 'explainToFinn' | 'ownLanguage' | 'guidingQuestions' | 'workedExamples';
 /** Is this part on for the lesson? Not set: on, except for Blue Catfish (the study's lesson stays as it was) */
 export const featureOn = (p: Partial<Pick<LessonProfile, LessonFeature>>, f: LessonFeature, lessonId: string): boolean =>
   p[f] ?? !/^blue-catfish/.test(lessonId);
@@ -220,6 +222,7 @@ export function sanitizeProfile(raw: unknown): Partial<LessonProfile> | undefine
     explainToFinn: typeof r.explainToFinn === 'boolean' ? r.explainToFinn : undefined,
     ownLanguage: typeof r.ownLanguage === 'boolean' ? r.ownLanguage : undefined,
     guidingQuestions: typeof r.guidingQuestions === 'boolean' ? r.guidingQuestions : undefined,
+    workedExamples: typeof r.workedExamples === 'boolean' ? r.workedExamples : undefined,
     practical: str(r.practical, 200),
     jokesAt: str(r.jokesAt, 80),
     familyThings: list(r.familyThings, 5, 300),

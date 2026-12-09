@@ -229,6 +229,7 @@ export default function LessonPanel({ deck, onChange }: {
       <p className={hint}>A new voice is recorded for every slide the next time you save (it takes a few minutes).</p>
       {feature('explainToFinn', 'Explain it to Finn', 'At the end of a topic (twice a lesson at most), Finn asks the learner to explain one of its ideas to him. He says what clicked, or asks once about the missing part, and the teacher fills in the rest. Not in the static version.')}
       {feature('guidingQuestions', 'A guiding question before the answer', 'Now and then, when a learner asks something they can work out, the teacher first asks one small question to get them thinking, then answers, building on what they said. “Just tell me” always gets the answer.')}
+      {feature('workedExamples', 'Worked examples when stuck', 'When a learner is really stuck on a hands-on activity (wrong on several items, or the same one three times; never just one slip), the teacher walks through the one they got wrong most, step by step, on a board, once they’ve finished it.')}
       {feature('ownLanguage', 'Questions in the learner’s own language', 'A learner who asks in another language (say Spanish, in an English lesson) gets the answer in that language. The lesson itself stays in its language.')}
       {withSuggest('practical', 'Leo’s practical questions are about')}
       <input className={input} value={p.practical} maxLength={200} onChange={(e) => set('practical', e.target.value)} />
