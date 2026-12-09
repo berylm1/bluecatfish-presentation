@@ -1211,7 +1211,8 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     // (what's on screen, and what the lesson has taught so far: the clue can be on an earlier slide)
     const at = playerRef.current.slideIndex;
     const taught = deck.slides.slice(Math.max(0, at - 6), at).map((_, k, list) => slideText(at - list.length + k)).filter(Boolean).join(' | ').slice(-1500);
-    const ask = await guideFor(question, `${slideContext()}${taught ? `\nTaught just before: ${taught}` : ''}`);
+    // (the moment it takes: "… thinking" in the chat, as for any answer)
+    const ask = await waitingOn('professor', guideFor(question, `${slideContext()}${taught ? `\nTaught just before: ${taught}` : ''}`));
     if (!ask || finnCheck.current !== null) return null;
     guidesUsed.current++;
     lastGuideAt.current = Date.now();
@@ -1238,7 +1239,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
       ? `They answered: "${mine.slice(0, 400)}". Now answer their question, building on what they said: if they worked it out, tell them so ` +
         'warmly and confirm it in a sentence; if partly, say what they got right and finish it; if not, kindly give the answer. Never say "wrong".'
       : 'They wanted the answer straight away, or said nothing: just answer it, warmly, without asking again.');
-  }, [finishThenPause, slideContext, tracking, interruptOn, deck, slideText]);
+  }, [finishThenPause, slideContext, tracking, interruptOn, deck, slideText, waitingOn]);
   const answer = useCallback(async (question: string, opts: {
     /** A classmate asked it (their name): not counted as the learner's question */
     asker?: string;
