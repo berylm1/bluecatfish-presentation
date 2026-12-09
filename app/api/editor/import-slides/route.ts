@@ -101,7 +101,8 @@ export async function POST(req: Request) {
   } catch (e) {
     notes.push(`The lesson’s details couldn’t be worked out (${e instanceof Error ? e.message : String(e)}): fill them in under Lesson settings.`);
   }
-  const title = str(plan.title, 120) || draft.title;
+  // (the name the editor gave it in the New lesson window stands; the AI's only for one left as it was)
+  const title = draft.title && draft.title !== 'Imported slides' ? draft.title : str(plan.title, 120) || draft.title;
   const [a, b] = /^\d{1,2}-\d{1,2}$/.test(ages) ? ages.split('-').map(Number) : [Number(plan.ageMin), Number(plan.ageMax)];
   const profile = sanitizeProfile({
     title, pitch: str(plan.pitch, 300), about: str(plan.about, 200) || title, subject: str(plan.subject, 60) || 'general',
