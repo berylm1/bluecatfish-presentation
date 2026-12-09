@@ -8,18 +8,23 @@ import type { QuestionGroup } from '@/lib/canvas/askedQuestions';
 import type { IdeaScore } from '@/lib/canvas/quizIdeas';
 
 /** The quiz, idea by idea (app/api/editor/quiz-ideas) */
-export type QuizIdeasData = { ideas: IdeaScore[]; answers: number; by: 'ideas' | 'topics'; error?: string } | 'loading';
+export type QuizIdeasData = { ideas: IdeaScore[]; answers: number; by: 'ideas' | 'topics'; quizOn?: boolean; error?: string } | 'loading';
 
 /** The end-of-lesson quiz, idea by idea, weakest first: which ideas learners still get wrong after the lesson (its questions inside) */
 function QuizIdeasRow({ data, slides, onGo }: { data: QuizIdeasData; slides: { id: string }[]; onGo?: (index: number) => void }) {
   if (data === 'loading') return <div className="mt-1.5 pt-1.5 border-t border-slate-100 text-slate-500">Working out the quiz, idea by idea…</div>;
-  if (!data.error && !data.ideas.length) return null;
+  // (no end quiz now: said, so an empty or old list isn't taken as how learners do now)
+  const off = data.quizOn === false ? (
+    <p className="text-slate-500" data-quiz-off>The end-of-lesson quiz is switched off{data.ideas.length ? ', so these are answers from before' : ''} (SHOW_END_QUIZ in lib/settings.ts, or this lesson’s own quiz setting). Switch it on to see which ideas learners still miss.</p>
+  ) : null;
+  if (!data.error && !data.ideas.length) return off ? <div className="mt-1.5 pt-1.5 border-t border-slate-100"><span className="font-semibold text-slate-900">The quiz, idea by idea</span>{off}</div> : null;
   const at = new Map(slides.map((s, i) => [s.id, i]));
   return (
     <div className="mt-1.5 pt-1.5 border-t border-slate-100" data-quiz-ideas>
       <span className="font-semibold text-slate-900">The quiz, {data.by === 'ideas' ? 'idea by idea' : 'topic by topic'}</span>
       <span className="text-slate-400"> · what learners still got wrong at the end, weakest first ({data.answers} answers)</span>
       {data.error && <p className="text-red-600">{data.error}</p>}
+      {off}
       <ul className="mt-1 flex flex-col">
         {data.ideas.slice(0, 8).map((s) => {
           const pct = Math.round((s.right / s.answers) * 100);

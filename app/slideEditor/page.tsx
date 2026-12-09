@@ -326,7 +326,7 @@ function Editor({
     fetch('/api/editor/quiz-ideas', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-lesson': lessonId },
       body: JSON.stringify({ lesson: lessonId, days: HEAT_DAYS }) })
       .then(async (res) => { const d = await res.json().catch(() => ({})); if (!res.ok) throw new Error(d.error ?? `HTTP ${res.status}`); return d; })
-      .then((d) => setQuizIdeas({ ideas: Array.isArray(d.ideas) ? d.ideas : [], answers: d.answers ?? 0, by: d.by === 'ideas' ? 'ideas' : 'topics' }))
+      .then((d) => setQuizIdeas({ ideas: Array.isArray(d.ideas) ? d.ideas : [], answers: d.answers ?? 0, by: d.by === 'ideas' ? 'ideas' : 'topics', quizOn: d.quizOn !== false }))
       .catch((e) => setQuizIdeas({ ideas: [], answers: 0, by: 'topics', error: `The quiz by idea couldn’t be loaded (${e instanceof Error ? e.message : String(e)})` }));
   };
   /** Its questions don't count again (kept in the lesson: saved with it) */

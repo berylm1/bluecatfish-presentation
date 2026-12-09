@@ -8,6 +8,7 @@ import { lessonOf } from '@/lib/canvas/lessonProfiles';
 import { topicIndexes } from '@/lib/canvas/queue';
 import { getValue, setValue } from '@/src/redisClient';
 import { ideaScores, quizAnswers, quizKey } from '@/lib/canvas/quizIdeas';
+import { SHOW_END_QUIZ } from '@/lib/settings';
 
 // Learner stats, "The quiz, idea by idea" (lib/canvas/quizIdeas.ts): which of the lesson's ideas learners still get
 // wrong in the end-of-lesson quiz. Editor-only (the password gate in proxy.ts covers /api/editor/*).
@@ -33,7 +34,9 @@ export async function POST(req: Request) {
   const since = new Date(Date.now() - days * 86_400_000).toISOString();
   try {
     const deck = (await readDeck(lesson, 'draft')) ?? (await readDeck(lesson, 'live'));
-    if (!deck?.slides?.length) return NextResponse.json({ ideas: [], answers: 0, by: 'topics' });
+    // (the quiz switched off for every lesson: only answers from before; the editor says so)
+    const quizOn = SHOW_END_QUIZ && !deck?.quiz?.off;
+    if (!deck?.slides?.length) return NextResponse.json({ ideas: [], answers: 0, by: 'topics', quizOn });
     // The ideas: the concept map's, else the topics (each at its first slide)
     const concepts = (deck.concepts?.ideas ?? []).filter((c) => c?.id && c.name?.trim() && deck.slides.some((s) => s.id === c.slide));
     const topics = topicIndexes(deck.slides);
@@ -58,7 +61,7 @@ export async function POST(req: Request) {
     }
     const answers = quizAnswers(rows);
     const by = concepts.length ? 'ideas' : 'topics';
-    if (!answers.length) return NextResponse.json({ ideas: [], answers: 0, by }, { headers: { 'Cache-Control': 'no-store' } });
+    if (!answers.length) return NextResponse.json({ ideas: [], answers: 0, by, quizOn }, { headers: { 'Cache-Control': 'no-store' } });
 
     // Which idea each question tests (the questions answered: the quiz's own, and older ones no longer in it)
     const questions = [...new Set([...(deck.quiz?.questions ?? []).map((q) => quizKey(q.q)), ...answers.map((a) => a.q)])].slice(0, 120);
@@ -77,7 +80,7 @@ export async function POST(req: Request) {
       }
       await setValue(key, JSON.stringify(ideaOf)).catch(() => {});
     }
-    return NextResponse.json({ ideas: ideaScores(answers, ideas, ideaOf), answers: answers.length, by }, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json({ ideas: ideaScores(answers, ideas, ideaOf), answers: answers.length, by, quizOn }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     console.error('quiz-ideas error:', message);
