@@ -10,6 +10,7 @@ import { fingerprint, sayBasis } from '@/lib/canvas/aiFields';
 import { draftActivity } from '@/lib/canvas/activityDraft';
 import { addToKnowledgeBase, ensureKnowledgeBase } from '@/lib/canvas/kbIngest';
 import type { Deck, Slide, SlideElement } from '@/lib/canvas/types';
+import { besidePictures } from '@/lib/canvas/importLayout';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
@@ -127,7 +128,11 @@ export async function POST(req: Request) {
     id: `s-${Date.now().toString(36)}-${i}`,
     topic: topicAt(i),
     elements: [
-      ...s.texts.map((t): SlideElement => ({ id: elId(), type: 'text', text: t.text, style: t.title ? 'title' : 'body', x: t.x, y: t.y, w: t.w, h: t.h, ...(t.title ? { silent: true, bold: true } : {}) })),
+      // (a body text box on top of a picture: beside it instead, lib/canvas/importLayout.ts)
+      ...s.texts.map((t0): SlideElement => {
+        const t = t0.title ? t0 : besidePictures(t0, s.pictures);
+        return { id: elId(), type: 'text', text: t.text, style: t.title ? 'title' : 'body', x: t.x, y: t.y, w: t.w, h: t.h, ...(t.title ? { silent: true, bold: true } : {}) };
+      }),
       ...s.pictures.map((p): SlideElement => ({ id: elId(), type: 'image', src: p.src, alt: p.alt, fit: 'contain', x: p.x, y: p.y, w: p.w, h: p.h })),
     ],
   }));
