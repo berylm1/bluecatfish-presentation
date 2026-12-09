@@ -198,7 +198,10 @@ export async function POST(req: Request) {
           .replace(/^["'“]|["'”]$/g, '').replace(/\s+/g, ' ').trim().slice(0, 220);
         const editor = await editorOf(req);   // (an editor sees why a line was dropped)
         if (!line || !/\?\s*$/.test(line) || line.split(' ').length > 34) return NextResponse.json({ line: null, ...(editor ? { why: 'shape', line } : {}) });
-        const check = JSON.parse(await chat(ADDS_SYSTEM, `THE LESSON SO FAR\n${idea.name}: ${idea.means}\n${taught}\n\nTHE REPLY\n${line}`, true, 200));
+        // (the learner's name, and asking them to explain, aren't facts)
+        const check = JSON.parse(await chat(ADDS_SYSTEM, `THE LESSON SO FAR\n${idea.name}: ${idea.means}\n${taught}\n` +
+          `(${name ? `The learner, ${CLASSMATE_NAME}'s classmate, is called ${name}: saying their name is not a fact. ` : ''}Saying he doesn't get it, ` +
+          `and asking them to explain it, is not a fact.)\n\nTHE REPLY\n${line}`, true, 200));
         const added = Array.isArray(check?.new) ? check.new.filter((v: unknown) => typeof v === 'string' && v.trim()) : null;
         return NextResponse.json(added && !added.length ? { line } : { line: null, ...(editor ? { why: 'fact check', said: line, added } : {}) });
       } catch (e) {
