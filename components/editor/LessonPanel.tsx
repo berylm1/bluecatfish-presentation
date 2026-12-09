@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import type { Deck } from '@/lib/canvas/types';
-import { MARINE_PICTURE, profileOf, teacherPicture, usesMath, type LessonProfile } from '@/lib/canvas/profile';
+import { MARINE_PICTURE, profileOf, teacherPicture, usesMath, explainsToFinn, type LessonProfile } from '@/lib/canvas/profile';
 import { TEACHER_VOICES, TTS_VOICE } from '@/lib/voice';
 import { lessonText } from '@/lib/canvas/lessonText';
 import { SHOW_LEARN_MORE } from '@/lib/settings';
@@ -216,6 +216,14 @@ export default function LessonPanel({ deck, onChange }: {
         <HearVoice voice={p.teacher.voice ?? TTS_VOICE} name={p.teacher.name} />
       </div>
       <p className={hint}>A new voice is recorded for every slide the next time you save (it takes a few minutes).</p>
+      <label className={label}>Explain it to Finn</label>
+      <select className={input} value={p.explainToFinn === undefined ? 'auto' : p.explainToFinn ? 'on' : 'off'} aria-label="Explain it to Finn" data-explain-setting
+        onChange={(e) => onChange({ ...p, explainToFinn: e.target.value === 'auto' ? undefined : e.target.value === 'on' }, 'profile:explainToFinn')}>
+        <option value="auto">Automatic ({explainsToFinn({}, deck.lessonId) ? 'on' : 'off for Blue Catfish'})</option>
+        <option value="on">On</option>
+        <option value="off">Off</option>
+      </select>
+      <p className={hint}>At the end of a topic (twice a lesson at most), Finn asks the learner to explain one of its ideas to him. He says what clicked, or asks once about the missing part, and the teacher fills in the rest. Not in the static version.</p>
       {withSuggest('practical', 'Leo’s practical questions are about')}
       <input className={input} value={p.practical} maxLength={200} onChange={(e) => set('practical', e.target.value)} />
       {suggestNote('practical')}

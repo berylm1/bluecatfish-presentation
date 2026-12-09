@@ -39,7 +39,7 @@ import { activityReady, shownWords, speakingOrder, spokenText } from '@/lib/canv
 import { splitSentences } from '@/components/canvas/useDeckPlayer';
 import { answerBasis, currentAudio, QUIZ_ASKED } from '@/lib/canvas/aiFields';
 import { activePointer } from '@/lib/canvas/laser';
-import type { ActivityElement, BankQuestion, Pointer, QuizQuestion, Slide, SlideElement } from '@/lib/canvas/types';
+import type { ActivityElement, BankQuestion, Concept, Pointer, QuizQuestion, Slide, SlideElement } from '@/lib/canvas/types';
 import { DEFAULT_VOLUME, VOICE_SPEEDS, loadVoiceSpeed, loadVolume, setVoiceSpeed, setVolume, type VoiceSpeed } from '@/lib/voiceSpeed';
 import { lessonLength } from '@/lib/canvas/lessonLength';
 import Quiz, { pickQuiz } from '@/components/canvas/Quiz';
@@ -52,10 +52,10 @@ import {
   METER_CHECK_IN, CHECK_IN_EVERY_MS, SELF_CHECK, OFFER_AFTER_GOT, ADAPTIVE_SECTION_CHECK, HARDEST_FROM_METER, SHOW_RECAP_ON_END, SPOKEN_FULL_RECAP,
   LIVE_CLASSMATES, LIVE_WORDS_WAIT_MS, SAID_FRESH_MS, FOLLOW_UPS_MAX, FOLLOW_UP_COOLDOWN_MS, REACT_CHANCE, CURIOUS_CHANCE, CONFUSED_CURIOUS,
   DISCUSSION, DISCUSS_MAX, ROOM_WAIT_MS, HEADS_UP_SOUND, MIX_UP_EVERY, MIX_UP_EVERY_CLEAR, FINN_WAIT_MS, FINN_REMEMBERS, SHOW_END_QUIZ,
-  CLASSMATES_ON_SCREEN, FOLLOW_UP_SAME_MIN, MID_AFTER_ASK_MS, MID_ON_SCREEN_MIN,
+  CLASSMATES_ON_SCREEN, FOLLOW_UP_SAME_MIN, MID_AFTER_ASK_MS, MID_ON_SCREEN_MIN, EXPLAIN_TO_FINN, EXPLAIN_MAX, EXPLAIN_WAIT_MS,
 } from '@/lib/settings';
 import { FamilyCard, FinnBadge } from '@/components/TakeHome';
-import { BLUE_CATFISH, profileOf, teacherPicture, usesMath, type LessonProfile } from '@/lib/canvas/profile';
+import { BLUE_CATFISH, explainsToFinn, profileOf, teacherPicture, usesMath, type LessonProfile } from '@/lib/canvas/profile';
 import { setMathText } from '@/lib/mathText';
 import { isEnglish, setUiText, t, type UiString } from '@/lib/uiText';
 import { ClipAudio } from '@/components/canvas/MathVisuals';
@@ -189,6 +189,32 @@ async function judgeFinn(mistake: string, truth: string, turns: { who: 'professo
     return { kind: null, complete: true };
   }
 }
+
+/**
+ * Explain it to Finn: did the learner get the idea across, and what Finn says next (his line: null, a ready-made one).
+ * followup: Finn may still ask once about the missing part. got null: it couldn't be checked (Finn just thanks them)
+ */
+async function judgeExplain(idea: Concept, taught: string, turns: { who: 'finn' | 'learner'; text: string }[], followup: boolean):
+  Promise<{ got: 'yes' | 'partly' | 'no' | null; line: string | null }> {
+  try {
+    const res = await fetch('/api/classmate', {
+      method: 'POST',
+      headers: learnerHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ explain: { idea: { name: idea.name, means: idea.means }, taught, turns, followup } }),
+      signal: AbortSignal.timeout(12000),
+    });
+    const d = res.ok ? await res.json() : null;
+    const got = d?.got === 'yes' || d?.got === 'partly' || d?.got === 'no' ? d.got : null;
+    return { got, line: typeof d?.line === 'string' && d.line.trim() ? d.line.trim() : null };
+  } catch {
+    return { got: null, line: null };
+  }
+}
+// Finn's ready-made lines (the live ones are checked first: lib/canvas … app/api/classmate, explain)
+const EXPLAIN_THANKS = ['Ohh, that makes sense now. Thanks!', 'Oh, I get it now. Thanks!'] as const;
+const EXPLAIN_GOT_IT = ['Ohh, now I get it. Thanks!', 'Oh! Okay, that helps. Thanks!'] as const;
+/** "Invasive species" → "invasive species" in a sentence (a name or a short form like "DNA" stays as it is) */
+const inSentence = (s: string) => (/^\p{Lu}\p{Ll}/u.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 
 const YES = /^(?:yes|yeah|yep|yup|sure|ok(?:ay)?|please|uh[- ]huh|definitely|go ahead|do it|mhm)\b/i;
 const NO = /^(?:no|nope|nah|not really|i'?m (?:good|fine|ok(?:ay)?)|all good|keep going|carry on)\b/i;
@@ -2018,7 +2044,12 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   const micRef = useRef<{ status: string; talk: () => void }>({ status: 'off', talk: () => {} });   // the mic (set up further down)
   // Waiting for the learner's call on Finn: 'buttons' (Not quite! / He's right / Not sure), then 'open' (the professor
   // asked them to say more: no one-click answers, just their words, typed or said)
-  const [finnWaiting, setFinnWaiting] = useState<false | 'buttons' | 'open'>(false);
+  const [finnWaiting, setFinnWaiting] = useState<false | 'buttons' | 'open' | 'explain'>(false);
+  const [explainAsk, setExplainAsk] = useState('');   // what Finn asked them to explain (on the answer box)
+  // Explain it to Finn: how many times so far, the topic of the last one, and the ideas he's asked about
+  const explainCount = useRef(0);
+  const explainLast = useRef(-99);
+  const explainedIdeas = useRef(new Set<string>());
   const [finnReply, setFinnReply] = useState('');
   // The discussion room (DISCUSSION): who asked, their question, whose turn it is, and what the learner said
   const [room, setRoom] = useState<{ asker: ClassmateId; question: string; stage: 'ask' | 'you' | 'react'; mine?: string } | null>(null);
@@ -2050,8 +2081,11 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     // The learner did something else meanwhile ("I'm lost", a question, a command): their turn now, Finn's is over
     const over = () => finnTurn.current !== my;
     // A classmate speaks (once per topic) when the learner's asking and the topic call for it (classmateTurn)
-    const plan = classmateOnRef.current && !classmateTopics.current.has(topic) ? classmateTurn(topic) : null;
-    if (!endsCounted.current.has(topic)) { endsCounted.current.add(topic); endsSinceTurn.current = plan ? 0 : endsSinceTurn.current + 1; }
+    // Explain it to Finn, when it's due here: it's this topic's classmate turn
+    const explain = explainIdeaFor(topic);
+    const plan = !explain && classmateOnRef.current && !classmateTopics.current.has(topic) ? classmateTurn(topic) : null;
+    if (!endsCounted.current.has(topic)) { endsCounted.current.add(topic); endsSinceTurn.current = plan || explain ? 0 : endsSinceTurn.current + 1; }
+    if (explain) await explainTurn(topic, explain, over);
     if (plan) {
       classmateTopics.current.add(topic);
       finnBusy.current = true;
@@ -2270,6 +2304,111 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     if (playerRef.current.slideIndex !== from) return;   // the learner went somewhere else meanwhile
     askSectionCheck(from, to);
   };
+  /**
+   * Explain it to Finn (EXPLAIN_TO_FINN): the idea Finn asks about at this topic's end, or null (not due here). From the
+   * lesson's 2nd topic, every other topic at most, EXPLAIN_MAX a lesson; never in the static version, the study, with the
+   * classmates off or the lesson's own setting off, nor when the topic went badly (a classmate's question helps then).
+   * The idea: one this topic taught that the most others build on (its main one), else its last.
+   */
+  function explainIdeaFor(topic: number): Concept | null {
+    if (!EXPLAIN_TO_FINN || isStatic || study || !LIVE_CLASSMATES || !classmateOnRef.current || !explainsToFinn(profile, deck.lessonId)) return null;
+    if (explainCount.current >= EXPLAIN_MAX || topic < 1 || topic - explainLast.current < 2 || classmateTopics.current.has(topic)) return null;
+    if (meter.current.topic(topic).level === 'confused' || struggled(topic)) return null;
+    const map = conceptMap(deck);
+    if (!map) return null;
+    const at = new Map(deck.slides.map((s, i) => [s.id, i]));
+    const here = map.ideas.filter((c) => { const i = at.get(c.slide); return i !== undefined && topicOf[i] === topic && !!c.name.trim() && !explainedIdeas.current.has(c.id); });
+    if (!here.length) return null;
+    const usedBy = (c: Concept) => map.ideas.filter((o) => o.needs.includes(c.id)).length;
+    return [...here].sort((a, b) => usedBy(b) - usedBy(a) || (at.get(b.slide) ?? 0) - (at.get(a.slide) ?? 0))[0];
+  }
+  /**
+   * Explain it to Finn: he asks, the learner explains (said, typed, or "I'm not sure"), the AI checks it against the idea.
+   * Got it: Finn says what clicked. Not quite: Finn asks once about the missing part. Still not, or not sure: the
+   * professor fills in, kindly, and Finn thanks them. Each step is recorded (explain_ask, explain_answer).
+   */
+  async function explainTurn(topic: number, idea: Concept, over: () => boolean) {
+    explainCount.current++;
+    explainLast.current = topic;
+    explainedIdeas.current.add(idea.id);
+    classmateTopics.current.add(topic);
+    const name = learnerName.trim();
+    const what = inSentence(idea.name.trim());
+    const ask = name
+      ? t("Wait, {name}, I still don't really get {idea}. Can you explain it to me?", { name, idea: what })
+      : t("Wait, I still don't really get {idea}. Can you explain it to me?", { idea: what });
+    tracking.track('tutor_decision', { action: 'explain_ask', idea: idea.name.slice(0, 120), ...meterNow(topic) }, { classmate_turns: 1 });
+    classmateWho.current.push('finn');
+    mateTalkAt.current = Date.now();
+    finnBusy.current = true;
+    try {
+      cues.preload(ask, 'finn');
+      await headsUp('finn');
+      if (over()) { setClassmateSaying(null); return; }
+      if (!(await mateSays('finn', ask)) || over()) return;
+      const taught = deck.slides.map((_, i) => i).filter((i) => topicOf[i] === topic).map(slideText).join(' | ').slice(0, 3000);
+      const turns: { who: 'finn' | 'learner'; text: string }[] = [{ who: 'finn', text: ask }];
+      // (their answer: the box under the slide, the chat, or the mic. No answer at all: as "not sure")
+      const wait = () => new Promise<string | null>((resolve) => {
+        finnCheck.current = resolve;
+        setFinnWaiting('explain');
+        if (interruptOn) { resumeAfterTurn.current = false; micRef.current.talk(); }
+        setTimeout(() => {
+          if (finnCheck.current !== resolve) return;
+          finnCheck.current = null;
+          setFinnWaiting(false);
+          setFinnReply('');
+          finnHow.current = 'button';
+          resolve('');
+        }, EXPLAIN_WAIT_MS);
+      });
+      let got: 'yes' | 'partly' | 'no' | 'unsure' | null = 'unsure';
+      let rounds = 0;
+      for (let round = 0; round < 2; round++) {
+        setExplainAsk(turns[turns.length - 1].text);
+        const mine = await wait();
+        if (mine === null || over()) return;   // moved on
+        if (!mine.trim() || finnHow.current === 'button') { got = 'unsure'; break; }   // "I'm not sure", or nothing
+        rounds++;
+        turns.push({ who: 'learner', text: mine.slice(0, 600) });
+        setClassmateSaying('finn');   // (Finn's thinking: his chip on the slide)
+        const j = await judgeExplain(idea, taught, turns, round === 0);
+        setClassmateSaying(null);
+        if (over()) return;
+        got = j.got;
+        if (j.got === 'yes' || j.got === null) {
+          await mateSays('finn', j.line ?? t(pickOne([...EXPLAIN_THANKS])));
+          break;
+        }
+        if (round === 0 && j.line) {
+          turns.push({ who: 'finn', text: j.line });
+          if (!(await mateSays('finn', j.line)) || over()) return;
+          continue;
+        }
+        break;
+      }
+      tracking.track('tutor_decision', { action: 'explain_answer', idea: idea.name.slice(0, 120), got: got ?? 'unchecked', rounds, how: rounds ? finnHow.current : 'none',
+        answer: turns.filter((x) => x.who === 'learner').map((x) => x.text).join(' … ').slice(0, 300) });
+      if (got === 'yes') feel('explain_good', { slide: playerRef.current.slideIndex, box: null });
+      else if (got) feel('explain_missed', { slide: playerRef.current.slideIndex, box: null });
+      if (got === 'yes' || got === null || over()) return;
+      // Not quite, or not sure: the professor fills in what's missing (what they got right first), and Finn thanks them
+      const said = turns.filter((x) => x.who === 'learner').map((x) => x.text);
+      const you = name ? `, ${name}` : '';
+      const how = got === 'unsure'
+        ? `The learner wasn't sure, or didn't answer. Start with "No problem${you}, let's look at it together." Then explain the idea simply.`
+        : `The learner tried to explain it: "${said.join(' … ')}". Start by saying, in a few words, what they got right (never say they were wrong), then explain simply the part that's missing.`;
+      const { superseded } = await tutor.ask(ask, slideContext() +
+        `\n${CLASSMATE_NAME}, a classmate, asked the learner to explain an idea to him: ${idea.name}${idea.means ? ` (${idea.means})` : ''}. ${how}` +
+        ` 2 or 3 short sentences, in kid words, kind. No question at the end. Talk to the learner${name ? ` (${name})` : ''}.`,
+        { asker: CLASSMATE_NAME });
+      if (!superseded && !over()) await mateSays('finn', t(pickOne([...EXPLAIN_GOT_IT])));
+    } finally {
+      setExplainAsk('');
+      setClassmateSaying(null);
+      if (!over()) finnBusy.current = false;
+    }
+  }
   /** The end of a topic: "How did that section go?", or (outside the study, when the meter is sure: ADAPTIVE_SECTION_CHECK) not */
   function askSectionCheck(from: number, to: number) {
     const topic = topicOf[from] ?? 0;
@@ -3569,6 +3708,31 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
                 className="flex-1 min-w-0 bg-transparent outline-none placeholder:text-white/45" />
               <button type="button" className={`w-8 h-8 shrink-0 rounded-full ${micStatus === 'listening' ? 'bg-red-500 animate-pulse' : 'bg-white/15 hover:bg-white/25'}`}
                 onClick={() => talk()} disabled={micStatus === 'processing'} aria-label={micStatus === 'listening' ? 'Listening' : 'Say it'} title={t('Say it instead')}>
+                {micStatus === 'listening' ? '●' : <Icon name="microphone" />}
+              </button>
+              <button className="px-3 py-1.5 shrink-0 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-semibold disabled:opacity-40" disabled={!finnReply.trim()}>{t('Send')}</button>
+            </form>
+          </div>
+        )}
+        {/* Explain it to Finn: their own words (typed, or the mic), or "I'm not sure" */}
+        {finnWaiting === 'explain' && (
+          <div className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-[min(38rem,92%)] flex flex-col gap-2 px-3 py-2.5 rounded-2xl bg-slate-900/90 text-white text-sm shadow-lg ${finnReply.trim() || micStatus === 'listening' ? '' : 'shine-edge'}`}
+            role="dialog" aria-label={t('Explain it to {name}', { name: CLASSMATE_NAME })} data-explain>
+            <div className="flex items-start gap-2">
+              <Avatar who="finn" size={28} />
+              <div className="flex-1 min-w-0">
+                <div className="text-xs font-semibold uppercase tracking-wide text-cyan-300">{t('Explain it to {name}', { name: CLASSMATE_NAME })}</div>
+                {explainAsk && <div className="text-white/80 leading-snug">{explainAsk}</div>}
+              </div>
+              <button className="shrink-0 px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => finnVerdict('I’m not sure', 'button')} data-run-on>{t('I’m not sure')}</button>
+            </div>
+            <form className="flex items-center gap-2 pl-3 pr-1 py-1 rounded-full bg-white/10"
+              onSubmit={(e) => { e.preventDefault(); if (finnReply.trim()) finnVerdict(finnReply.trim().slice(0, 600), 'typed'); }}>
+              <input value={finnReply} onChange={(e) => setFinnReply(e.target.value)} maxLength={600} autoFocus
+                placeholder={t('Explain it in your own words…')} aria-label={t('Explain it in your own words…')}
+                className="flex-1 min-w-0 bg-transparent outline-none placeholder:text-white/45" />
+              <button type="button" className={`w-8 h-8 shrink-0 rounded-full ${micStatus === 'listening' ? 'bg-red-500 animate-pulse' : 'bg-white/15 hover:bg-white/25'}`}
+                onClick={() => talk()} disabled={micStatus === 'processing'} aria-label={micStatus === 'listening' ? t('Listening') : t('Say it instead')} title={t('Say it instead')}>
                 {micStatus === 'listening' ? '●' : <Icon name="microphone" />}
               </button>
               <button className="px-3 py-1.5 shrink-0 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-semibold disabled:opacity-40" disabled={!finnReply.trim()}>{t('Send')}</button>

@@ -54,6 +54,8 @@ export interface LessonProfile {
   /** Math as on a board (a typed "3/4" shown stacked, lib/mathText.tsx) and the math visuals offered to the AI
    * (a number line, fraction bars, a graph, a worked example). Not set: on when the subject is a math one (usesMath) */
   mathText?: boolean;
+  /** "Explain it to Finn" at the end of some topics (lib/settings.ts EXPLAIN_TO_FINN). Not set: on, except for Blue Catfish */
+  explainToFinn?: boolean;
   /** The knowledge bases it searches (its source chunks and pictures: supabase/migrations/024_knowledge_bases.sql).
    * Pictures in 'shared' are offered to every lesson too */
   knowledgeBases: string[];
@@ -129,6 +131,10 @@ export const teacherPicture = (p: Pick<LessonProfile, 'teacher'>): string =>
   p.teacher.picture ?? (p.teacher.name === BLUE_CATFISH.teacher.name ? MARINE_PICTURE : '');
 
 /** Does the lesson use math (stacked fractions, the math visuals)? What's set, else by its subject */
+/** Does this lesson have "Explain it to Finn"? (Blue Catfish, the study's lesson: not unless switched on) */
+export const explainsToFinn = (p: Pick<LessonProfile, 'explainToFinn'>, lessonId: string): boolean =>
+  p.explainToFinn ?? !/^blue-catfish/.test(lessonId);
+
 export const usesMath = (p: Pick<LessonProfile, 'subject' | 'about' | 'mathText'>): boolean =>
   p.mathText ?? /\b(math|maths|mathematics|arithmetic|algebra|geometry|trigonometry|calculus|statistics|probability|fractions?|decimals?|percent\w*|ratios?|equations?|graphs?|physics|speed|velocity|multiplication|division|addition|subtraction|measur\w+|calculat\w+)\b/i.test(`${p.subject} ${p.about}`);
 
@@ -203,6 +209,7 @@ export function sanitizeProfile(raw: unknown): Partial<LessonProfile> | undefine
       ...(isTeacherVoice(t.voice) ? { voice: t.voice } : {}),
     } : undefined,
     mathText: typeof r.mathText === 'boolean' ? r.mathText : undefined,
+    explainToFinn: typeof r.explainToFinn === 'boolean' ? r.explainToFinn : undefined,
     practical: str(r.practical, 200),
     jokesAt: str(r.jokesAt, 80),
     familyThings: list(r.familyThings, 5, 300),

@@ -43,6 +43,8 @@ export const SIGNALS = {
   finn_caught: { points: -2, sure: 'high', topicOnly: true }, // caught it
   solved: { points: -1, sure: 'high' },           // a hands-on box solved on the first try
   went_back: { points: 1, sure: 'low' },          // back a slide (could be curiosity)
+  explain_good: { points: -1, sure: 'high', topicOnly: true },   // explained an idea to Finn: got the main point across
+  explain_missed: { points: 1, sure: 'medium', topicOnly: true }, // ...missed it, or wasn't sure
   question: { points: 0, sure: 'none' },          // a question to the professor: curiosity, not confusion
   what_means: { points: 1, sure: 'medium' },      // ...except "what does X mean?"
   bored: { points: 0, sure: 'none', disengaged: true },   // a bored face
@@ -153,10 +155,10 @@ export class ConfusionMeter {
     return { counted: true, points: def.points };
   }
 
-  /** The topic-only points: the latest section check counts (once), Finn's results add up */
+  /** The topic-only points: the latest section check counts (once), Finn's results (his mix-ups, explaining to him) add up */
   private topicOnlyPoints(s: Partial<Record<ConfusionSignal, number>>, check?: ConfusionSignal): number {
     let n = 0;
-    for (const k of ['finn_fooled', 'finn_unsure', 'finn_caught'] as const) n += (s[k] ?? 0) * SIGNALS[k].points;
+    for (const k of ['finn_fooled', 'finn_unsure', 'finn_caught', 'explain_good', 'explain_missed'] as const) n += (s[k] ?? 0) * SIGNALS[k].points;
     return n + (check ? SIGNALS[check].points : 0);
   }
 

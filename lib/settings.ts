@@ -105,6 +105,14 @@ export const FINN_WAIT_MS = 30_000;       // no answer for this long: the profes
 // [study] Finn remembers the mix-ups the learner caught, and owns up to one later ("I won't mix up ___ again!"),
 // at most once a lesson. false: he never brings them up
 export const FINN_REMEMBERS = true;
+// Explain it to Finn: at the end of a topic, Finn asks the learner to explain one of its ideas to him (Deck.concepts).
+// The AI checks what they say against the idea: Finn says what clicked, or asks once about the missing piece, and the
+// professor fills in what's still missing. Never in the static version or the study, and only with the classmates on.
+// false: never, in any lesson. A lesson can switch it off on its own (the editor's Lesson panel: explainToFinn; off
+// for Blue Catfish unless switched on there).
+export const EXPLAIN_TO_FINN = true;
+export const EXPLAIN_MAX = 2;             // at most this many times a lesson (from its 2nd topic, every other topic at most)
+export const EXPLAIN_WAIT_MS = 90_000;    // no answer for this long: as "not sure" (the professor explains it)
 
 /* ------------------------------------------------------------------ the study's pages */
 // The study is open: the home page's Start goes to it (consent, quizzes, survey), and /study and /study2 run.

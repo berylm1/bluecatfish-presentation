@@ -67,6 +67,10 @@ export const UI_STRINGS = [
   'See that part a different way?', 'No, keep going', 'Or say it: “yes” or “no”', 'Listening', 'Or say it',
   'Tell me more', 'Go ahead: say it or type it', 'Anything else?', 'Ask another', 'Go on', 'View sources',
   '1 line', '{n} lines', '+{n} earlier',
+  // Explain it to Finn
+  "Wait, {name}, I still don't really get {idea}. Can you explain it to me?", "Wait, I still don't really get {idea}. Can you explain it to me?",
+  'Explain it to {name}', 'Explain it in your own words…', 'Ohh, that makes sense now. Thanks!', 'Oh, I get it now. Thanks!',
+  'Ohh, now I get it. Thanks!', 'Oh! Okay, that helps. Thanks!',
   'Interrupt on: just start talking and the professor will finish the sentence and listen.',
   'Camera on: raise your hand to ask, and the professor notices if you look lost or step away. Nothing leaves your device.',
 ] as const;
