@@ -127,3 +127,8 @@ export const SHOW_QR = false;
 // "Learn more: <one link>" on the family card at the end. Off: a lesson has several sources, and one of them singled
 // out didn't feel right; the end screen's link to all of them (the sources page) is there instead
 export const SHOW_LEARN_MORE = false;
+
+/* ------------------------------------------------------------------ the editor */
+// Learner stats, "What learners asked": a question shows once this many DIFFERENT learners asked it on a slide
+// (in their own words: the AI groups same-meaning ones; lib/canvas/askedQuestions.ts)
+export const QUESTION_GROUP_MIN = 3;

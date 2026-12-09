@@ -385,4 +385,7 @@ export interface Deck {
   /** The words on the lesson page's buttons and boxes, in the lesson's language (lib/uiText.ts): made when the lesson
    *  is prepared, for a lesson not in English */
   ui?: import('@/lib/uiText').UiText;
+  /** Learners' questions the editor has dealt with (Learner stats: dismissed, or the slide fixed for them), as
+   *  questionKey (lib/canvas/askedQuestions.ts): they don't count again */
+  questionsHandled?: string[];
 }

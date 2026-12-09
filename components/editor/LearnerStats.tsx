@@ -4,6 +4,10 @@ import { csvCell } from '@/lib/csv';
 import type { SlideStats } from '@/lib/canvas/slideStats';
 import type { SlideElement } from '@/lib/canvas/types';
 import { shownWords } from '@/lib/canvas/queue';
+import type { QuestionGroup } from '@/lib/canvas/askedQuestions';
+
+/** What learners asked (app/api/editor/questions): the groups, and how many different learners make one */
+export type AskedData = { groups: QuestionGroup[]; min: number; error?: string } | 'loading';
 
 // The slide editor's learner heatmap: a badge per slide in the list, and the
 // details for the open slide (from /api/editor/slide-stats).
@@ -182,10 +186,64 @@ function downloadCsv(all: Record<string, SlideStats>, slides: { id: string; topi
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-export function SlideStatsPanel({ stats, days, onClose, all, slides, current, onGo }: {
+/**
+ * What learners asked: on this slide, each question several different learners asked (in their own words), with
+ * "Suggest a fix" (the AI rewrites the slide so it answers it: Ctrl+Z puts it back) and "Dismiss"; then the other
+ * slides with one, to jump to.
+ */
+function AskedRow({ asked, slides, current, onGo, onFix, onDismiss, fixing }: {
+  asked: AskedData; slides: { id: string; topic?: string }[]; current: string; onGo?: (index: number) => void;
+  onFix?: (g: QuestionGroup) => void; onDismiss?: (g: QuestionGroup) => void; fixing?: boolean;
+}) {
+  if (asked === 'loading') return <div className="mt-1.5 pt-1.5 border-t border-slate-100 text-slate-500">Looking at what learners asked…</div>;
+  const here = asked.groups.filter((g) => g.slide === current);
+  const at = new Map(slides.map((s, i) => [s.id, i]));
+  const elsewhere = asked.groups.filter((g) => g.slide !== current && at.has(g.slide));
+  return (
+    <div className="mt-1.5 pt-1.5 border-t border-slate-100" data-asked>
+      <span className="font-semibold text-slate-900">What learners asked</span>
+      <span className="text-slate-400"> · questions {asked.min} or more different learners asked, in their own words</span>
+      {asked.error && <p className="text-red-600">{asked.error}</p>}
+      {!asked.error && !here.length && <p className="text-slate-500">Nothing on this slide yet.</p>}
+      <ul className="mt-1 flex flex-col gap-1.5">
+        {here.map((g) => (
+          <li key={g.keys.join('|')} className="rounded-md bg-amber-50 border border-amber-200 px-2 py-1.5" data-asked-group>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-slate-900"><b>{g.learners}</b> learners asked: <b>{g.label}</b></span>
+              <span className="ml-auto flex gap-1.5">
+                {onFix && <button className="px-2 py-0.5 rounded bg-violet-600 hover:bg-violet-700 text-white font-semibold disabled:opacity-50" disabled={fixing}
+                  onClick={() => onFix(g)} title="The AI rewrites this slide so it answers this (Ctrl+Z puts the old one back)" data-asked-fix>{fixing ? 'Rewriting…' : 'Suggest a fix'}</button>}
+                {onDismiss && <button className="px-2 py-0.5 rounded bg-white border border-slate-300 hover:bg-slate-50" onClick={() => onDismiss(g)}
+                  title="Hide it: these questions don’t count again (new ones do)" data-asked-dismiss>Dismiss</button>}
+              </span>
+            </div>
+            <p className="mt-0.5 text-slate-600">{g.examples.map((q) => `“${q}”`).join('  ·  ')}</p>
+          </li>
+        ))}
+      </ul>
+      {elsewhere.length > 0 && onGo && (
+        <ul className="mt-1 flex flex-col">
+          {elsewhere.slice(0, 6).map((g) => (
+            <li key={g.slide + g.keys.join('|')}>
+              <button onClick={() => onGo(at.get(g.slide)!)} className="w-full flex items-center gap-2 px-1.5 py-1 rounded hover:bg-slate-50 text-left">
+                <span className="shrink-0 w-11 text-center rounded px-1 text-xs font-semibold bg-amber-400 text-slate-900">{g.learners}</span>
+                <span className="shrink-0 font-medium text-slate-900">Slide {at.get(g.slide)! + 1}</span>
+                <span className="truncate text-slate-600">{g.label}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export function SlideStatsPanel({ stats, days, onClose, all, slides, current, onGo, asked, onFix, onDismiss, fixing }: {
   stats: SlideStats | undefined; days: number; onClose: () => void;
   /** The whole lesson's stats, for the hands-on overview */
   all?: Record<string, SlideStats>; slides?: { id: string; topic?: string; elements?: SlideElement[] }[]; current?: string; onGo?: (index: number) => void;
+  /** What learners asked (several of them, the same thing), and what to do about one */
+  asked?: AskedData | null; onFix?: (g: QuestionGroup) => void; onDismiss?: (g: QuestionGroup) => void; fixing?: boolean;
 }) {
   const row = (label: string, n: number | string | null, hint?: string) =>
     n === 0 || n === null ? null : (
@@ -226,6 +284,7 @@ export function SlideStatsPanel({ stats, days, onClose, all, slides, current, on
       )}
       {stats?.meter && <MeterRow m={stats.meter} elements={slides?.find((s) => s.id === current)?.elements} />}
       {stats?.handsOn && <HandsOnRow h={stats.handsOn} />}
+      {asked && slides && <AskedRow asked={asked} slides={slides} current={current ?? ''} onGo={onGo} onFix={onFix} onDismiss={onDismiss} fixing={fixing} />}
       {all && slides && onGo && <TimeOverview all={all} slides={slides} current={current ?? ''} onGo={onGo} />}
       {all && slides && onGo && <HandsOnOverview all={all} slides={slides} current={current ?? ''} onGo={onGo} />}
     </div>
