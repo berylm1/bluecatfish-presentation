@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import EditCanvas from '@/components/editor/EditCanvas';
 import SlideList from '@/components/editor/SlideList';
-import { SlideStatsPanel, type AskedData } from '@/components/editor/LearnerStats';
+import { SlideStatsPanel, type AskedData, type QuizIdeasData } from '@/components/editor/LearnerStats';
 import type { QuestionGroup } from '@/lib/canvas/askedQuestions';
 import type { SlideStats } from '@/lib/canvas/slideStats';
 import ImageLibrary from '@/components/editor/ImageLibrary';
@@ -319,6 +319,16 @@ function Editor({
       .then((d) => setAsked({ groups: Array.isArray(d.groups) ? d.groups : [], min: d.min ?? 3 }))
       .catch((e) => setAsked({ groups: [], min: 3, error: `What learners asked couldn’t be loaded (${e instanceof Error ? e.message : String(e)})` }));
   };
+  // The end-of-lesson quiz, idea by idea (app/api/editor/quiz-ideas)
+  const [quizIdeas, setQuizIdeas] = useState<QuizIdeasData | null>(null);
+  const loadQuizIdeas = () => {
+    setQuizIdeas('loading');
+    fetch('/api/editor/quiz-ideas', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-lesson': lessonId },
+      body: JSON.stringify({ lesson: lessonId, days: HEAT_DAYS }) })
+      .then(async (res) => { const d = await res.json().catch(() => ({})); if (!res.ok) throw new Error(d.error ?? `HTTP ${res.status}`); return d; })
+      .then((d) => setQuizIdeas({ ideas: Array.isArray(d.ideas) ? d.ideas : [], answers: d.answers ?? 0, by: d.by === 'ideas' ? 'ideas' : 'topics' }))
+      .catch((e) => setQuizIdeas({ ideas: [], answers: 0, by: 'topics', error: `The quiz by idea couldn’t be loaded (${e instanceof Error ? e.message : String(e)})` }));
+  };
   /** Its questions don't count again (kept in the lesson: saved with it) */
   const handleQuestions = (g: QuestionGroup) => (dd: Deck) => { dd.questionsHandled = [...new Set([...(dd.questionsHandled ?? []), ...g.keys])].slice(-1000); };
   const dismissAsked = (g: QuestionGroup) => {
@@ -336,8 +346,9 @@ function Editor({
     });
   };
   const toggleHeat = async () => {
-    if (heat) { setHeat(null); setAsked(null); return; }
+    if (heat) { setHeat(null); setAsked(null); setQuizIdeas(null); return; }
     loadAsked();
+    loadQuizIdeas();
     setHeatLoading(true);
     try {
       const res = await fetch(`/api/editor/slide-stats?lesson=${encodeURIComponent(lessonId)}&days=${HEAT_DAYS}`);
@@ -1379,8 +1390,8 @@ function Editor({
           </div>
           )}
           </div>
-          {heat && <div className="shrink-0 max-h-[46%] overflow-y-auto px-4 pb-2 flex justify-center" onPointerDown={(e) => e.stopPropagation()}><SlideStatsPanel stats={heat[main.id]} days={HEAT_DAYS} onClose={() => { setHeat(null); setAsked(null); }} all={heat} slides={deck.slides} current={main.id} onGo={(i) => goToRepeat(i)}
-            asked={asked} onFix={fixAsked} onDismiss={dismissAsked} fixing={rewriteBusy} /></div>}
+          {heat && <div className="shrink-0 max-h-[46%] overflow-y-auto px-4 pb-2 flex justify-center" onPointerDown={(e) => e.stopPropagation()}><SlideStatsPanel stats={heat[main.id]} days={HEAT_DAYS} onClose={() => { setHeat(null); setAsked(null); setQuizIdeas(null); }} all={heat} slides={deck.slides} current={main.id} onGo={(i) => goToRepeat(i)}
+            asked={asked} onFix={fixAsked} onDismiss={dismissAsked} fixing={rewriteBusy} quizIdeas={quizIdeas} /></div>}
           {morphPreview !== null && main && (
             <div className="fixed inset-0 z-50 bg-slate-950/70 flex flex-col items-center justify-center gap-3 p-6" onPointerDown={(e) => { e.stopPropagation(); setMorphPreview(null); }} role="dialog" aria-label="Morph preview">
               <SlideCanvas slide={morphPreview ? helperView(main) : main} morph width="min(80vw, calc(75vh * 16 / 9))" />

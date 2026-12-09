@@ -5,6 +5,47 @@ import type { SlideStats } from '@/lib/canvas/slideStats';
 import type { SlideElement } from '@/lib/canvas/types';
 import { shownWords } from '@/lib/canvas/queue';
 import type { QuestionGroup } from '@/lib/canvas/askedQuestions';
+import type { IdeaScore } from '@/lib/canvas/quizIdeas';
+
+/** The quiz, idea by idea (app/api/editor/quiz-ideas) */
+export type QuizIdeasData = { ideas: IdeaScore[]; answers: number; by: 'ideas' | 'topics'; error?: string } | 'loading';
+
+/** The end-of-lesson quiz, idea by idea, weakest first: which ideas learners still get wrong after the lesson (its questions inside) */
+function QuizIdeasRow({ data, slides, onGo }: { data: QuizIdeasData; slides: { id: string }[]; onGo?: (index: number) => void }) {
+  if (data === 'loading') return <div className="mt-1.5 pt-1.5 border-t border-slate-100 text-slate-500">Working out the quiz, idea by idea…</div>;
+  if (!data.error && !data.ideas.length) return null;
+  const at = new Map(slides.map((s, i) => [s.id, i]));
+  return (
+    <div className="mt-1.5 pt-1.5 border-t border-slate-100" data-quiz-ideas>
+      <span className="font-semibold text-slate-900">The quiz, {data.by === 'ideas' ? 'idea by idea' : 'topic by topic'}</span>
+      <span className="text-slate-400"> · what learners still got wrong at the end, weakest first ({data.answers} answers)</span>
+      {data.error && <p className="text-red-600">{data.error}</p>}
+      <ul className="mt-1 flex flex-col">
+        {data.ideas.slice(0, 8).map((s) => {
+          const pct = Math.round((s.right / s.answers) * 100);
+          const few = s.learners < MIN_LEARNERS;
+          const tone = few ? 'bg-slate-300 text-slate-800' : pct < 50 ? 'bg-red-500 text-white' : pct < 75 ? 'bg-amber-400 text-slate-900' : 'bg-emerald-500 text-white';
+          const i = at.get(s.slide);
+          return (
+            <li key={s.id}>
+              <details className="group">
+                <summary className="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-slate-50 cursor-pointer list-none">
+                  <span className={`shrink-0 w-11 text-center rounded px-1 text-xs font-semibold ${tone}`} title={few ? 'Too few learners to judge' : 'Right in the quiz'}>{pct}%</span>
+                  <span className="truncate font-medium text-slate-900">{s.name}</span>
+                  <span className="ml-auto shrink-0 whitespace-nowrap text-slate-500"><b>{s.right}</b>/<b>{s.answers}</b> right · {s.learners} learner{s.learners === 1 ? '' : 's'}</span>
+                  {i !== undefined && onGo && <button className="shrink-0 underline text-slate-700 hover:text-slate-950" onClick={(e) => { e.preventDefault(); onGo(i); }}>Slide {i + 1}</button>}
+                </summary>
+                <ul className="ml-14 mb-1 text-slate-600">
+                  {s.questions.map(([q, r, n]) => <li key={q}>{Math.round((r / n) * 100)}% · {q}</li>)}
+                </ul>
+              </details>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
 
 /** What learners asked (app/api/editor/questions): the groups, and how many different learners make one */
 export type AskedData = { groups: QuestionGroup[]; min: number; error?: string } | 'loading';
@@ -238,12 +279,14 @@ function AskedRow({ asked, slides, current, onGo, onFix, onDismiss, fixing }: {
   );
 }
 
-export function SlideStatsPanel({ stats, days, onClose, all, slides, current, onGo, asked, onFix, onDismiss, fixing }: {
+export function SlideStatsPanel({ stats, days, onClose, all, slides, current, onGo, asked, onFix, onDismiss, fixing, quizIdeas }: {
   stats: SlideStats | undefined; days: number; onClose: () => void;
   /** The whole lesson's stats, for the hands-on overview */
   all?: Record<string, SlideStats>; slides?: { id: string; topic?: string; elements?: SlideElement[] }[]; current?: string; onGo?: (index: number) => void;
   /** What learners asked (several of them, the same thing), and what to do about one */
   asked?: AskedData | null; onFix?: (g: QuestionGroup) => void; onDismiss?: (g: QuestionGroup) => void; fixing?: boolean;
+  /** The end-of-lesson quiz, idea by idea */
+  quizIdeas?: QuizIdeasData | null;
 }) {
   const row = (label: string, n: number | string | null, hint?: string) =>
     n === 0 || n === null ? null : (
@@ -284,6 +327,7 @@ export function SlideStatsPanel({ stats, days, onClose, all, slides, current, on
       )}
       {stats?.meter && <MeterRow m={stats.meter} elements={slides?.find((s) => s.id === current)?.elements} />}
       {stats?.handsOn && <HandsOnRow h={stats.handsOn} />}
+      {quizIdeas && slides && <QuizIdeasRow data={quizIdeas} slides={slides} onGo={onGo} />}
       {asked && slides && <AskedRow asked={asked} slides={slides} current={current ?? ''} onGo={onGo} onFix={onFix} onDismiss={onDismiss} fixing={fixing} />}
       {all && slides && onGo && <TimeOverview all={all} slides={slides} current={current ?? ''} onGo={onGo} />}
       {all && slides && onGo && <HandsOnOverview all={all} slides={slides} current={current ?? ''} onGo={onGo} />}
