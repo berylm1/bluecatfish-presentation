@@ -121,6 +121,15 @@ export const SIMPLER_STICKS_AFTER = 2;
 // Ask in your own language: a learner who asks in another language than the lesson's (a whole sentence) gets the
 // professor's answer in that language; the lesson stays in its own. A lesson can switch it off (Lesson panel). false: never
 export const ASK_IN_OWN_LANGUAGE = true;
+// A guiding question before the answer: when a learner asks something they could work out from what the lesson has
+// taught (a "why" or "how"; the AI decides), the professor first asks one small question to get them thinking, waits
+// for them, then answers, building on what they said. "Just tell me" (a button) always gets the answer. Never in the
+// static version or the study, nor for a learner who's struggling or in the middle of a hands-on box. A lesson can
+// switch it off (Lesson panel). false: never
+export const GUIDING_QUESTIONS = true;
+export const GUIDE_MAX = 3;               // at most this many times a lesson
+export const GUIDE_GAP_MS = 120_000;      // and this long apart
+export const GUIDE_WAIT_MS = 45_000;      // the learner says nothing for this long: the professor answers
 
 /* ------------------------------------------------------------------ the study's pages */
 // The study is open: the home page's Start goes to it (consent, quizzes, survey), and /study and /study2 run.

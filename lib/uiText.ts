@@ -67,6 +67,8 @@ export const UI_STRINGS = [
   'See that part a different way?', 'No, keep going', 'Or say it: “yes” or “no”', 'Listening', 'Or say it',
   'Tell me more', 'Go ahead: say it or type it', 'Anything else?', 'Ask another', 'Go on', 'View sources',
   '1 line', '{n} lines', '+{n} earlier',
+  // A guiding question before the answer
+  'Your turn: what do you think?', 'Just tell me',
   // Simpler words that stick
   'Simpler words from now on. You can switch it off under Simpler words.', 'Simpler words from now on.', 'The usual words again.', 'Always simpler',
   'Simpler words for the rest of the lesson: on (click to switch off)', 'Simpler words for the rest of the lesson: off (click to switch on)',

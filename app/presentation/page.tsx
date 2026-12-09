@@ -51,11 +51,11 @@ import {
   MORPH_HELPERS, HELPER_THEN_NEXT, SHORT_ANSWERS, RESUME_AFTER_ANSWER, MORE_WAIT_MS, MORE_WAIT_WITH_MORE_MS, HOLD_MIN_MS, CONFUSED_PAUSE_MS,
   METER_CHECK_IN, CHECK_IN_EVERY_MS, SELF_CHECK, OFFER_AFTER_GOT, ADAPTIVE_SECTION_CHECK, HARDEST_FROM_METER, SHOW_RECAP_ON_END, SPOKEN_FULL_RECAP,
   LIVE_CLASSMATES, LIVE_WORDS_WAIT_MS, SAID_FRESH_MS, FOLLOW_UPS_MAX, FOLLOW_UP_COOLDOWN_MS, REACT_CHANCE, CURIOUS_CHANCE, CONFUSED_CURIOUS,
-  SIMPLER_STICKS, SIMPLER_STICKS_AFTER, DISCUSSION, DISCUSS_MAX, ROOM_WAIT_MS, HEADS_UP_SOUND, MIX_UP_EVERY, MIX_UP_EVERY_CLEAR, FINN_WAIT_MS, FINN_REMEMBERS, SHOW_END_QUIZ,
+  SIMPLER_STICKS, SIMPLER_STICKS_AFTER, GUIDING_QUESTIONS, GUIDE_MAX, GUIDE_GAP_MS, GUIDE_WAIT_MS, DISCUSSION, DISCUSS_MAX, ROOM_WAIT_MS, HEADS_UP_SOUND, MIX_UP_EVERY, MIX_UP_EVERY_CLEAR, FINN_WAIT_MS, FINN_REMEMBERS, SHOW_END_QUIZ,
   CLASSMATES_ON_SCREEN, FOLLOW_UP_SAME_MIN, MID_AFTER_ASK_MS, MID_ON_SCREEN_MIN, EXPLAIN_TO_FINN, EXPLAIN_MAX, EXPLAIN_WAIT_MS,
 } from '@/lib/settings';
 import { FamilyCard, FinnBadge } from '@/components/TakeHome';
-import { BLUE_CATFISH, explainsToFinn, profileOf, teacherPicture, usesMath, type LessonProfile } from '@/lib/canvas/profile';
+import { BLUE_CATFISH, explainsToFinn, featureOn, profileOf, teacherPicture, usesMath, type LessonProfile } from '@/lib/canvas/profile';
 import { setMathText } from '@/lib/mathText';
 import { isEnglish, setUiText, t, type UiString } from '@/lib/uiText';
 import { ClipAudio } from '@/components/canvas/MathVisuals';
@@ -210,6 +210,22 @@ async function judgeExplain(idea: Concept, taught: string, turns: { who: 'finn' 
     return { got: null, line: null };
   }
 }
+/** A guiding question for the learner's question (null: just answer it) */
+async function guideFor(question: string, context: string): Promise<string | null> {
+  try {
+    const res = await fetch('/api/tutor/guide', {
+      method: 'POST', headers: learnerHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ question, context }), signal: AbortSignal.timeout(6000),
+    });
+    const d = res.ok ? await res.json() : null;
+    return d?.guide === true && typeof d.ask === 'string' && d.ask.trim() ? d.ask.trim() : null;
+  } catch {
+    return null;
+  }
+}
+/** "Just tell me": no guiding question, the answer */
+const JUST_TELL = /\b(just tell me|tell me the answer|what'?s the answer|just say it|dime la respuesta)\b/i;
+
 // Finn's ready-made lines (the live ones are checked first: lib/canvas … app/api/classmate, explain)
 const EXPLAIN_THANKS = ['Ohh, that makes sense now. Thanks!', 'Oh, I get it now. Thanks!'] as const;
 const EXPLAIN_GOT_IT = ['Ohh, now I get it. Thanks!', 'Oh! Okay, that helps. Thanks!'] as const;
@@ -1173,6 +1189,18 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   }, [parts, waitingOn]);
 
   /** A question (not a command): the professor answers, then the lesson carries on. Resolves false if it was talked over. */
+  // A guiding question before the answer (GUIDING_QUESTIONS): how many so far, and when the last was
+  const guidesUsed = useRef(0);
+  const lastGuideAt = useRef(0);
+  /** Might this question get a guiding question first? (the AI then decides if it's one they can work out) */
+  const guidingOk = useCallback((question: string) => {
+    if (!GUIDING_QUESTIONS || isStatic || study || !featureOn(profile, 'guidingQuestions', deck.lessonId)) return false;
+    if (guidesUsed.current >= GUIDE_MAX || Date.now() - lastGuideAt.current < GUIDE_GAP_MS || JUST_TELL.test(question)) return false;
+    if (question.trim().split(/\s+/).length < 4 || yourTurnRef.current !== null) return false;
+    // (a learner who's struggling gets the answer: no puzzle on top)
+    const topic = topicOf[playerRef.current.slideIndex] ?? 0;
+    return meter.current.overall().level !== 'confused' && meter.current.topic(topic).level === 'clear';
+  }, [isStatic, study, profile, deck.lessonId, topicOf]);
   const answer = useCallback(async (question: string, opts: {
     /** A classmate asked it (their name): not counted as the learner's question */
     asker?: string;
@@ -1188,6 +1216,39 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     if (!opts.counted) tracking.track('tutor_question', { question: question.slice(0, 300), ...(opts.asker ? { asker: opts.asker } : {}) }, opts.asker ? undefined : { questions: 1 });
     // was: pause at once (mid-word). Now the sentence finishes while the answer is being written.
     const quiet = finishThenPause();
+    // A guiding question first (GUIDING_QUESTIONS), when it's one they can work out: the professor asks, waits for them,
+    // then answers building on what they said (the drawing waits too: it would give the answer away)
+    let guided = '';
+    if (!opts.asker && guidingOk(question)) {
+      const ask = await guideFor(question, slideContext());
+      if (ask && finnCheck.current === null) {
+        guidesUsed.current++;
+        lastGuideAt.current = Date.now();
+        tracking.track('tutor_decision', { action: 'guide_ask', question: question.slice(0, 200), ask: ask.slice(0, 200) });
+        await quiet;
+        if (!(await cuesRef.current.play({ text: ask }))) return false;   // talked over: their next turn decides
+        const mine = await new Promise<string | null>((resolve) => {
+          finnCheck.current = resolve;
+          setFinnWaiting('guide');
+          if (interruptOn) { resumeAfterTurn.current = false; micRef.current.talk(); }
+          setTimeout(() => {
+            if (finnCheck.current !== resolve) return;
+            finnCheck.current = null;
+            setFinnWaiting(false);
+            setFinnReply('');
+            finnHow.current = 'button';
+            resolve('');
+          }, GUIDE_WAIT_MS);
+        });
+        if (mine === null) return false;   // moved on
+        const tried = !!mine.trim() && finnHow.current !== 'button' && !JUST_TELL.test(mine);
+        tracking.track('tutor_decision', { action: 'guide_answer', tried, answer: tried ? mine.slice(0, 200) : '' });
+        guided = `\nBefore answering, you asked the learner a guiding question: "${ask}". ` + (tried
+          ? `They answered: "${mine.slice(0, 400)}". Now answer their question, building on what they said: if they worked it out, tell them so ` +
+            'warmly and confirm it in a sentence; if partly, say what they got right and finish it; if not, kindly give the answer. Never say "wrong".'
+          : 'They wanted the answer straight away, or said nothing: just answer it, warmly, without asking again.');
+      }
+    }
     // The professor draws while answering: a board the slide morphs into
     // (a chart, a comparison, steps), when a drawing helps
     const base = deck.slides[playerRef.current.slideIndex];
@@ -1225,7 +1286,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     const context = slideContext() + (opts.asker
       ? `\nThis question is from ${opts.asker}, a classmate (not the learner). Answer ${opts.asker} by name, as a teacher answers a student in class.` +
         (learnerName.trim() ? ` Don't call ${opts.asker} ${learnerName.trim()}: ${learnerName.trim()} is the learner, not who asked.` : '')
-      : '') + (opts.note ? `\n${opts.note}` : '');
+      : '') + (opts.note ? `\n${opts.note}` : '') + guided;
     const { decision, superseded } = await tutor.ask(question, context, { holdUntil: quiet, asker: opts.asker });
     answering = false;
     // A drawing that arrived near the end of the answer stays up a moment before the slide turns back
@@ -1247,7 +1308,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     // the learner's own question: "Anything else, or shall we go on?" first, with "Tell me more" (a classmate's: straight on)
     if (opts.asker) carryOn(); else { setMore([{ key: 'live', label: '', kind: 'live', question }]); void offerMore(carryOn); }
     return true;
-  }, [tutor, slideContext, tracking, findVariant, finishThenPause, deck, slideText, learnerName, composeSlide, offerMore, skipLock, setMore]);
+  }, [tutor, slideContext, tracking, findVariant, finishThenPause, deck, slideText, learnerName, composeSlide, offerMore, skipLock, setMore, guidingOk, interruptOn]);
 
   /**
    * The learner is lost: show a reviewed variant slide for this topic if there
@@ -2080,7 +2141,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   const micRef = useRef<{ status: string; talk: () => void }>({ status: 'off', talk: () => {} });   // the mic (set up further down)
   // Waiting for the learner's call on Finn: 'buttons' (Not quite! / He's right / Not sure), then 'open' (the professor
   // asked them to say more: no one-click answers, just their words, typed or said)
-  const [finnWaiting, setFinnWaiting] = useState<false | 'buttons' | 'open' | 'explain'>(false);
+  const [finnWaiting, setFinnWaiting] = useState<false | 'buttons' | 'open' | 'explain' | 'guide'>(false);
   const [explainAsk, setExplainAsk] = useState('');   // what Finn asked them to explain (on the answer box)
   // Explain it to Finn: how many times so far, the topic of the last one, and the ideas he's asked about
   const explainCount = useRef(0);
@@ -3769,6 +3830,27 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
                 className="flex-1 min-w-0 bg-transparent outline-none placeholder:text-white/45" />
               <button type="button" className={`w-8 h-8 shrink-0 rounded-full ${micStatus === 'listening' ? 'bg-red-500 animate-pulse' : 'bg-white/15 hover:bg-white/25'}`}
                 onClick={() => talk()} disabled={micStatus === 'processing'} aria-label={micStatus === 'listening' ? 'Listening' : 'Say it'} title={t('Say it instead')}>
+                {micStatus === 'listening' ? '●' : <Icon name="microphone" />}
+              </button>
+              <button className="px-3 py-1.5 shrink-0 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-semibold disabled:opacity-40" disabled={!finnReply.trim()}>{t('Send')}</button>
+            </form>
+          </div>
+        )}
+        {/* A guiding question: what they think (typed, or the mic), or "Just tell me" */}
+        {finnWaiting === 'guide' && (
+          <div className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-[min(36rem,92%)] flex flex-col gap-2 px-3 py-2.5 rounded-2xl bg-slate-900/90 text-white text-sm shadow-lg ${finnReply.trim() || micStatus === 'listening' ? '' : 'shine-edge'}`}
+            role="dialog" aria-label={t('Your turn: what do you think?')} data-guide>
+            <div className="flex items-center gap-2">
+              <span className="flex-1 font-semibold text-cyan-300">{t('Your turn: what do you think?')}</span>
+              <button className="shrink-0 px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => finnVerdict(t('Just tell me'), 'button')} data-run-on>{t('Just tell me')}</button>
+            </div>
+            <form className="flex items-center gap-2 pl-3 pr-1 py-1 rounded-full bg-white/10"
+              onSubmit={(e) => { e.preventDefault(); if (finnReply.trim()) finnVerdict(finnReply.trim().slice(0, 400), 'typed'); }}>
+              <input value={finnReply} onChange={(e) => setFinnReply(e.target.value)} maxLength={400} autoFocus
+                placeholder={t('Type what you think…')} aria-label={t('Type what you think…')}
+                className="flex-1 min-w-0 bg-transparent outline-none placeholder:text-white/45" />
+              <button type="button" className={`w-8 h-8 shrink-0 rounded-full ${micStatus === 'listening' ? 'bg-red-500 animate-pulse' : 'bg-white/15 hover:bg-white/25'}`}
+                onClick={() => talk()} disabled={micStatus === 'processing'} aria-label={micStatus === 'listening' ? t('Listening') : t('Say it instead')} title={t('Say it instead')}>
                 {micStatus === 'listening' ? '●' : <Icon name="microphone" />}
               </button>
               <button className="px-3 py-1.5 shrink-0 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-semibold disabled:opacity-40" disabled={!finnReply.trim()}>{t('Send')}</button>
