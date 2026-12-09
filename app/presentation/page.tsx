@@ -1202,6 +1202,40 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     const topic = topicOf[playerRef.current.slideIndex] ?? 0;
     return meter.current.overall().level !== 'confused' && meter.current.topic(topic).level === 'clear';
   }, [isStatic, study, profile, deck.lessonId, topicOf]);
+  /**
+   * The guiding question (GUIDING_QUESTIONS): the professor asks it, waits for the learner (typed, said, "Just tell me"),
+   * and the answer's instructions say what happened. null: none (not one to work out); false: they moved on, or talked over it
+   */
+  const guideFirst = useCallback(async (question: string): Promise<string | null | false> => {
+    const quiet = finishThenPause();
+    const ask = await guideFor(question, slideContext());
+    if (!ask || finnCheck.current !== null) return null;
+    guidesUsed.current++;
+    lastGuideAt.current = Date.now();
+    tracking.track('tutor_decision', { action: 'guide_ask', question: question.slice(0, 200), ask: ask.slice(0, 200) });
+    await quiet;
+    if (!(await cuesRef.current.play({ text: ask }))) return false;
+    const mine = await new Promise<string | null>((resolve) => {
+      finnCheck.current = resolve;
+      setFinnWaiting('guide');
+      if (interruptOn) { resumeAfterTurn.current = false; micRef.current.talk(); }
+      setTimeout(() => {
+        if (finnCheck.current !== resolve) return;
+        finnCheck.current = null;
+        setFinnWaiting(false);
+        setFinnReply('');
+        finnHow.current = 'button';
+        resolve('');
+      }, GUIDE_WAIT_MS);
+    });
+    if (mine === null) return false;
+    const tried = !!mine.trim() && finnHow.current !== 'button' && !JUST_TELL.test(mine);
+    tracking.track('tutor_decision', { action: 'guide_answer', tried, answer: tried ? mine.slice(0, 200) : '' });
+    return `\nBefore answering, you asked the learner a guiding question: "${ask}". ` + (tried
+      ? `They answered: "${mine.slice(0, 400)}". Now answer their question, building on what they said: if they worked it out, tell them so ` +
+        'warmly and confirm it in a sentence; if partly, say what they got right and finish it; if not, kindly give the answer. Never say "wrong".'
+      : 'They wanted the answer straight away, or said nothing: just answer it, warmly, without asking again.');
+  }, [finishThenPause, slideContext, tracking, interruptOn]);
   const answer = useCallback(async (question: string, opts: {
     /** A classmate asked it (their name): not counted as the learner's question */
     asker?: string;
@@ -1211,44 +1245,20 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     counted?: boolean;
     /** More for the professor to go on (a classmate's guess or opinion he follows on from) */
     note?: string;
+    /** A guiding question was asked first (what was said: for the answer), or '' (none: asked, or not to be) */
+    guided?: string;
   } = {}): Promise<boolean> => {
     if (!opts.asker && !opts.counted) learnerQuestions.current++;
     if (!opts.asker) learnerAskedAt.current = Date.now();
     if (!opts.counted) tracking.track('tutor_question', { question: question.slice(0, 300), ...(opts.asker ? { asker: opts.asker } : {}) }, opts.asker ? undefined : { questions: 1 });
     // was: pause at once (mid-word). Now the sentence finishes while the answer is being written.
     const quiet = finishThenPause();
-    // A guiding question first (GUIDING_QUESTIONS), when it's one they can work out: the professor asks, waits for them,
-    // then answers building on what they said (the drawing waits too: it would give the answer away)
-    let guided = '';
-    if (!opts.asker && guidingOk(question)) {
-      const ask = await guideFor(question, slideContext());
-      if (ask && finnCheck.current === null) {
-        guidesUsed.current++;
-        lastGuideAt.current = Date.now();
-        tracking.track('tutor_decision', { action: 'guide_ask', question: question.slice(0, 200), ask: ask.slice(0, 200) });
-        await quiet;
-        if (!(await cuesRef.current.play({ text: ask }))) return false;   // talked over: their next turn decides
-        const mine = await new Promise<string | null>((resolve) => {
-          finnCheck.current = resolve;
-          setFinnWaiting('guide');
-          if (interruptOn) { resumeAfterTurn.current = false; micRef.current.talk(); }
-          setTimeout(() => {
-            if (finnCheck.current !== resolve) return;
-            finnCheck.current = null;
-            setFinnWaiting(false);
-            setFinnReply('');
-            finnHow.current = 'button';
-            resolve('');
-          }, GUIDE_WAIT_MS);
-        });
-        if (mine === null) return false;   // moved on
-        const tried = !!mine.trim() && finnHow.current !== 'button' && !JUST_TELL.test(mine);
-        tracking.track('tutor_decision', { action: 'guide_answer', tried, answer: tried ? mine.slice(0, 200) : '' });
-        guided = `\nBefore answering, you asked the learner a guiding question: "${ask}". ` + (tried
-          ? `They answered: "${mine.slice(0, 400)}". Now answer their question, building on what they said: if they worked it out, tell them so ` +
-            'warmly and confirm it in a sentence; if partly, say what they got right and finish it; if not, kindly give the answer. Never say "wrong".'
-          : 'They wanted the answer straight away, or said nothing: just answer it, warmly, without asking again.');
-      }
+    // A guiding question first (GUIDING_QUESTIONS), when it's one they can work out (askClass may have asked it already)
+    let guided = opts.guided ?? '';
+    if (!opts.asker && opts.guided === undefined && guidingOk(question)) {
+      const g = await guideFirst(question);
+      if (g === false) return false;   // moved on, or talked over: their next turn decides
+      guided = g ?? '';
     }
     // The professor draws while answering: a board the slide morphs into
     // (a chart, a comparison, steps), when a drawing helps
@@ -1309,7 +1319,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     // the learner's own question: "Anything else, or shall we go on?" first, with "Tell me more" (a classmate's: straight on)
     if (opts.asker) carryOn(); else { setMore([{ key: 'live', label: '', kind: 'live', question }]); void offerMore(carryOn); }
     return true;
-  }, [tutor, slideContext, tracking, findVariant, finishThenPause, deck, slideText, learnerName, composeSlide, offerMore, skipLock, setMore, guidingOk, interruptOn]);
+  }, [tutor, slideContext, tracking, findVariant, finishThenPause, deck, slideText, learnerName, composeSlide, offerMore, skipLock, setMore, guidingOk, guideFirst]);
 
   /**
    * The learner is lost: show a reviewed variant slide for this topic if there
@@ -1784,6 +1794,13 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   const askClass = useCallback(async (question: string) => {
     // (in the middle of a hands-on box the slide stays put: turning it into another slide would start the box over)
     if (!bankList.length || yourTurnRef.current) { answer(question); return; }
+    // A guiding question first, when it's one they can work out: then the professor answers it himself, building on
+    // what they said (not a ready-made answer slide, which can't)
+    if (guidingOk(question)) {
+      const g = await guideFirst(question);
+      if (g === false) return;
+      if (g) { void answer(question, { guided: g }); return; }
+    }
     learnerQuestions.current++;
     mateTalkAt.current = Date.now();
     learnerAskedAt.current = Date.now();
@@ -1829,7 +1846,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
       await mateSays(who, pickOne(SAME_QUESTION));
     }
     if (my === askTurn.current) void offerMore(keepUp ? () => { void endDetour().then(moveOn); } : moveOn);
-  }, [offerMore, bankList, answer, tracking, finishThenPause, matchBank, runDetour, runTogether, endDetour, moveOn, pictureFor, deck, setMore, learnerName, waitingOn]);
+  }, [offerMore, bankList, answer, guidingOk, guideFirst, tracking, finishThenPause, matchBank, runDetour, runTogether, endDetour, moveOn, pictureFor, deck, setMore, learnerName, waitingOn]);
 
   /**
    * "Tell me more" (SHORT_ANSWERS): the full answer to one of the questions just answered. A bank answer: its slide's
