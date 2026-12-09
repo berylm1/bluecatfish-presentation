@@ -30,7 +30,7 @@ export async function POST(req: Request) {
   enterProfile(await lessonOf(req));
   const body = await req.json().catch(() => null) ?? {};
   const question = String(body.question ?? '').replace(/\s+/g, ' ').trim().slice(0, 400);
-  const context = String(body.context ?? '').replace(/\s+/g, ' ').trim().slice(0, 2500);
+  const context = String(body.context ?? '').replace(/\s+/g, ' ').trim().slice(0, 4000);
   if (question.split(' ').length < 3) return NextResponse.json({ guide: false });
   try {
     const raw = JSON.parse(await chat(SYSTEM, `WHERE WE ARE: ${context || '(the lesson)'}\nQUESTION: ${question}`, true, 300));
