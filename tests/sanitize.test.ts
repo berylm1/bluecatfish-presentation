@@ -64,3 +64,13 @@ describe('sanitizeDeck', () => {
   });
   it('compact drops what is undefined', () => expect(compact({ a: 1, b: undefined })).toEqual({ a: 1 }));
 });
+
+describe('questions the editor dealt with (Learner stats)', () => {
+  it('are kept as compared (no case or punctuation), once each, and junk is dropped', () => {
+    const d = sanitizeDeck({ title: 'T', slides: [{ id: 's1', elements: [] }], questionsHandled: ['What is SPEED?', 'what is speed', 42, '?', '<b>x</b> y'] }, 'test-lesson', 'hand');
+    expect(d.questionsHandled).toEqual(['what is speed', 'b x b y']);
+  });
+  it('none: not in the lesson', () => {
+    expect(sanitizeDeck({ title: 'T', slides: [{ id: 's1', elements: [] }] }, 'test-lesson', 'hand').questionsHandled).toBeUndefined();
+  });
+});
