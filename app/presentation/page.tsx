@@ -3903,13 +3903,14 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
         )}
         {/* A guiding question: what they think (typed, or the mic), or "Just tell me" */}
         {finnWaiting === 'guide' && (
-          <div className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-[min(36rem,92%)] flex flex-col gap-2 px-3 py-2.5 rounded-2xl bg-slate-900/90 text-white text-sm shadow-lg ${finnReply.trim() || micStatus === 'listening' ? '' : 'shine-edge'}`}
+          // (a short screen, a phone held sideways: one row, the box's words left out: the question is in the chat)
+          <div className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-[min(36rem,92%)] flex flex-col gap-2 px-3 py-2.5 rounded-2xl bg-slate-900/90 text-white text-sm shadow-lg [@media(max-height:500px)]:bottom-1 [@media(max-height:500px)]:flex-row-reverse [@media(max-height:500px)]:items-center [@media(max-height:500px)]:py-1.5 ${finnReply.trim() || micStatus === 'listening' ? '' : 'shine-edge'}`}
             role="dialog" aria-label={t('Your turn: what do you think?')} data-guide>
             <div className="flex items-center gap-2">
-              <span className="flex-1 font-semibold text-cyan-300">{t('Your turn: what do you think?')}</span>
+              <span className="flex-1 font-semibold text-cyan-300 [@media(max-height:500px)]:hidden">{t('Your turn: what do you think?')}</span>
               <button className="shrink-0 px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => finnVerdict(t('Just tell me'), 'button')} data-run-on>{t('Just tell me')}</button>
             </div>
-            <form className="flex items-center gap-2 pl-3 pr-1 py-1 rounded-full bg-white/10"
+            <form className="flex items-center gap-2 pl-3 pr-1 py-1 rounded-full bg-white/10 [@media(max-height:500px)]:flex-1 [@media(max-height:500px)]:min-w-0"
               onSubmit={(e) => { e.preventDefault(); if (finnReply.trim()) finnVerdict(finnReply.trim().slice(0, 400), 'typed'); }}>
               <input value={finnReply} onChange={(e) => setFinnReply(e.target.value)} maxLength={400} autoFocus
                 placeholder={t('Type what you think…')} aria-label={t('Type what you think…')}
@@ -3924,17 +3925,17 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
         )}
         {/* Explain it to Finn: their own words (typed, or the mic), or "I'm not sure" */}
         {finnWaiting === 'explain' && (
-          <div className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-[min(38rem,92%)] flex flex-col gap-2 px-3 py-2.5 rounded-2xl bg-slate-900/90 text-white text-sm shadow-lg ${finnReply.trim() || micStatus === 'listening' ? '' : 'shine-edge'}`}
+          <div className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-[min(38rem,92%)] flex flex-col gap-2 px-3 py-2.5 rounded-2xl bg-slate-900/90 text-white text-sm shadow-lg [@media(max-height:500px)]:bottom-1 [@media(max-height:500px)]:flex-row-reverse [@media(max-height:500px)]:items-center [@media(max-height:500px)]:py-1.5 ${finnReply.trim() || micStatus === 'listening' ? '' : 'shine-edge'}`}
             role="dialog" aria-label={t('Explain it to {name}', { name: CLASSMATE_NAME })} data-explain>
             <div className="flex items-start gap-2">
-              <Avatar who="finn" size={28} />
-              <div className="flex-1 min-w-0">
+              <span className="[@media(max-height:500px)]:hidden"><Avatar who="finn" size={28} /></span>
+              <div className="flex-1 min-w-0 [@media(max-height:500px)]:hidden">
                 <div className="text-xs font-semibold uppercase tracking-wide text-cyan-300">{t('Explain it to {name}', { name: CLASSMATE_NAME })}</div>
                 {explainAsk && <div className="text-white/80 leading-snug">{explainAsk}</div>}
               </div>
               <button className="shrink-0 px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => finnVerdict('I’m not sure', 'button')} data-run-on>{t('I’m not sure')}</button>
             </div>
-            <form className="flex items-center gap-2 pl-3 pr-1 py-1 rounded-full bg-white/10"
+            <form className="flex items-center gap-2 pl-3 pr-1 py-1 rounded-full bg-white/10 [@media(max-height:500px)]:flex-1 [@media(max-height:500px)]:min-w-0"
               onSubmit={(e) => { e.preventDefault(); if (finnReply.trim()) finnVerdict(finnReply.trim().slice(0, 600), 'typed'); }}>
               <input value={finnReply} onChange={(e) => setFinnReply(e.target.value)} maxLength={600} autoFocus
                 placeholder={t('Explain it in your own words…')} aria-label={t('Explain it in your own words…')}
