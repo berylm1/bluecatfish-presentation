@@ -213,8 +213,19 @@ async function judgeExplain(idea: Concept, taught: string, turns: { who: 'finn' 
 // Finn's ready-made lines (the live ones are checked first: lib/canvas … app/api/classmate, explain)
 const EXPLAIN_THANKS = ['Ohh, that makes sense now. Thanks!', 'Oh, I get it now. Thanks!'] as const;
 const EXPLAIN_GOT_IT = ['Ohh, now I get it. Thanks!', 'Oh! Okay, that helps. Thanks!'] as const;
-/** "Invasive species" → "invasive species" in a sentence (a name or a short form like "DNA" stays as it is) */
-const inSentence = (s: string) => (/^\p{Lu}\p{Ll}/u.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+/** Finn's question for "Explain it to Finn", written for the idea (null: the ready-made one) */
+async function explainQuestion(idea: Concept, taught: string, name: string): Promise<string | null> {
+  try {
+    const res = await fetch('/api/classmate', {
+      method: 'POST', headers: learnerHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ explain: { ask: true, idea: { name: idea.name, means: idea.means }, taught, name } }), signal: AbortSignal.timeout(15000),
+    });
+    const d = res.ok ? await res.json() : null;
+    return typeof d?.line === 'string' && d.line.trim() ? d.line.trim() : null;
+  } catch {
+    return null;
+  }
+}
 
 const YES = /^(?:yes|yeah|yep|yup|sure|ok(?:ay)?|please|uh[- ]huh|definitely|go ahead|do it|mhm)\b/i;
 const NO = /^(?:no|nope|nah|not really|i'?m (?:good|fine|ok(?:ay)?)|all good|keep going|carry on)\b/i;
@@ -2050,6 +2061,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   const explainCount = useRef(0);
   const explainLast = useRef(-99);
   const explainedIdeas = useRef(new Set<string>());
+  const explainAsks = useRef(new Map<string, Promise<string | null>>());   // Finn's question, by idea (made ahead)
   const [finnReply, setFinnReply] = useState('');
   // The discussion room (DISCUSSION): who asked, their question, whose turn it is, and what the learner said
   const [room, setRoom] = useState<{ asker: ClassmateId; question: string; stage: 'ask' | 'you' | 'react'; mine?: string } | null>(null);
@@ -2322,6 +2334,19 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     const usedBy = (c: Concept) => map.ideas.filter((o) => o.needs.includes(c.id)).length;
     return [...here].sort((a, b) => usedBy(b) - usedBy(a) || (at.get(b.slide) ?? 0) - (at.get(a.slide) ?? 0))[0];
   }
+  // Explain it to Finn: on a topic's last slide, his question is written ahead (when it's due there), so it's ready
+  useEffect(() => {
+    const i = player.slideIndex;
+    if (!started || i < 0 || topicOf[i + 1] === topicOf[i]) return;
+    const idea = explainIdeaFor(topicOf[i] ?? 0);
+    if (idea && !explainAsks.current.has(idea.id)) explainAsks.current.set(idea.id, explainQuestion(idea, topicTaught(topicOf[i] ?? 0), learnerName.trim()));
+    // (the moment the slide starts: not again as the meter or the name change)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player.slideIndex, started]);
+  /** What a topic's slides say (for checking an explanation against) */
+  function topicTaught(topic: number) {
+    return deck.slides.map((_, i) => i).filter((i) => topicOf[i] === topic).map(slideText).join(' | ').slice(0, 3000);
+  }
   /**
    * Explain it to Finn: he asks, the learner explains (said, typed, or "I'm not sure"), the AI checks it against the idea.
    * Got it: Finn says what clicked. Not quite: Finn asks once about the missing part. Still not, or not sure: the
@@ -2333,11 +2358,15 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     explainedIdeas.current.add(idea.id);
     classmateTopics.current.add(topic);
     const name = learnerName.trim();
-    const what = inSentence(idea.name.trim());
-    const ask = name
-      ? t("Wait, {name}, I still don't really get {idea}. Can you explain it to me?", { name, idea: what })
-      : t("Wait, I still don't really get {idea}. Can you explain it to me?", { idea: what });
-    tracking.track('tutor_decision', { action: 'explain_ask', idea: idea.name.slice(0, 120), ...meterNow(topic) }, { classmate_turns: 1 });
+    // (his question: written for the idea while the topic's last slide played; not ready in a few seconds, or it
+    // failed its check: the ready-made one)
+    const made = explainAsks.current.get(idea.id) ?? explainQuestion(idea, topicTaught(topic), name);
+    const live = await Promise.race([made, new Promise<null>((r) => setTimeout(() => r(null), 5000))]);
+    if (over()) return;
+    const ask = live ?? (name
+      ? t("Wait, {name}, I still don't really get “{idea}”. Can you explain it to me?", { name, idea: idea.name.trim() })
+      : t("Wait, I still don't really get “{idea}”. Can you explain it to me?", { idea: idea.name.trim() }));
+    tracking.track('tutor_decision', { action: 'explain_ask', idea: idea.name.slice(0, 120), live: !!live, ...meterNow(topic) }, { classmate_turns: 1 });
     classmateWho.current.push('finn');
     mateTalkAt.current = Date.now();
     finnBusy.current = true;
@@ -2346,7 +2375,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
       await headsUp('finn');
       if (over()) { setClassmateSaying(null); return; }
       if (!(await mateSays('finn', ask)) || over()) return;
-      const taught = deck.slides.map((_, i) => i).filter((i) => topicOf[i] === topic).map(slideText).join(' | ').slice(0, 3000);
+      const taught = topicTaught(topic);
       const turns: { who: 'finn' | 'learner'; text: string }[] = [{ who: 'finn', text: ask }];
       // (their answer: the box under the slide, the chat, or the mic. No answer at all: as "not sure")
       const wait = () => new Promise<string | null>((resolve) => {
