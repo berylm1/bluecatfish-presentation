@@ -56,6 +56,10 @@ export interface LessonProfile {
   mathText?: boolean;
   /** "Explain it to Finn" at the end of some topics (lib/settings.ts EXPLAIN_TO_FINN). Not set: on, except for Blue Catfish */
   explainToFinn?: boolean;
+  /** A question asked in another language is answered in it (ASK_IN_OWN_LANGUAGE). Not set: on, except for Blue Catfish */
+  ownLanguage?: boolean;
+  /** Now and then a guiding question before the answer (GUIDING_QUESTIONS). Not set: on, except for Blue Catfish */
+  guidingQuestions?: boolean;
   /** The knowledge bases it searches (its source chunks and pictures: supabase/migrations/024_knowledge_bases.sql).
    * Pictures in 'shared' are offered to every lesson too */
   knowledgeBases: string[];
@@ -131,9 +135,13 @@ export const teacherPicture = (p: Pick<LessonProfile, 'teacher'>): string =>
   p.teacher.picture ?? (p.teacher.name === BLUE_CATFISH.teacher.name ? MARINE_PICTURE : '');
 
 /** Does the lesson use math (stacked fractions, the math visuals)? What's set, else by its subject */
-/** Does this lesson have "Explain it to Finn"? (Blue Catfish, the study's lesson: not unless switched on) */
-export const explainsToFinn = (p: Pick<LessonProfile, 'explainToFinn'>, lessonId: string): boolean =>
-  p.explainToFinn ?? !/^blue-catfish/.test(lessonId);
+/** The lesson's own switches for the newer parts of the lesson page (each also has a switch for every lesson, lib/settings.ts) */
+export type LessonFeature = 'explainToFinn' | 'ownLanguage' | 'guidingQuestions';
+/** Is this part on for the lesson? Not set: on, except for Blue Catfish (the study's lesson stays as it was) */
+export const featureOn = (p: Partial<Pick<LessonProfile, LessonFeature>>, f: LessonFeature, lessonId: string): boolean =>
+  p[f] ?? !/^blue-catfish/.test(lessonId);
+/** Does this lesson have "Explain it to Finn"? */
+export const explainsToFinn = (p: Partial<Pick<LessonProfile, 'explainToFinn'>>, lessonId: string): boolean => featureOn(p, 'explainToFinn', lessonId);
 
 export const usesMath = (p: Pick<LessonProfile, 'subject' | 'about' | 'mathText'>): boolean =>
   p.mathText ?? /\b(math|maths|mathematics|arithmetic|algebra|geometry|trigonometry|calculus|statistics|probability|fractions?|decimals?|percent\w*|ratios?|equations?|graphs?|physics|speed|velocity|multiplication|division|addition|subtraction|measur\w+|calculat\w+)\b/i.test(`${p.subject} ${p.about}`);
@@ -210,6 +218,8 @@ export function sanitizeProfile(raw: unknown): Partial<LessonProfile> | undefine
     } : undefined,
     mathText: typeof r.mathText === 'boolean' ? r.mathText : undefined,
     explainToFinn: typeof r.explainToFinn === 'boolean' ? r.explainToFinn : undefined,
+    ownLanguage: typeof r.ownLanguage === 'boolean' ? r.ownLanguage : undefined,
+    guidingQuestions: typeof r.guidingQuestions === 'boolean' ? r.guidingQuestions : undefined,
     practical: str(r.practical, 200),
     jokesAt: str(r.jokesAt, 80),
     familyThings: list(r.familyThings, 5, 300),

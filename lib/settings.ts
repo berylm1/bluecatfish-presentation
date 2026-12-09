@@ -113,6 +113,14 @@ export const FINN_REMEMBERS = true;
 export const EXPLAIN_TO_FINN = true;
 export const EXPLAIN_MAX = 2;             // at most this many times a lesson (from its 2nd topic, every other topic at most)
 export const EXPLAIN_WAIT_MS = 90_000;    // no answer for this long: as "not sure" (the professor explains it)
+// Simpler words that stick: after a learner asks for simpler words this many times, the rest of the lesson is said in
+// its simpler words (each part's plain version) and the professor answers simply too. A small "Always simpler" switch
+// under Simpler words turns it off (and on again). false: never (each "simpler please" is for that part only, as before)
+export const SIMPLER_STICKS = true;
+export const SIMPLER_STICKS_AFTER = 2;
+// Ask in your own language: a learner who asks in another language than the lesson's (a whole sentence) gets the
+// professor's answer in that language; the lesson stays in its own. A lesson can switch it off (Lesson panel). false: never
+export const ASK_IN_OWN_LANGUAGE = true;
 
 /* ------------------------------------------------------------------ the study's pages */
 // The study is open: the home page's Start goes to it (consent, quizzes, survey), and /study and /study2 run.

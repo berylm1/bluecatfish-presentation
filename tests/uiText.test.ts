@@ -57,4 +57,11 @@ describe('spoken lines (tr) and the AI told the lesson language', () => {
     expect(inLessonLanguage(body, 'English')).toBe(body);
     expect(inLessonLanguage('not json', 'Spanish')).toBe('not json');
   });
+  it('an answer that may be in the learner’s own language keeps that exception', async () => {
+    const { inLessonLanguage, THEIR_LANGUAGE_RULE } = await import('@/lib/canvas/ai');
+    const body = JSON.stringify({ messages: [{ role: 'system', content: `Rules. ${THEIR_LANGUAGE_RULE}` }, { role: 'user', content: 'x' }] });
+    const out = JSON.parse(inLessonLanguage(body, 'Spanish')).messages[0].content as string;
+    expect(out).toContain('except a reply to a learner who wrote in another language');
+    expect(out).not.toContain('every word a learner will see or hear');
+  });
 });

@@ -9,7 +9,10 @@ import { lessonText } from '@/lib/canvas/lessonText';
 import { readDeck } from '@/lib/canvas/store';
 import { STUDY_LESSON } from '@/lib/study/content';
 import { studyDeck } from '@/lib/study/version';
-import { PROFESSOR_MODEL, openai } from '@/lib/canvas/ai';
+import { PROFESSOR_MODEL, THEIR_LANGUAGE_RULE, openai } from '@/lib/canvas/ai';
+import { BLUE_CATFISH, featureOn } from '@/lib/canvas/profile';
+import { LESSON_HEADER } from '@/lib/canvas/lessonProfiles';
+import { ASK_IN_OWN_LANGUAGE } from '@/lib/settings';
 import { NO_LONG_DASHES } from '@/lib/dashes';
 
 // The knowledge base: the closest pieces handed to the professor (lib/knowledgeChunks.ts: about 300 characters each;
@@ -71,7 +74,10 @@ export async function POST(request: NextRequest) {
     const limited = await rateLimit(request, 'tutor');
     if (limited) return limited;
     // (the lesson asking: its profile fills the AI's instructions, lib/canvas/lessonContext.ts)
-    enterProfile(await lessonOf(request));
+    const profile = await lessonOf(request);
+    enterProfile(profile);
+    // Ask in your own language: on for the lesson (not the study's, nor Blue Catfish unless switched on there)
+    const ownLanguage = ASK_IN_OWN_LANGUAGE && featureOn(profile, 'ownLanguage', profile === BLUE_CATFISH ? 'blue-catfish' : request.headers.get(LESSON_HEADER) ?? 'blue-catfish');
     const body = (await request.json().catch(() => null)) ?? {};
     const systemPrompt = body.systemPrompt as string | undefined;
     // Only real earlier turns: a "system" turn from the browser would sit
@@ -111,7 +117,7 @@ export async function POST(request: NextRequest) {
     // The page's prompt is lesson context; the server's rules always come
     // first, so this public endpoint can't be turned into a general chatbot
     // on our OpenAI key, or into one that says things unfit for kids.
-    const effectiveSystemPrompt = SERVER_RULES + '\n\n' + (systemPrompt ||
+    const effectiveSystemPrompt = SERVER_RULES + (ownLanguage && !lessonFacts ? ` ${THEIR_LANGUAGE_RULE}` : '') + '\n\n' + (systemPrompt ||
       `You are "{{teacher}}", a {{subject}} teacher, teaching a student aged {{ages}} about "${topic || 'this topic'}" in a live one-on-one voice session. ` +
       `You LEAD the lesson — you don't wait for questions, you teach proactively. ` +
       `Present one concept, give a real example, then ask the student ONE focused question to check understanding. ` +

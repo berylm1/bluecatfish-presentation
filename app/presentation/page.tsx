@@ -51,7 +51,7 @@ import {
   MORPH_HELPERS, HELPER_THEN_NEXT, SHORT_ANSWERS, RESUME_AFTER_ANSWER, MORE_WAIT_MS, MORE_WAIT_WITH_MORE_MS, HOLD_MIN_MS, CONFUSED_PAUSE_MS,
   METER_CHECK_IN, CHECK_IN_EVERY_MS, SELF_CHECK, OFFER_AFTER_GOT, ADAPTIVE_SECTION_CHECK, HARDEST_FROM_METER, SHOW_RECAP_ON_END, SPOKEN_FULL_RECAP,
   LIVE_CLASSMATES, LIVE_WORDS_WAIT_MS, SAID_FRESH_MS, FOLLOW_UPS_MAX, FOLLOW_UP_COOLDOWN_MS, REACT_CHANCE, CURIOUS_CHANCE, CONFUSED_CURIOUS,
-  DISCUSSION, DISCUSS_MAX, ROOM_WAIT_MS, HEADS_UP_SOUND, MIX_UP_EVERY, MIX_UP_EVERY_CLEAR, FINN_WAIT_MS, FINN_REMEMBERS, SHOW_END_QUIZ,
+  SIMPLER_STICKS, SIMPLER_STICKS_AFTER, DISCUSSION, DISCUSS_MAX, ROOM_WAIT_MS, HEADS_UP_SOUND, MIX_UP_EVERY, MIX_UP_EVERY_CLEAR, FINN_WAIT_MS, FINN_REMEMBERS, SHOW_END_QUIZ,
   CLASSMATES_ON_SCREEN, FOLLOW_UP_SAME_MIN, MID_AFTER_ASK_MS, MID_ON_SCREEN_MIN, EXPLAIN_TO_FINN, EXPLAIN_MAX, EXPLAIN_WAIT_MS,
 } from '@/lib/settings';
 import { FamilyCard, FinnBadge } from '@/components/TakeHome';
@@ -723,6 +723,8 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     // The confusion meter, overall confused: plain words first (the boxes not heard yet, with their plain clip made), a little slower
     plainFirst: (el) => {
       if (isStatic) return false;
+      // "Always simpler" (simpler words that stick): every part in its simpler words, when it has them
+      if (alwaysSimplerRef.current && el.type !== 'activity' && !!el.plain?.trim()) return true;
       if (meter.current.overall().level !== 'confused' || el.type === 'activity' || plainHeard.current.has(el.id) || !currentAudio(el, 'plain')) return false;
       plainHeard.current.add(el.id);
       tracking.track('tutor_decision', { action: 'plain_first', box: el.id, overall: meter.current.overall().score });
@@ -734,6 +736,12 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   // didn't stop the move to the next slide once the box was done)
   holdRef.current = () => { practiceHold.current = true; };
   useEffect(() => { practiceHold.current = false; }, [player.slideIndex]);
+  // Simpler words that stick (SIMPLER_STICKS): asked for SIMPLER_STICKS_AFTER times, the rest of the lesson is simpler.
+  // null: not yet (no switch shown); then the learner's switch under Simpler words
+  const [alwaysSimpler, setAlwaysSimpler] = useState<boolean | null>(null);
+  const alwaysSimplerRef = useRef(false);
+  alwaysSimplerRef.current = alwaysSimpler === true;
+  const simplerAsked = useRef(0);
   const plainHeard = useRef(new Set<string>());   // boxes said in plain words first (said again: the usual words)
   const cues = useCues(started);
   // The personal hello is made once they stop typing their name, so Start speaks at once
@@ -987,6 +995,22 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     toastTimer.current = setTimeout(() => setToast(null), 2500);
   }, []);
 
+  /** Simpler words, asked for again: the SIMPLER_STICKS_AFTER-th time, the rest of the lesson is simpler (once: the switch decides after) */
+  const simplerStick = useCallback(() => {
+    simplerAsked.current++;
+    if (!SIMPLER_STICKS || isStatic || alwaysSimpler !== null || simplerAsked.current < SIMPLER_STICKS_AFTER) return;
+    setAlwaysSimpler(true);
+    tracking.track('tutor_decision', { action: 'simpler_sticks', asked: simplerAsked.current });
+    setTimeout(() => say(t('Simpler words from now on. You can switch it off under Simpler words.')), 2600);
+    // (the ready-made reply to "simpler please" shows first)
+  }, [isStatic, alwaysSimpler, tracking, say]);
+  const switchSimpler = () => {
+    const on = !alwaysSimpler;
+    setAlwaysSimpler(on);
+    tracking.track('tutor_decision', { action: on ? 'simpler_on' : 'simpler_off' });
+    say(on ? t('Simpler words from now on.') : t('The usual words again.'));
+  };
+
   /** Say a short reply ("Skipping ahead."), then do it. A newer reply cancels this one. */
   const act = useCallback((cue: CueKey, action: () => void) => {
     say(CUE_TEXT[cue]);
@@ -1023,6 +1047,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
       (learnerName ? ` The learner's name is ${learnerName}; use it now and then, not in every answer.` : '') +
       // the hands-on box's answers are on screen (above): the professor helps them get there, not past it
       (yourTurnRef.current ? ' The learner is in the middle of the hands-on activity on this slide: give a hint that helps them think, never the answers.' : '') +
+      (alwaysSimplerRef.current ? ' The learner asked for simpler words more than once: use short sentences and everyday words, one idea at a time.' : '') +
       describeForTutor(tracking.state()) + meterForTutor(p.slideIndex) + conceptsForTutor(deck, p.slideIndex);
   }, [deck, slideText, tracking, learnerName, meterForTutor]);
 
@@ -2743,6 +2768,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
         noteStruggle();
         feel('simpler');
         act('cmd_simplify', () => playerRef.current.simplify());
+        simplerStick();
         break;
       case 'showSlide': showSlide(cmd.query); break;
       case 'goTo': {
@@ -3279,7 +3305,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') goBack();
       else if (e.key === ' ') { e.preventDefault(); if (player.status === 'paused') resumeLesson(); else player.pause(); }
       else if (e.key.toLowerCase() === 'r') { feel('again'); player.repeat(); }
-      else if (e.key.toLowerCase() === 's' && !isStatic) { feel('simpler'); player.simplify(); }
+      else if (e.key.toLowerCase() === 's' && !isStatic) { feel('simpler'); player.simplify(); simplerStick(); }
       else if (e.key.toLowerCase() === 'l' && !isStatic) confused();
       else return;
     };
@@ -3872,7 +3898,20 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
         </div>
         <div className={group} role="group" aria-label="Help">
           {SHOW_REPEAT && ctl('repeat', t('Repeat'), { onClick: () => { feel('again'); player.repeat(); } })}
-          {!isStatic && ctl('simpler', t('Simpler words'), { onClick: () => handleText('simpler please'), title: deck.ui ? t('Simpler words') : 'This part again, said in simpler words' })}
+          {!isStatic && (alwaysSimpler === null ? ctl('simpler', t('Simpler words'), { onClick: () => handleText('simpler please'), title: deck.ui ? t('Simpler words') : 'This part again, said in simpler words' }) : (
+            // (simpler words that stick: a little switch under the button, to turn it off, or on again)
+            <span className="relative inline-flex flex-col items-stretch">
+              {ctl('simpler', t('Simpler words'), { onClick: () => handleText('simpler please'), title: deck.ui ? t('Simpler words') : 'This part again, said in simpler words' })}
+              <button role="switch" aria-checked={alwaysSimpler} onClick={switchSimpler} data-always-simpler
+                title={alwaysSimpler ? t('Simpler words for the rest of the lesson: on (click to switch off)') : t('Simpler words for the rest of the lesson: off (click to switch on)')}
+                className="absolute left-1/2 -translate-x-1/2 -bottom-2.5 z-10 flex items-center gap-1 px-1.5 py-[1px] rounded-full bg-slate-800 ring-1 ring-white/20 text-[10px] leading-none text-white/85 whitespace-nowrap hover:bg-slate-700">
+                <span className={`relative w-5 h-2.5 rounded-full transition-colors ${alwaysSimpler ? 'bg-cyan-400' : 'bg-white/25'}`} aria-hidden>
+                  <span className={`absolute top-[1px] w-2 h-2 rounded-full bg-white transition-all ${alwaysSimpler ? 'left-[11px]' : 'left-[1px]'}`} />
+                </span>
+                {t('Always simpler')}
+              </button>
+            </span>
+          ))}
           {!isStatic && ctl('confused', sideDock ? t('Another way') : t('Show another way'), { onClick: () => confused(), title: deck.ui ? t('Show another way') : 'A different slide that explains this part another way' })}
         </div>
         {/* (static: no asking) */}

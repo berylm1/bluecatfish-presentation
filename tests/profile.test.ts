@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLUE_CATFISH, explainsToFinn, placeholders, profileOf, sanitizeProfile } from '@/lib/canvas/profile';
+import { BLUE_CATFISH, explainsToFinn, featureOn, placeholders, profileOf, sanitizeProfile } from '@/lib/canvas/profile';
 import { coverOf, defaultCover } from '@/lib/canvas/cover';
 import type { Slide } from '@/lib/canvas/types';
 
@@ -63,5 +63,18 @@ describe('Explain it to Finn (who has it)', () => {
   it('the setting is kept when a lesson is saved, and junk is dropped', () => {
     expect(sanitizeProfile({ explainToFinn: false })?.explainToFinn).toBe(false);
     expect(sanitizeProfile({ title: 'A', explainToFinn: 'yes' })?.explainToFinn).toBeUndefined();
+  });
+});
+
+describe('the lesson’s own switches (guiding questions, own language)', () => {
+  it('automatic: on, except for Blue Catfish; a set value wins', () => {
+    expect(featureOn({}, 'guidingQuestions', 'speed-sleuths')).toBe(true);
+    expect(featureOn({}, 'ownLanguage', 'blue-catfish')).toBe(false);
+    expect(featureOn({ ownLanguage: true }, 'ownLanguage', 'blue-catfish')).toBe(true);
+    expect(featureOn({ guidingQuestions: false }, 'guidingQuestions', 'speed-sleuths')).toBe(false);
+  });
+  it('kept when saved', () => {
+    const p = sanitizeProfile({ title: 'A', ownLanguage: false, guidingQuestions: true, explainToFinn: 'x' });
+    expect([p?.ownLanguage, p?.guidingQuestions, p?.explainToFinn]).toEqual([false, true, undefined]);
   });
 });
