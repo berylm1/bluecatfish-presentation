@@ -40,12 +40,14 @@ try {
   ok(`the lesson is served: “${title}”`);
 
   await page.goto(`${BASE}/presentation${q}`, { timeout: 90_000 });
-  await page.waitForSelector('button:has-text("Got it")', { timeout: 90_000 }).catch(() => fail('the lesson page never showed its first screen'));
-  await page.click('button:has-text("Got it")');
+  // (buttons by their marks, not their words: a lesson in another language has its own)
+  await page.waitForSelector('[data-got-it]', { timeout: 90_000 }).catch(() => fail('the lesson page never showed its first screen'));
+  await page.click('[data-got-it]');
   await page.waitForTimeout(1000);
-  for (const name of ['Start', 'Continue']) { const b = await page.$(`button:has-text("${name}")`); if (b) { await b.click().catch(() => {}); await page.waitForTimeout(1200); } }
-  const slide = () => page.evaluate(() => document.body.innerText.match(/SLIDE (\d+) OF (\d+)/i)?.[1] ?? null);
-  await page.waitForFunction(() => /SLIDE \d+ OF \d+/i.test(document.body.innerText), null, { timeout: 60_000 }).catch(() => fail('the lesson started but no slide showed'));
+  const start = await page.waitForSelector('[data-start]', { timeout: 60_000 }).catch(() => null);
+  if (start) { await start.click().catch(() => {}); await page.waitForTimeout(1200); }
+  const slide = () => page.evaluate(() => document.querySelector('[data-slide-at]')?.getAttribute('data-slide-at') ?? null);
+  await page.waitForSelector('[data-slide-at]', { timeout: 60_000 }).catch(() => fail('the lesson started but no slide showed'));
   if (!(await page.$('[data-slide-id]'))) fail('no slide is drawn');
   const first = await slide();
   ok(`the lesson starts (slide ${first})`);

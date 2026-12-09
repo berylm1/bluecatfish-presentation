@@ -578,21 +578,39 @@ function Editor({
     if (d.field === 'saveAs') { flash(d.error, 'error'); publish(); return; }
     if (d.error) return flash(d.error, 'error');
     // The recap the server wrote (or kept), so saving later doesn't lose it
-    ed.mergeRemote((deck) => { deck.recap = d.recap ?? undefined; deck.recapByAI = d.recapByAI || undefined; });
+    ed.mergeRemote((deck) => { deck.recap = d.recap ?? undefined; deck.recapByAI = d.recapByAI || undefined; deck.closed = undefined; });
     flash(d.warning ? `Published, but: ${d.warning}` : `Published and saved as “${d.savedAs}”: /presentation now plays this deck`, d.warning ? 'warn' : 'ok');
     loadLive();
   };
 
-  const unpublish = async () => {
-    if (!window.confirm('Take the live deck down? Learners will get the AI lesson again. Your draft stays.')) return;
+  // "Take this lesson down": back to its AI-made version, or (off) off the site altogether: not on the Presentations
+  // page, and its link says it isn't open, until it's published or opened again. The draft stays either way.
+  const [takeDown, setTakeDown] = useState<{ busy: boolean; error?: string } | null>(null);
+  // (opening it: whether there's an AI-made version to go back to)
+  const takeDownOpen = takeDown !== null;
+  useEffect(() => { if (takeDownOpen) loadAiDeck(); }, [takeDownOpen]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const takeDownLesson = async (off: boolean) => {
+    setTakeDown({ busy: true });
     const d = await fetch('/api/editor/publish', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ lesson: lessonId }),
-    }).then((r) => r.json());
-    if (d.error) return flash(d.error, 'error');
-    flash('Taken down: learners get the AI lesson');
+      body: JSON.stringify({ lesson: lessonId, off }),
+    }).then((r) => r.json()).catch(() => ({ error: 'The site couldn’t be reached' }));
+    if (d.error) return setTakeDown({ busy: false, error: d.error });
+    setTakeDown(null);
+    if (off) ed.mergeRemote((dd) => { dd.closed = true; });
+    flash(off ? 'Taken off the site: it’s gone from the Presentations page, and its link says it isn’t open. Your draft is kept.' : 'Taken down: learners get the AI-made lesson', 'ok');
     loadLive();
+  };
+  const reopenLesson = async () => {
+    const d = await fetch('/api/editor/publish', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lesson: lessonId }),
+    }).then((r) => r.json()).catch(() => ({ error: 'The site couldn’t be reached' }));
+    if (d.error) return flash(d.error, 'error');
+    ed.mergeRemote((dd) => { dd.closed = undefined; });
+    flash(live ? 'Back on the site' : 'Back on the site: learners get the AI-made lesson until you publish', 'ok');
   };
 
   /* ---------------------------------------------------- start from AI */
@@ -1070,7 +1088,7 @@ function Editor({
               [todo.helpers, 'helper slides to draft'], [todo.bank, 'topics that need class questions'], [todo.quiz, 'end-of-lesson quiz to write'],
               [todo.intros, 'topic introductions to write'], [todo.topics, 'slides that need a topic name'], [todo.captions, 'picture captions to write'],
               [todo.pointers, 'pictures that need laser-pointer marks'], [todo.answers, 'hands-on boxes whose answers need checking'],
-              [todo.pictures, 'slides to look at for pictures'], [todo.order, 'story-order check'], [todo.concepts, 'idea map to draft'],
+              [todo.pictures, 'slides to look at for pictures'], [todo.order, 'story-order check'], [todo.concepts, 'idea map to draft'], [todo.ui, 'lesson buttons to translate'],
             ];
             const open = rows.filter(([n]) => n > 0);
             return (
@@ -1133,6 +1151,9 @@ function Editor({
               </MenuItem>
               <MenuItem onClick={() => { close(); setPdfAsk(true); }} disabled={pdfProgress !== null} hint="Teacher script, handout, narration or a worksheet to print">Download as a PDF…</MenuItem>
               <MenuItem onClick={() => { close(); setSavedOpen(true); }} hint="Versions saved when they were published: copy a slide back, or go back to one">Saved versions…</MenuItem>
+              {deck.closed
+                ? <MenuItem onClick={() => { close(); reopenLesson(); }} hint="Learners can open it again (the AI-made version until you publish)">Put it back on the site</MenuItem>
+                : (live || !/^blue-catfish/.test(lessonId)) && <MenuItem onClick={() => { close(); setTakeDown({ busy: false }); }} hint="Off the Presentations page, or back to the AI-made version. The draft stays">Take this lesson down…</MenuItem>}
               <MenuItem onClick={() => { close(); openVersions(); }} hint="Replace this draft with an AI-made deck">Start from AI…</MenuItem>
               {lessonId === STUDY_LESSON && (
                 <MenuItem onClick={() => { close(); setPullOpen(true); }} hint={`Bring changed or new slides across from “${lessons.find((l) => l.id === STUDY_SOURCE)?.title ?? STUDY_SOURCE}”, one by one`}>Pull from the original…</MenuItem>
@@ -1340,10 +1361,14 @@ function Editor({
                 <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                 <span className="truncate">Learners see {live.savedAs ? <b className="text-slate-900">“{live.savedAs}”</b> : 'the published lesson'}, published {when(live.at)}{live.by ? ` by ${live.by}` : ''}</span>
                 {(ed.dirty || (saved.at && live.at && saved.at > live.at)) && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold whitespace-nowrap" data-unpublished>Your changes since then are not published</span>}
-                <button className="underline whitespace-nowrap" onClick={unpublish}>take down</button>
+                <button className="underline whitespace-nowrap" onClick={() => setTakeDown({ busy: false })}>take down</button>
               </span>
+            ) : deck.closed ? (
+              <span className="flex items-center gap-1.5" data-closed><span className="w-2 h-2 rounded-full bg-red-500" />Taken off the site: learners can’t open it.
+                <button className="underline whitespace-nowrap" onClick={reopenLesson}>Put it back</button><span className="text-slate-400">or publish it</span></span>
             ) : (
-              <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-slate-400" />Not published yet: learners get the AI-made lesson</span>
+              <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-slate-400" />Not published yet: learners get the AI-made lesson
+                {!/^blue-catfish/.test(lessonId) && <button className="underline whitespace-nowrap" onClick={() => setTakeDown({ busy: false })}>take it off the site</button>}</span>
             )}
             <span className="flex-1" />
             <span className="relative group cursor-help underline decoration-dotted whitespace-nowrap">Keys and marks
@@ -1736,6 +1761,33 @@ function Editor({
               >
                 {confirmDelete.busy ? 'Deleting…' : 'Yes, delete it'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {takeDown && (
+        <div className="fixed inset-0 z-[1000] bg-black/40 flex items-center justify-center p-6" onClick={() => !takeDown.busy && setTakeDown(null)}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md p-6 flex flex-col gap-3" onClick={(e) => e.stopPropagation()} role="alertdialog" aria-labelledby="takedown-title" data-take-down>
+            <h2 id="takedown-title" className="font-bold text-lg">Take “{lessons.find((l) => l.id === lessonId)?.title ?? lessonId}” down?</h2>
+            <p className="text-sm text-slate-600">It’s off the site within a minute or so. Your draft stays, with everything in it. Publish again whenever you like.</p>
+            {!/^blue-catfish/.test(lessonId) && (
+              <button disabled={takeDown.busy} onClick={() => takeDownLesson(true)} data-take-off
+                className="text-left rounded-lg border-2 border-red-300 hover:bg-red-50 p-3 disabled:opacity-50">
+                <span className="block font-semibold text-red-700">Take it off the site</span>
+                <span className="block text-xs text-slate-600 mt-0.5">Gone from the Presentations page, and its link says the lesson isn’t open. Learners in it now can finish.</span>
+              </button>
+            )}
+            {live && (
+              <button disabled={takeDown.busy} onClick={() => takeDownLesson(false)} data-take-ai
+                className="text-left rounded-lg border-2 border-slate-300 hover:bg-slate-50 p-3 disabled:opacity-50">
+                <span className="block font-semibold text-slate-900">Go back to the AI-made version</span>
+                <span className="block text-xs text-slate-600 mt-0.5">Learners get the lesson the AI made instead of your published one.{aiDeck === null ? ' (This lesson has none: it would be off the site too.)' : ''}</span>
+              </button>
+            )}
+            {takeDown.error && <p className="text-sm text-red-600">{takeDown.error}</p>}
+            <div className="flex justify-end">
+              <button className={btn} onClick={() => setTakeDown(null)} disabled={takeDown.busy} autoFocus>{takeDown.busy ? 'Working…' : 'Cancel'}</button>
             </div>
           </div>
         </div>

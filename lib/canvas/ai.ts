@@ -32,6 +32,21 @@ export const STYLE =
   'Upbeat and conversational, like telling a story. A little goofy, with light, dry, ' +
   'playful sarcasm aimed at {{jokesAt}}, never at the learner. Facts must be exactly right.';
 
+/** A chat request's instructions, with the lesson's language added when it isn't English (anything unreadable: as it was) */
+export function inLessonLanguage(body: string, language = currentProfile().language): string {
+  const lang = language?.trim();
+  if (!lang || /^(en|english|en-[a-z]+)$/i.test(lang)) return body;
+  try {
+    const b = JSON.parse(body);
+    const first = b?.messages?.[0];
+    if (first?.role !== 'system' || typeof first.content !== 'string') return body;
+    first.content += `\nThe lesson is in ${lang}: write every word a learner will see or hear in ${lang} (JSON keys and ids stay as they are).`;
+    return JSON.stringify(b);
+  } catch {
+    return body;
+  }
+}
+
 /**
  * A call to OpenAI that waits out a busy moment: "too many requests" (429) or a brief outage (500, 502, 503)
  * is tried again at most twice, after its Retry-After or 2 s then 6 s (a little random, so calls made
@@ -40,6 +55,9 @@ export const STYLE =
 export async function openai(path: string, init: RequestInit): Promise<Response> {
   // the instructions' {{placeholders}}: from the lesson being worked on (lib/canvas/lessonContext.ts; none: blue catfish)
   if (typeof init.body === 'string' && init.body.includes('{{')) init = { ...init, body: fillForLesson(init.body, true) };
+  // a lesson in another language: everything written for it in that language (was: only the few instructions that
+  // said so; the rest, captions, introductions, plain versions, came back in English). English lessons: as they were
+  if (path === 'chat/completions' && typeof init.body === 'string') init = { ...init, body: inLessonLanguage(init.body) };
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(`https://api.openai.com/v1/${path}`, init);
     if (attempt >= 2 || ![429, 500, 502, 503].includes(res.status)) {

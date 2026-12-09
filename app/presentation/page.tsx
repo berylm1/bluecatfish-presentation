@@ -57,6 +57,7 @@ import {
 import { FamilyCard, FinnBadge } from '@/components/TakeHome';
 import { BLUE_CATFISH, profileOf, teacherPicture, usesMath, type LessonProfile } from '@/lib/canvas/profile';
 import { setMathText } from '@/lib/mathText';
+import { isEnglish, setUiText, t, type UiString } from '@/lib/uiText';
 import { ClipAudio } from '@/components/canvas/MathVisuals';
 import { LIVE_VERSION, preloadedDeck, studyLesson, studyPost, writeStudy, type StudyRecord } from '@/lib/study/client';
 import { STUDIES } from '@/lib/study/content';
@@ -167,11 +168,11 @@ const FINN_ASK: Record<FinnKind, string[]> = {
 const pickOne = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
 // The learner caught Finn AND said what's right: the professor confirms it, without saying it all again (was: the AI was
 // told not to repeat them, and still did: "Good catch! Actually, blue catfish are native to the Mississippi, Missouri…")
-const FINN_CAUGHT_RIGHT = (you: string) => pickOne([
-  `Good catch${you}! That's exactly right.`,
-  `Good catch${you}! You've got it exactly right.`,
-  `Spot on${you}! Good catch.`,
-]) + ' ' + pickOne([`Easy mix-up, ${CLASSMATE_NAME}!`, `Nice try, ${CLASSMATE_NAME}. That one trips people up.`, `Don't worry, ${CLASSMATE_NAME}, easy one to mix up.`]);
+const FINN_CAUGHT_RIGHT = (you: string) => t(pickOne([
+  "Good catch{you}! That's exactly right.",
+  "Good catch{you}! You've got it exactly right.",
+  'Spot on{you}! Good catch.',
+] as const), { you }) + ' ' + t(pickOne(['Easy mix-up, {mate}!', 'Nice try, {mate}. That one trips people up.', "Don't worry, {mate}, easy one to mix up."] as const), { mate: CLASSMATE_NAME });
 
 /** Is the learner's answer on Finn's mistake complete, or is there a follow-up to ask? (On any failure: complete.) */
 async function judgeFinn(mistake: string, truth: string, turns: { who: 'professor' | 'learner'; text: string }[]): Promise<{ kind: FinnKind | null; complete: boolean; said?: boolean; ask?: string }> {
@@ -195,7 +196,7 @@ const SPEAKING: string[] = ['playing', 'loading', 'finishing', 'waiting'];
 const GO_ON = /^(?:no|nope|nah|no thanks?|ok(?:ay)?|go on|let'?s go on|carry on|continue|keep going|move on|next|that'?s (?:all|it)|nothing(?: else)?|i'?m (?:good|fine|ok(?:ay)?)|all good)\b/i;
 // The lesson's teacher (its profile, lib/canvas/profile.ts): set by the Player for the lesson on the page
 let TEACHER: LessonProfile['teacher'] = BLUE_CATFISH.teacher;
-const MATE_UNSURE = () => pickOne([`Hmm, I’m not sure. ${TEACHER.name}?`, `Good question. I don’t know! ${TEACHER.name}?`]);
+const MATE_UNSURE = () => t(pickOne(['Hmm, I’m not sure. {teacher}?', 'Good question. I don’t know! {teacher}?'] as const), { teacher: TEACHER.name });
 /** "Maya, why is that?" / "what do you think, Leo?": the classmate the learner is talking to, and what they said to them */
 function addressed(text: string): { who: ClassmateId; text: string } | null {
   const t = text.trim();
@@ -299,7 +300,7 @@ function slideEntryAt(c: ChatEntry[]): number {
   while (j >= 0 && c[j].kind === 'line' && (c[j] as { who: Speaker }).who === 'professor') j--;
   return j >= 0 && c[j].kind === 'slide' ? j : -1;
 }
-const SELF_CHECK_SAID: Record<SelfCheckRating, string> = { got: 'Got it', kind: 'Kind of', lost: 'Lost me' };
+const SELF_CHECK_SAID: Record<SelfCheckRating, UiString> = { got: 'Got it', kind: 'Kind of', lost: 'Lost me' };
 
 /** What the learner covered, in one quick line: the lesson's recap if it's the short kind, else its parts by name */
 function shortRecap(deck: Deck): string {
@@ -307,23 +308,25 @@ function shortRecap(deck: Deck): string {
   if (r && r.length <= 260 && /^you\b/i.test(r)) return /[.!?]$/.test(r) ? r : `${r}.`;
   const parts = [...new Set(deck.slides.map((s) => s.topic?.trim()).filter((t): t is string => !!t))];
   if (!parts.length) return '';
-  return `You covered ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]}.`;
+  return t('You covered {parts}.', { parts: listed(parts) });
 }
-const listed = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0] ?? '');
+const listed = (items: string[]) => (items.length > 1 ? t('{list} and {last}', { list: items.slice(0, -1).join(', '), last: items[items.length - 1] }) : items[0] ?? '');
 
 /** The ending, said once: what they covered, what they did, how long, and a sign-off */
 function endingLine(a: { name: string; covered: string; solved: number; quiz: { right: number; of: number } | null; finn: boolean[]; questions: number; minutes: number }): string {
   const did: string[] = [];
-  if (a.solved) did.push(a.solved === 1 ? 'solved a hands-on activity' : `solved ${a.solved} hands-on activities`);
-  if (a.quiz) did.push(a.quiz.right === a.quiz.of ? 'got the entire quiz right' : `got ${a.quiz.right} of ${a.quiz.of} on the quiz`);
+  // (in the lesson's language: t(); an English lesson says exactly what it always did)
+  const mate = CLASSMATE_NAME;
+  if (a.solved) did.push(a.solved === 1 ? t('solved a hands-on activity') : t('solved {n} hands-on activities', { n: a.solved }));
+  if (a.quiz) did.push(a.quiz.right === a.quiz.of ? t('got the entire quiz right') : t('got {right} of {of} on the quiz', { right: a.quiz.right, of: a.quiz.of }));
   const caught = a.finn.filter(Boolean).length;
-  if (caught) did.push(caught === a.finn.length ? (caught === 1 ? `caught ${CLASSMATE_NAME}'s mix-up` : `caught all ${caught} of ${CLASSMATE_NAME}'s mix-ups`) : `caught ${caught} of ${CLASSMATE_NAME}'s ${a.finn.length} mix-ups`);
-  if (a.questions) did.push(a.questions === 1 ? 'asked a great question' : `asked ${a.questions} great questions`);
+  if (caught) did.push(caught === a.finn.length ? (caught === 1 ? t("caught {mate}'s mix-up", { mate }) : t("caught all {n} of {mate}'s mix-ups", { n: caught, mate })) : t("caught {n} of {mate}'s {of} mix-ups", { n: caught, mate, of: a.finn.length }));
+  if (a.questions) did.push(a.questions === 1 ? t('asked a great question') : t('asked {n} great questions', { n: a.questions }));
   return [
-    a.name ? `Great work, ${a.name}!` : 'Great work!',
+    a.name ? t('Great work, {name}!', { name: a.name }) : t('Great work!'),
     a.covered,
-    did.length ? `You ${listed(did)}.` : '',
-    a.minutes ? `You stayed locked in for ${a.minutes === 1 ? 'a whole minute' : `a big ${a.minutes} minutes`}.` : '',
+    did.length ? t('You {things}.', { things: listed(did) }) : '',
+    a.minutes ? (a.minutes === 1 ? t('You stayed locked in for a whole minute.') : t('You stayed locked in for a big {n} minutes.', { n: a.minutes })) : '',
     TEACHER.signOff,
   ].filter(Boolean).join(' ');
 }
@@ -401,16 +404,21 @@ const goodCatch = (item: string, group: string, name: string) => `Good catch${na
 const NICE_TRY = `Nice try, ${CLASSMATE_NAME}! Not quite.`;
 const TAKE_ANOTHER_LOOK = `Hmm, almost! Take another look at where ${CLASSMATE_NAME} put his.`;
 
+/** A line with its {values} in bold (the end screen's achievements), in the lesson's language */
+const tb = (s: UiString, vars: Record<string, string | number>): React.ReactNode =>
+  t(s).split(/(\{\w+\})/).map((part, i) => { const k = part.match(/^\{(\w+)\}$/)?.[1]; return k && k in vars ? <b key={i}>{vars[k]}</b> : part; });
+
 /** The hello with the learner's name: one clip, so there's no gap around the name. */
-const greeting = (name: string) => `Hey ${name}! I'm ${TEACHER.name}. Let's dive in.`;
+const greeting = (name: string) => t("Hey {name}! I'm {teacher}. Let's dive in.", { name, teacher: TEACHER.name });
 
 /** How the learner did on Finn's mistakes, in a few words for the end screen ("You caught 2 of Finn's 3 mix-ups"), or ''. */
 function finnScore(finn: ReadonlyMap<number, FinnResult>): string {
   const all = [...finn.values()].filter((r) => r.kind !== 'other');   // (in their own words: the professor judged it, the page didn't)
   const caught = all.filter((r) => r.kind === 'caught').length;
   if (!all.length) return '';
-  if (caught === all.length) return all.length === 1 ? `You caught ${CLASSMATE_NAME}'s mix-up.` : `You caught ${all.length === 2 ? 'both' : `all ${all.length}`} of ${CLASSMATE_NAME}'s mix-ups.`;
-  return caught ? `You caught ${caught} of ${CLASSMATE_NAME}'s ${all.length} mix-ups.` : '';
+  const mate = CLASSMATE_NAME;
+  if (caught === all.length) return all.length === 1 ? t("You caught {mate}'s mix-up.", { mate }) : all.length === 2 ? t("You caught both of {mate}'s mix-ups.", { mate }) : t("You caught all {n} of {mate}'s mix-ups.", { n: all.length, mate });
+  return caught ? t("You caught {n} of {mate}'s {of} mix-ups.", { n: caught, mate, of: all.length }) : '';
 }
 
 /**
@@ -478,7 +486,7 @@ function readProgress(deck: Deck): (Progress & { index: number }) | null {
     return null;
   }
 }
-const welcomeBack = (name: string) => `Welcome back${name ? `, ${name}` : ''}! Let's pick up where we left off.`;
+const welcomeBack = (name: string) => (name ? t("Welcome back, {name}! Let's pick up where we left off.", { name }) : t("Welcome back! Let's pick up where we left off."));
 
 function Player({ deck, preview, startAt = 0, study = null, staticMode = false, cameraStart = false }: { deck: Deck; preview: boolean; startAt?: number; study?: StudyRecord | null; staticMode?: boolean; cameraStart?: boolean }) {
   // The study's group without the classmates: no Maya, Finn or Leo anywhere (and no switch to bring them in).
@@ -497,6 +505,8 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   const profile = useMemo(() => profileOf(deck), [deck]);
   TEACHER = profile.teacher;
   setTeacherName(profile.teacher.name);
+  // (the words on the buttons, in the lesson's language: lib/uiText.ts. An English lesson: as written)
+  setUiText(!isEnglish(profile.language) && deck.ui?.language === profile.language ? deck.ui.text : null);
   setTeacherPicture(teacherPicture(profile));
   enterProfile(profile);   // (which recorded clips are this lesson's voice: lib/canvas/aiFields.ts audioKey)
   setMathText(usesMath(profile));   // (a math lesson: fractions shown stacked, lib/mathText.tsx)
@@ -2061,13 +2071,13 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
         classmateAsked.current.push(q);
         tracking.track('tutor_decision', { action: line.truth ? 'classmate_mistake' : 'classmate', question: q.slice(0, 300), who: line.who, why: plan.why, struggling: plan.struggling, byMeter: plan.struggling && !line.truth, ...meterNow(topic) }, { classmate_turns: 1 });
         const name = learnerName.trim();
-        const turnTo = name ? `Hmm. ${name}, what do you think? Is ${CLASSMATE_NAME} right?` : `Hmm. What do you think, is ${CLASSMATE_NAME} right?`;
+        const turnTo = name ? t('Hmm. {name}, what do you think? Is {mate} right?', { name, mate: CLASSMATE_NAME }) : t('Hmm. What do you think, is {mate} right?', { mate: CLASSMATE_NAME });
         if (line.truth) cues.preload(turnTo);   // ready by the time Finn finishes
         // (not for a learner who's struggling: they get the answer straight away)
         const discuss = DISCUSSION && LIVE_CLASSMATES && !!line.bank && !line.truth && !plan.struggling && roomCount.current < DISCUSS_MAX;
         // (the discussion: "What do you think, Kai?" is said with the question, as one line. Was a clip of its own: a
         // few words in a classmate's voice came out as an odd noise, heard at the end of the two topics with a discussion)
-        const sayQ = discuss ? `${q} ${name ? `What do you think, ${name}?` : 'What do you think?'}` : q;
+        const sayQ = discuss ? `${q} ${name ? t('What do you think, {name}?', { name }) : t('What do you think?')}` : q;
         if (discuss) cues.preload(sayQ, line.who);
         await headsUp(line.who);
         if (over()) { setClassmateSaying(null); return; }
@@ -2383,7 +2393,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   const answerSelfCheck = useCallback((rating: SelfCheckRating, inChat = false) => {
     const sc = selfCheck;
     if (!sc) return;
-    if (!inChat) addLine('you', SELF_CHECK_SAID[rating]);
+    if (!inChat) addLine('you', t(SELF_CHECK_SAID[rating]));
     tracking.track('self_check', { rating }, { self_check: rating });
     feel(rating === 'got' ? 'check_got' : rating === 'kind' ? 'check_kind' : 'check_lost', { slide: sc.from, box: null });
     checked.current.add(sc.from);
@@ -2746,7 +2756,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     if (!asked) return;
     checkIn.current = null;
     checkInAnswered(asked, yes ? 'yes' : 'no', 'button');
-    addLine('you', yes ? 'Yes' : 'No thanks');
+    addLine('you', yes ? t('Yes') : t('No thanks'));
     resumeAfterTurn.current = false;   // the button decides what happens next, not the end of the mic turn
     // The mic is listening for the spoken answer: stop it, and ignore what it heard
     if (micStatus === 'listening' || micStatus === 'processing') {
@@ -2864,7 +2874,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   }, [player.status, player.mode, player.plainWords, player.activeId, player.slideIndex, player.getAudio, deck, variant, helperActive, getCueAudio]);
 
   /* ------------------------------------------------ hands-on boxes */
-  const praise = learnerName.trim() ? `Nice work, ${learnerName.trim()}!` : 'Nice work!';
+  const praise = learnerName.trim() ? t('Nice work, {name}!', { name: learnerName.trim() }) : t('Nice work!');
   useEffect(() => { if (yourTurn) { preloadCue(praise); preloadCue(SHOWN_LINE); } }, [yourTurn, praise, preloadCue]);   // ready the moment they finish
   const { track } = tracking;   // stable (the tracking object itself is new every render)
   /** Resolves once nobody is talking (the professor's answer, or a line) — so lines don't overlap. At most 15 s. */
@@ -3204,7 +3214,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     const name = learnerName.trim();
     if (!study) try { localStorage.setItem('learnerName', name); } catch { /* private mode */ }
     // A name: a personal hello (spoken live); otherwise the recorded intro. Coming back: "Welcome back"
-    (from ? cues.play({ text: welcomeBack(name) }) : name ? cues.play({ text: greeting(name) }) : TEACHER.name === BLUE_CATFISH.teacher.name ? cues.play('cue_intro') : cues.play({ text: `Hey! I'm ${TEACHER.name}. Let's dive in.` })).finally(() => setIntroDone(true));
+    (from ? cues.play({ text: welcomeBack(name) }) : name ? cues.play({ text: greeting(name) }) : TEACHER.name === BLUE_CATFISH.teacher.name && isEnglish(profile.language) ? cues.play('cue_intro') : cues.play({ text: t("Hey! I'm {teacher}. Let's dive in.", { teacher: TEACHER.name }) })).finally(() => setIntroDone(true));
   }
 
   if (!started && !guideSeen) return <LessonGuide isStatic={isStatic} mates={matesAllowed && classmateOn} onDone={() => { setGuideSeen(true); window.scrollTo(0, 0); }} />;
@@ -3221,7 +3231,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
         {/* What's ahead: the parts and about how long (learners who know where they're going take in more) */}
         {plan.topics.length > 0 && (
           <div className="w-full max-w-md rounded-2xl bg-white/5 border border-white/10 px-5 py-4" data-lesson-goals>
-            <p className="text-sm font-semibold text-cyan-200">In about {plan.minutes} minute{plan.minutes === 1 ? '' : 's'} you&apos;ll learn:</p>
+            <p className="text-sm font-semibold text-cyan-200">{plan.minutes === 1 && !deck.ui ? 'In about 1 minute you’ll learn:' : t('In about {minutes} minutes you’ll learn:', { minutes: plan.minutes })}</p>
             <ol className="mt-2 flex flex-col gap-1.5">
               {plan.topics.map((t, i) => (
                 <li key={i} className="flex items-center gap-2.5">
@@ -3232,16 +3242,16 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
             </ol>
           </div>
         )}
-        <p className="text-slate-300 text-center max-w-md"><Icon name="speaker" /> Turn your sound on. {isStatic ? 'The professor takes you through the slides.' : <>Ask the professor anything, or say &quot;repeat&quot; or &quot;simpler please&quot; at any time.</>}</p>
+        <p className="text-slate-300 text-center max-w-md"><Icon name="speaker" /> {t('Turn your sound on.')} {isStatic ? t('The professor takes you through the slides.') : t('Ask the professor anything, or say "repeat" or "simpler please" at any time.')}</p>
         {/* (the study: the name was asked on its own page before, app/study) */}
         {!study && <label className="flex flex-col items-center gap-1 text-sm text-slate-300">
-          What should {TEACHER.name} call you? (optional)
+          {t('What should {teacher} call you? (optional)', { teacher: TEACHER.name })}
           <input
             value={learnerName}
             onChange={(e) => setLearnerName(e.target.value.replace(/[^\p{L}\p{N} '.-]/gu, '').slice(0, 24))}
             onKeyDown={(e) => { if (e.key === 'Enter') startLesson(resume ?? undefined); }}
             autoFocus
-            placeholder="Your first name"
+            placeholder={t('Your first name')}
             maxLength={24}
             className="px-3 py-2 rounded-lg bg-white/10 text-white text-center placeholder:text-white/40 outline-none focus:bg-white/15 w-56"
           />
@@ -3249,20 +3259,20 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
         {resume ? (
           <div className="flex flex-col items-center gap-3">
             <button
-              onClick={() => startLesson(resume)}
+              onClick={() => startLesson(resume)} data-start
               className="px-8 py-4 rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-slate-900 text-xl font-semibold"
             >
-              Continue where you left off
+              {t('Continue where you left off')}
             </button>
-            <span className="text-sm text-slate-300">Slide {resume.index + 1} of {deck.slides.length}{deck.slides[resume.index].topic ? ` · ${deck.slides[resume.index].topic}` : ''}</span>
-            <button onClick={() => { forgetProgress(); startLesson(); }} className="text-sm text-slate-300 underline hover:text-white">Start from the beginning</button>
+            <span className="text-sm text-slate-300">{t('Slide {n} of {total}', { n: resume.index + 1, total: deck.slides.length })}{deck.slides[resume.index].topic ? ` · ${deck.slides[resume.index].topic}` : ''}</span>
+            <button onClick={() => { forgetProgress(); startLesson(); }} className="text-sm text-slate-300 underline hover:text-white">{t('Start from the beginning')}</button>
           </div>
         ) : (
           <button
-            onClick={() => startLesson()}
+            onClick={() => startLesson()} data-start
             className="px-8 py-4 rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-slate-900 text-xl font-semibold"
           >
-            Start Lesson
+            {t('Start Lesson')}
           </button>
         )}
       </main>
@@ -3283,15 +3293,15 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   const achievements: { icon: IconName; text: React.ReactNode }[] = [];
   if (player.status === 'finished') {
     const topics = lessonLength(deck.slides).topics.map((t) => deck.slides[t.start]?.topic?.trim()).filter(Boolean);
-    achievements.push({ icon: 'book', text: topics.length > 1 ? <>You finished every part: <b>{topics.join(', ')}</b></> : <>You finished the lesson{topics[0] ? <>: <b>{topics[0]}</b></> : ''}</> });
+    achievements.push({ icon: 'book', text: topics.length > 1 ? tb('You finished every part: {parts}', { parts: topics.join(', ') }) : topics[0] ? tb('You finished the lesson: {part}', { part: topics[0] }) : t('You finished the lesson') });
     const handsOn = [...activitiesSolved.current].filter((id) => !activitiesRevealed.current.has(id) && !answersShown.current.has(id)).length;
-    if (handsOn) achievements.push({ icon: 'hands-on-activity', text: <>You solved <b>{handsOn}</b> hands-on activit{handsOn === 1 ? 'y' : 'ies'} yourself</> });
-    if (quiz.state === 'done') achievements.push({ icon: 'check-mark', text: <>Quiz: <b>{quiz.right}</b> of <b>{quiz.questions.length}</b> right{quiz.right === quiz.questions.length ? '. Perfect!' : ''}</> });
+    if (handsOn) achievements.push({ icon: 'hands-on-activity', text: tb(handsOn === 1 ? 'You solved {n} hands-on activity yourself' : 'You solved {n} hands-on activities yourself', { n: handsOn }) });
+    if (quiz.state === 'done') achievements.push({ icon: 'check-mark', text: tb(quiz.right === quiz.questions.length ? 'Quiz: {right} of {of} right. Perfect!' : 'Quiz: {right} of {of} right', { right: quiz.right, of: quiz.questions.length }) });
     if (finnSummary) achievements.push({ icon: 'classmates', text: finnSummary });
     const asked = learnerQuestions.current;
-    if (asked) achievements.push({ icon: 'raised-hand', text: <>You asked <b>{asked}</b> question{asked === 1 ? '' : 's'}: curious minds learn more</> });
+    if (asked) achievements.push({ icon: 'raised-hand', text: tb(asked === 1 ? 'You asked {n} question: curious minds learn more' : 'You asked {n} questions: curious minds learn more', { n: asked }) });
     const minutes = lessonStartedAt.current ? Math.max(1, Math.round((Date.now() - lessonStartedAt.current) / 60000)) : 0;
-    if (minutes) achievements.push({ icon: 'clock', text: <>You stuck with it for <b>{minutes}</b> minute{minutes === 1 ? '' : 's'}</> });
+    if (minutes) achievements.push({ icon: 'clock', text: tb(minutes === 1 ? 'You stuck with it for {n} minute' : 'You stuck with it for {n} minutes', { n: minutes }) });
   }
   const sideDock = sideways && chatOpen && !desk;   // (a phone turned sideways, with the class chat on the right)
   // (sideways: each button fills its place in the two rows, its name beside the icon, smaller)
@@ -3302,7 +3312,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   // a button's name: hidden (but read out) on a phone, and on a phone turned sideways
   const label = sideDock ? '' : 'max-sm:sr-only [@media(max-height:500px)]:sr-only';
   const ctl = (icon: IconName, name: string, props: { onClick: () => void; disabled?: boolean; title?: string }) => (
-    <button className={btn} onClick={props.onClick} disabled={props.disabled} title={props.title ?? name} aria-label={name}>
+    <button className={btn} onClick={props.onClick} disabled={props.disabled} title={props.title ?? name} aria-label={name} data-ctl={icon}>
       <Icon name={icon} /><span className={label}> {name}</span>
     </button>
   );
@@ -3346,18 +3356,18 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
       {/* left: the chat (when it isn't showing) and start over; right: the classmates (when they aren't showing) */}
       <div className="flex-1 flex items-center gap-1 min-w-0">
         {!chatShown && (
-          <button className={edgeBtn} onClick={openChat} aria-label="Open the class chat" title="The class chat"><Icon name="chat-bubble" /><span className={label}> Chat</span>{chatUnread && dot}</button>
+          <button className={edgeBtn} onClick={openChat} aria-label={t('Chat')} title={t('Class chat')}><Icon name="chat-bubble" /><span className={label}> {t('Chat')}</span>{chatUnread && dot}</button>
         )}
         {/* Start over from the first slide: small and out of the way (the lesson may have picked up where they left off).
             (was: fixed at the top left, where the chat now goes on a wide screen) */}
         {player.status !== 'finished' && !study && (
-          <button onClick={() => { if (window.confirm('Start the lesson over from the first slide?')) startOver(); }} className={edgeBtn}
-            title="Start the lesson over from the first slide" aria-label="Start over"><Icon name="start-over" /><span className={label}> Start over</span></button>
+          <button onClick={() => { if (window.confirm(t('Start the lesson over from the first slide?'))) startOver(); }} className={edgeBtn}
+            title={t('Start the lesson over from the first slide?')} aria-label={t('Start over')}><Icon name="start-over" /><span className={label}> {t('Start over')}</span></button>
         )}
       </div>
       <div className={`uppercase tracking-widest text-cyan-200/70 text-center ${sideDock ? 'text-[10px] leading-tight' : 'text-xs'}`}>
         {preview && <span className="mr-2 text-amber-300">Preview ·</span>}
-        Topic {player.topicIndex + 1} of {player.topicCount} · Slide {player.slideIndex + 1} of {deck.slides.length}
+        {t('Topic {n} of {total}', { n: player.topicIndex + 1, total: player.topicCount })} · <span data-slide-at={player.slideIndex + 1} data-slide-count={deck.slides.length}>{t('Slide {n} of {total}', { n: player.slideIndex + 1, total: deck.slides.length })}</span>
         {player.mode === 'plain' && <span className="ml-2 text-amber-300">· plain version</span>}
         {player.status === 'finishing' && <span className="ml-2 text-emerald-300">· finishing the sentence, then listening</span>}
         {/* how far through the lesson */}
@@ -3368,7 +3378,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
       </div>
       <div className="flex-1 flex items-center justify-end min-w-0">
         {!matesShown && matesAllowed && (
-          <button className={edgeBtn} onClick={() => setPulled('mates')} aria-label="Open the classmates" title="Your classmates: Maya, Finn and Leo"><Icon name="classmates" /><span className={label}> Classmates</span>{matesUnread && dot}</button>
+          <button className={edgeBtn} onClick={() => setPulled('mates')} aria-label={t('Classmates')} title={t('Classmates')}><Icon name="classmates" /><span className={label}> {t('Classmates')}</span>{matesUnread && dot}</button>
         )}
       </div>
       </div>
@@ -3401,7 +3411,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
             style={study ? { width: SLIDE_WIDTH, aspectRatio: '16 / 9' } : { width: SLIDE_WIDTH, minHeight: `calc(${SLIDE_WIDTH} * 9 / 16)`, maxHeight: 'calc(100vh - 150px)' }} data-end-screen
           >
             <div aria-hidden className="text-4xl sm:text-5xl animate-[pop-in_500ms_ease-out_both] text-cyan-600"><Icon name="celebration" /></div>
-            <h2 className="text-2xl sm:text-3xl font-bold">That&apos;s the lesson{learnerName.trim() ? `, ${learnerName.trim()}` : ''}!</h2>
+            <h2 className="text-2xl sm:text-3xl font-bold">{learnerName.trim() ? t("That's the lesson, {name}!", { name: learnerName.trim() }) : t("That's the lesson!")}</h2>
             {SHOW_RECAP_ON_END && deck.recap && <p className="text-lg max-w-2xl">{deck.recap}</p>}
             <ul className="w-full max-w-lg flex flex-col gap-2 text-left">
               {achievements.map((a, i) => (
@@ -3414,9 +3424,9 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
             </ul>
             {finishedHardest && !study && (
               <p className="text-sm sm:text-base text-slate-600 max-w-xl">
-                <b>{finishedHardest.name}</b> was the trickiest part.{' '}
+                {tb('{part} was the trickiest part.', { part: finishedHardest.name })}{' '}
                 <button className="underline text-cyan-700 hover:text-cyan-600 font-semibold"
-                  onClick={() => { cues.stop(); player.goToSlide(finishedHardest.index); }}>Go over it again →</button>
+                  onClick={() => { cues.stop(); player.goToSlide(finishedHardest.index); }}>{t('Go over it again →')}</button>
               </p>
             )}
             {/* the lesson on its own: what to take home (the study has them on its last screen, after quiz 2) */}
@@ -3431,11 +3441,11 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
               <Link href={STUDIES[study.study ?? 1].path} onClick={() => cues.stop()} className="mt-2 px-10 py-5 rounded-2xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-2xl font-bold shadow-lg shadow-cyan-500/40 ring-4 ring-cyan-300/40" data-study-next>Continue to Quiz 2 →</Link>
             ) : (
             <div className="flex flex-wrap gap-3 justify-center">
-              <button onClick={startOver} className="px-6 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 font-semibold"><Icon name="start-over" /> Start over</button>
-              <Link href="/" onClick={() => cues.stop()} className="px-6 py-3 rounded-xl bg-slate-200 hover:bg-slate-300 font-semibold"><Icon name="home" /> Back to home</Link>
+              <button onClick={startOver} className="px-6 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 font-semibold"><Icon name="start-over" /> {t('Start over')}</button>
+              <Link href="/" onClick={() => cues.stop()} className="px-6 py-3 rounded-xl bg-slate-200 hover:bg-slate-300 font-semibold"><Icon name="home" /> {t('Back to home')}</Link>
             </div>
             )}
-            {!study && <Link href={`/sources?lesson=${encodeURIComponent(deck.lessonId)}`} target="_blank" className="text-sm underline text-slate-500 hover:text-slate-700" data-end-sources>{profile.sources.length > 1 ? `Where the lesson’s facts come from: all ${profile.sources.length} sources` : 'Where the lesson’s facts come from: view sources'}</Link>}
+            {!study && <Link href={`/sources?lesson=${encodeURIComponent(deck.lessonId)}`} target="_blank" className="text-sm underline text-slate-500 hover:text-slate-700" data-end-sources>{profile.sources.length > 1 ? t('Where the lesson’s facts come from: all {n} sources', { n: profile.sources.length }) : t('Where the lesson’s facts come from: view sources')}</Link>}
           </div>
         ) : (
           <ClipAudio.Provider value={variant ? null : player.getAudio}>
@@ -3450,7 +3460,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
           // the slide waits behind, softly dimmed, until the introduction is over
           <div key={player.slideIndex} className="absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-slate-950/45 backdrop-blur-[2px] animate-[intro-fade_500ms_ease-out]" role="status">
             <div className="px-8 py-5 rounded-2xl bg-slate-900/90 text-white shadow-2xl text-center animate-[intro-card_600ms_ease-out]">
-              <div className="text-xs uppercase tracking-widest text-cyan-300/90">Part {player.topicIndex + 1} of {player.topicCount}</div>
+              <div className="text-xs uppercase tracking-widest text-cyan-300/90">{t('Part {n} of {total}', { n: player.topicIndex + 1, total: player.topicCount })}</div>
               <div className="text-2xl font-bold mt-1">{deck.slides[player.slideIndex].topic}</div>
             </div>
           </div>
@@ -3460,36 +3470,36 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
           <button
             onClick={() => { closedByLearner.current = true; closeVariant(); }}
             className="absolute bottom-3 right-3 z-20 px-4 py-2 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 text-sm font-semibold shadow-lg"
-            aria-label={variant.variant === 'answer' || variant.variant === 'board' ? 'Back to the lesson' : 'Another way to see it: back to the lesson'}
+            aria-label={variant.variant === 'answer' || variant.variant === 'board' ? t('Back to the lesson') : t('Got it, back to the lesson →')} data-run-on
           >
-            {variant.variant === 'answer' || variant.variant === 'board' ? 'Back to the lesson →' : 'Got it, back to the lesson →'}
+            {variant.variant === 'answer' || variant.variant === 'board' ? t('Back to the lesson →') : t('Got it, back to the lesson →')}
           </button>
         )}
         {selfCheck && !variant && (
-          <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm rounded-2xl" role="dialog" aria-label="How did that go?">
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm rounded-2xl" role="dialog" aria-label={t('How did that go?')}>
             <div className="bg-white text-slate-900 rounded-2xl p-8 text-center shadow-2xl">
-              <h3 className="text-2xl font-bold mb-6">How did that section go?</h3>
+              <h3 className="text-2xl font-bold mb-6">{t('How did that section go?')}</h3>
               <div className="flex gap-4 justify-center">
                 {([['got', 'smile', 'Got it'], ['kind', 'meh', 'Kind of'], ['lost', 'frown', 'Lost me']] as const).map(([r, emoji, label]) => (
                   <button key={r} onClick={() => answerSelfCheck(r)} className="flex flex-col items-center gap-1 px-5 py-4 rounded-xl border-2 border-slate-200 hover:border-cyan-500 hover:bg-cyan-50">
                     <span className="text-4xl text-slate-700"><Icon name={emoji} /></span>
-                    <span className="font-semibold">{label}</span>
+                    <span className="font-semibold">{t(label)}</span>
                     <kbd className="text-[10px] text-slate-400 font-mono">{r === 'got' ? 1 : r === 'kind' ? 2 : 3}</kbd>
                   </button>
                 ))}
               </div>
-              <p className="text-xs text-slate-500 mt-4">Or just say it (or press 1, 2 or 3).</p>
+              <p className="text-xs text-slate-500 mt-4">{t('Or just say it (or press 1, 2 or 3).')}</p>
             </div>
           </div>
         )}
         {/* Low-key, like "Is Finn right?": a pill at the bottom of the slide (was: a blurred pop-up over the slide) */}
         {replayOffer && !variant && !selfCheck && (
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-4 py-2 rounded-full bg-slate-900/90 text-white text-sm shadow-lg whitespace-nowrap max-sm:whitespace-normal max-sm:flex-wrap max-sm:justify-center max-sm:rounded-2xl max-sm:w-[94%] max-sm:bottom-2" role="dialog" aria-label="See it a different way?">
-            <span>See that part a different way?</span>
-            <button className="px-3 py-1 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-semibold" onClick={() => answerReplay(true, 'button')}>Yes, show me</button>
-            <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => answerReplay(false, 'button')}>No, keep going</button>
+            <span>{t('See that part a different way?')}</span>
+            <button className="px-3 py-1 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-semibold" onClick={() => answerReplay(true, 'button')}>{t('Yes, show me')}</button>
+            <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => answerReplay(false, 'button')} data-run-on>{t('No, keep going')}</button>
             <button className={`w-8 h-8 rounded-full ${micStatus === 'listening' ? 'bg-red-500 animate-pulse' : 'bg-white/15 hover:bg-white/25'}`}
-              onClick={() => talk()} disabled={micStatus === 'processing'} title="Or say it: “yes” or “no”" aria-label={micStatus === 'listening' ? 'Listening' : 'Or say it'}>
+              onClick={() => talk()} disabled={micStatus === 'processing'} title={t('Or say it: “yes” or “no”')} aria-label={micStatus === 'listening' ? t('Listening') : t('Or say it')}>
               {micStatus === 'listening' ? '●' : <Icon name="microphone" />}
             </button>
           </div>
@@ -3503,35 +3513,35 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
             <button key={c.key} onClick={() => void tellMore(c.key)} data-tell-more={c.area}
               className="absolute z-20 -translate-x-full -translate-y-[115%] whitespace-nowrap px-2.5 py-1 rounded-full bg-cyan-500/90 hover:bg-cyan-400 text-slate-950 text-xs font-semibold shadow-md inline-flex items-center gap-1 animate-[fade-in_300ms_ease]"
               style={{ left: `${lab.x + lab.w}%`, top: `${lab.y}%` }} aria-label={`Tell me more: ${c.label}'s question`}>
-              <Icon name="plus" /> Tell me more
+              <Icon name="plus" /> {t('Tell me more')}
             </button>
           );
         })}
         {moreOffer && !selfCheck && (
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-4 py-2 rounded-full bg-slate-900/90 text-white text-sm shadow-lg whitespace-nowrap max-sm:whitespace-normal max-sm:flex-wrap max-sm:justify-center" role="dialog" aria-label="Anything else?">
-            <span>{moreOffer === 'waiting' ? 'Go ahead: say it or type it' : 'Anything else?'}</span>
+            <span>{moreOffer === 'waiting' ? t('Go ahead: say it or type it') : t('Anything else?')}</span>
             {moreOffer === 'asked' && moreChips.length === 1 && moreChips[0].area === undefined && (
-              <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 inline-flex items-center gap-1" onClick={() => void tellMore(moreChips[0].key)}><Icon name="plus" /> Tell me more</button>
+              <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 inline-flex items-center gap-1" onClick={() => void tellMore(moreChips[0].key)}><Icon name="plus" /> {t('Tell me more')}</button>
             )}
-            {moreOffer === 'asked' && <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={askAnother}>Ask another</button>}
-            <button className="px-3 py-1 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-semibold" onClick={() => endMore(true, 'button')}>Go on</button>
+            {moreOffer === 'asked' && <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={askAnother}>{t('Ask another')}</button>}
+            <button className="px-3 py-1 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-semibold" onClick={() => endMore(true, 'button')} data-run-on>{t('Go on')}</button>
           </div>
         )}
         {askingHelp && !variant && !selfCheck && (
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-4 py-2 rounded-full bg-slate-900/90 text-white text-sm shadow-lg" role="dialog" aria-label="The professor is checking in">
-            <span>{askingHelp === 'confused' ? 'Another way to see it?' : 'Pick up the pace?'}</span>
+            <span>{askingHelp === 'confused' ? t('Another way to see it?') : t('Pick up the pace?')}</span>
             <button className="px-3 py-1 rounded-full bg-cyan-500 hover:bg-cyan-400 font-semibold" onClick={() => answerCheckInButton(true)}>
-              {askingHelp === 'confused' ? 'Yes, show me' : 'Yes'}
+              {askingHelp === 'confused' ? t('Yes, show me') : t('Yes')}
             </button>
-            <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => answerCheckInButton(false)}>No thanks</button>
+            <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => answerCheckInButton(false)} data-run-on>{t('No thanks')}</button>
           </div>
         )}
         {/* Under the slide, in the gap above the buttons (was: on the slide's top-left, over its title) */}
         {yourTurn && !variant && !selfCheck && (
           <div className="absolute top-full left-1/2 -translate-x-1/2 mt-1 z-20 flex items-center gap-2 pl-4 pr-1 py-1 rounded-full bg-cyan-950/90 border border-cyan-300/30 text-white text-sm shadow-lg whitespace-nowrap
             [@media(max-height:500px)]:fixed [@media(max-height:500px)]:top-2 [@media(max-height:500px)]:right-2 [@media(max-height:500px)]:left-auto [@media(max-height:500px)]:translate-x-0 [@media(max-height:500px)]:mt-0${sideDock ? ' [@media(max-height:500px)]:!left-2 [@media(max-height:500px)]:!right-auto' : ''}" role="status" data-your-turn>
-            <span><Icon name="hands-on-activity" /> Your turn: try it on the slide</span>
-            <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={skipActivity}>Skip</button>
+            <span><Icon name="hands-on-activity" /> {t('Your turn: try it on the slide')}</span>
+            <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={skipActivity} data-skip>{t('Skip')}</button>
           </div>
         )}
         {/* top-left: the bottom of the slide is where hands-on boxes have their controls (was: Finn's chip covered the slider) */}
@@ -3547,21 +3557,21 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
           // (a shine runs round its edge so it's hard to miss; it stops once they start answering in their own words)
           <div className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-[min(36rem,92%)] flex flex-col gap-2 px-3 py-2.5 rounded-2xl bg-slate-900/90 text-white text-sm shadow-lg ${finnReply.trim() || micStatus === 'listening' ? '' : 'shine-edge'}`} role="dialog" aria-label={`Is ${CLASSMATE_NAME} right?`}>
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <span>Is {CLASSMATE_NAME} right?</span>
-              <button className="px-3 py-1 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-900 font-semibold" onClick={() => finnVerdict(`Not quite, ${CLASSMATE_NAME} is wrong.`, 'button')}>Not quite!</button>
-              <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => finnVerdict(`Yes, ${CLASSMATE_NAME} is right.`, 'button')}>He&apos;s right</button>
-              <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => finnVerdict("I'm not sure.", 'button')}>Not sure</button>
+              <span>{t('Is {name} right?', { name: CLASSMATE_NAME })}</span>
+              <button className="px-3 py-1 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-900 font-semibold" onClick={() => finnVerdict(`Not quite, ${CLASSMATE_NAME} is wrong.`, 'button')}>{t('Not quite!')}</button>
+              <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => finnVerdict(`Yes, ${CLASSMATE_NAME} is right.`, 'button')}>{t('He’s right')}</button>
+              <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => finnVerdict("I'm not sure.", 'button')} data-run-on>{t('Not sure')}</button>
             </div>
             <form className="flex items-center gap-2 pl-3 pr-1 py-1 rounded-full bg-white/10"
               onSubmit={(e) => { e.preventDefault(); if (finnReply.trim()) finnVerdict(finnReply.trim().slice(0, 400), 'typed'); }}>
               <input value={finnReply} onChange={(e) => setFinnReply(e.target.value)} maxLength={400}
-                placeholder="Or say what you think, and why…" aria-label="Your answer"
+                placeholder={t('Or say what you think, and why…')} aria-label="Your answer"
                 className="flex-1 min-w-0 bg-transparent outline-none placeholder:text-white/45" />
               <button type="button" className={`w-8 h-8 shrink-0 rounded-full ${micStatus === 'listening' ? 'bg-red-500 animate-pulse' : 'bg-white/15 hover:bg-white/25'}`}
-                onClick={() => talk()} disabled={micStatus === 'processing'} aria-label={micStatus === 'listening' ? 'Listening' : 'Say it'} title="Say it instead">
+                onClick={() => talk()} disabled={micStatus === 'processing'} aria-label={micStatus === 'listening' ? 'Listening' : 'Say it'} title={t('Say it instead')}>
                 {micStatus === 'listening' ? '●' : <Icon name="microphone" />}
               </button>
-              <button className="px-3 py-1.5 shrink-0 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-semibold disabled:opacity-40" disabled={!finnReply.trim()}>Send</button>
+              <button className="px-3 py-1.5 shrink-0 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-semibold disabled:opacity-40" disabled={!finnReply.trim()}>{t('Send')}</button>
             </form>
           </div>
         )}
@@ -3570,7 +3580,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
           const speaker: Speaker | null = room.stage === 'you' ? 'you' : classmateSaying;
           return (
             <div className="absolute inset-0 z-10 rounded-2xl bg-slate-950/85 backdrop-blur-sm flex flex-col items-center justify-center gap-4 p-5 pb-20 text-white text-center" role="dialog" aria-label="Class discussion">
-              <p className="text-xs uppercase tracking-[0.25em] text-cyan-300/80">Class discussion</p>
+              <p className="text-xs uppercase tracking-[0.25em] text-cyan-300/80">{t('Class discussion')}</p>
               <div className="flex items-end justify-center gap-4 sm:gap-6">
                 {(['maya', 'finn', 'leo', 'you'] as Speaker[]).map((w) => (
                   <div key={w} className={`flex flex-col items-center gap-1 transition-opacity ${speaker && speaker !== w ? 'opacity-60' : ''}`}>
@@ -3586,8 +3596,8 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
               {room.mine && <p className="max-w-xl text-sm text-slate-200">You: “{room.mine}”</p>}
               {room.stage === 'you' && (
                 <div className="flex flex-wrap items-center justify-center gap-3 text-sm">
-                  <span>Your turn: say it, or type it below. There’s no wrong answer.</span>
-                  <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => finnVerdict('I’m not sure', 'button')}>I’m not sure</button>
+                  <span>{t('Your turn: say it, or type it below. There’s no wrong answer.')}</span>
+                  <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => finnVerdict('I’m not sure', 'button')}>{t('I’m not sure')}</button>
                 </div>
               )}
             </div>
@@ -3598,13 +3608,13 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
             role="dialog" aria-label="Tell the professor what you think"
             onSubmit={(e) => { e.preventDefault(); if (finnReply.trim()) finnVerdict(finnReply.trim().slice(0, 400), 'typed'); }}>
             <input value={finnReply} onChange={(e) => setFinnReply(e.target.value)} maxLength={400} autoFocus
-              placeholder="Type what you think…" aria-label="Your answer"
+              placeholder={t('Type what you think…')} aria-label="Your answer"
               className="flex-1 min-w-0 bg-transparent outline-none placeholder:text-white/45" />
             <button type="button" className={`w-8 h-8 shrink-0 rounded-full ${micStatus === 'listening' ? 'bg-red-500 animate-pulse' : 'bg-white/15 hover:bg-white/25'}`}
-              onClick={() => talk()} disabled={micStatus === 'processing'} aria-label={micStatus === 'listening' ? 'Listening' : 'Say it'} title="Say it instead">
+              onClick={() => talk()} disabled={micStatus === 'processing'} aria-label={micStatus === 'listening' ? 'Listening' : 'Say it'} title={t('Say it instead')}>
               {micStatus === 'listening' ? '●' : <Icon name="microphone" />}
             </button>
-            <button className="px-3 py-1.5 shrink-0 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-semibold disabled:opacity-40" disabled={!finnReply.trim()}>Send</button>
+            <button className="px-3 py-1.5 shrink-0 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-semibold disabled:opacity-40" disabled={!finnReply.trim()}>{t('Send')}</button>
           </form>
         )}
         {toast && (
@@ -3653,18 +3663,18 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
       <div className={sideDock ? 'grid grid-flow-col auto-cols-fr gap-1 [&>[role=group]]:contents'
         : 'flex flex-wrap items-center justify-center gap-2'} style={sideDock ? { width: 'calc(68vw - 0.75rem)', marginTop: '0.25rem' } : undefined} data-bubble-avoid>
         <div className={group} role="group" aria-label="Move through the lesson">
-          {ctl('back', 'Back', { onClick: goBack, title: 'Back to the start of this part (again: the part before)' })}
+          {ctl('back', t('Back'), { onClick: goBack, title: 'Back to the start of this part (again: the part before)' })}
           {/* (no Resume while it's the learner's turn: the hands-on box moves the lesson on. Was: a greyed-out ▶ Resume) */}
           {player.status === 'paused'
-            ? !yourTurn && ctl('play', 'Resume', { onClick: resumeLesson })
-            : ctl('pause', 'Pause', { onClick: player.pause, disabled: player.status === 'finished' })}
-          {ctl('next', 'Next', { onClick: () => skipTo(player.nextClip), disabled: !canSkipPart, title: canSkipPart ? 'On to the next part' : 'Once this part has played' })}
-          {SHOW_NEXT_SLIDE && ctl('next', 'Next slide', { onClick: () => skipTo(player.nextSlide, false) })}
+            ? !yourTurn && ctl('play', t('Resume'), { onClick: resumeLesson })
+            : ctl('pause', t('Pause'), { onClick: player.pause, disabled: player.status === 'finished' })}
+          {ctl('next', t('Next'), { onClick: () => skipTo(player.nextClip), disabled: !canSkipPart, title: deck.ui ? t('Next') : canSkipPart ? 'On to the next part' : 'Once this part has played' })}
+          {SHOW_NEXT_SLIDE && ctl('next', t('Next slide'), { onClick: () => skipTo(player.nextSlide, false) })}
         </div>
         <div className={group} role="group" aria-label="Help">
-          {SHOW_REPEAT && ctl('repeat', 'Repeat', { onClick: () => { feel('again'); player.repeat(); } })}
-          {!isStatic && ctl('simpler', 'Simpler words', { onClick: () => handleText('simpler please'), title: 'This part again, said in simpler words' })}
-          {!isStatic && ctl('confused', sideDock ? 'Another way' : 'Show another way', { onClick: () => confused(), title: 'A different slide that explains this part another way' })}
+          {SHOW_REPEAT && ctl('repeat', t('Repeat'), { onClick: () => { feel('again'); player.repeat(); } })}
+          {!isStatic && ctl('simpler', t('Simpler words'), { onClick: () => handleText('simpler please'), title: deck.ui ? t('Simpler words') : 'This part again, said in simpler words' })}
+          {!isStatic && ctl('confused', sideDock ? t('Another way') : t('Show another way'), { onClick: () => confused(), title: deck.ui ? t('Show another way') : 'A different slide that explains this part another way' })}
         </div>
         {/* (static: no asking) */}
         {!isStatic && <div className={group} role="group" aria-label="Ask the professor">
@@ -3678,10 +3688,10 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
             onKeyUp={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); releaseAsk(); } }}
             onContextMenu={(e) => e.preventDefault()}
             disabled={micStatus === 'processing'}
-            aria-label={micStatus === 'listening' ? 'Listening: let go to send' : 'Hold to ask'}
+            aria-label={micStatus === 'listening' ? t('Listening… let go to send') : t('Hold to ask')}
             title="Hold to talk: press, say it, let go"
           >
-            {micStatus === 'listening' ? <>●<span className={label}> Listening… let go to send</span></> : micStatus === 'processing' ? '…' : <><Icon name="microphone" /><span className={label}> Hold to ask</span></>}
+            {micStatus === 'listening' ? <>●<span className={label}> {t('Listening… let go to send')}</span></> : micStatus === 'processing' ? '…' : <><Icon name="microphone" /><span className={label}> {t('Hold to ask')}</span></>}
           </button>
           {holdHint && (
             <span role="status" className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 whitespace-nowrap rounded-lg bg-slate-900/95 px-2.5 py-1 text-xs text-white shadow-lg animate-[fade-in_200ms_ease]">
@@ -3698,11 +3708,11 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
           <input
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
-            placeholder={phonePortrait ? 'Ask a question…' : 'Ask a question, or "next"…'}
+            placeholder={phonePortrait ? t('Ask a question…') : t('Ask a question, or "next"…')}
             maxLength={500}
             className="px-3 py-2 rounded-l-lg bg-white/10 placeholder:text-white/40 text-sm outline-none focus:bg-white/15 w-44 max-sm:w-36"
           />
-          <button className="px-3 py-2 rounded-r-lg bg-cyan-500/80 hover:bg-cyan-500 text-sm font-medium">Send</button>
+          <button className="px-3 py-2 rounded-r-lg bg-cyan-500/80 hover:bg-cyan-500 text-sm font-medium">{t('Send')}</button>
         </form>}
         </div>}
         {cameraOn && !sideDock && (
@@ -3714,13 +3724,13 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
         {/* What they can do (the page before the start, again) */}
         <button className={btn} aria-label="What you can do" title="What you can do in the lesson"
           onClick={() => { const wasPlaying = player.status === 'playing'; if (wasPlaying) player.pause(); setGuideOpen({ wasPlaying }); }}>
-          <Icon name="help" /><span className={label}> Guide</span>
+          <Icon name="help" /><span className={label}> {t('Guide')}</span>
         </button>
         {/* The on/off switches, in one menu (was: five more buttons, so the controls took two rows) */}
         <div className="relative" ref={optionsRef}>
           <button className={`${btn} ${optionsOpen ? 'bg-white/25' : ''}`} onClick={(e) => { const top = e.currentTarget.getBoundingClientRect().top; setOptionsRoom(window.innerWidth >= 640 && window.innerHeight > 500 ? Math.max(160, top - 16) : null); setOptionsOpen((o) => !o); }} aria-expanded={optionsOpen}
-            title="Voice speed, interrupt, camera, classmates, sounds, class chat" aria-label="Options">
-            <Icon name="settings" /><span className={label}> Options</span>
+            title={t('Options')} aria-label={t('Options')} data-options>
+            <Icon name="settings" /><span className={label}> {t('Options')}</span>
             {/* what's on, at a glance */}
             <span className="ml-1.5 text-xs opacity-80">{SHOW_OPTION_ICONS && ([interruptOn && 'microphone', cameraOn && 'camera', classmateOn && 'classmates', soundsOn && 'bell', chatOpen && 'chat-bubble'] as (IconName | false)[]).map((n) => n && <Icon key={n} name={n} className="mr-0.5" />)}{voiceSpeed !== 1 && ` ${voiceSpeed}×`}</span>
           </button>
@@ -3728,12 +3738,12 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
             <div className="absolute bottom-full mb-2 right-0 z-30 w-72 max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-xl bg-slate-900/95 border border-white/15 shadow-2xl p-2 flex flex-col gap-1 max-sm:fixed max-sm:inset-x-2 max-sm:bottom-2 max-sm:mb-0 max-sm:w-auto max-sm:max-h-[80dvh] [@media(max-height:500px)]:fixed [@media(max-height:500px)]:top-2 [@media(max-height:500px)]:bottom-2 [@media(max-height:500px)]:right-2 [@media(max-height:500px)]:mb-0 [@media(max-height:500px)]:max-h-none [@media(max-height:500px)]:z-50 max-sm:z-50" role="menu" data-options-menu style={optionsRoom ? { maxHeight: optionsRoom } : undefined}>
               {/* Voice speed: three steps, not a switch */}
               <div className="px-2.5 pt-1.5 pb-2 border-b border-white/10 mb-1">
-                <span className="block text-sm font-medium" id="speed-label"><Icon name="speaker" /> Voice speed</span>
+                <span className="block text-sm font-medium" id="speed-label"><Icon name="speaker" /> {t('Voice speed')}</span>
                 <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-lg bg-white/10 p-0.5" role="radiogroup" aria-labelledby="speed-label">
                   {VOICE_SPEEDS.map((v) => (
                     <button key={v} role="radio" aria-checked={voiceSpeed === v} onClick={() => chooseSpeed(v)}
                       className={`rounded-md py-1 text-xs leading-tight ${voiceSpeed === v ? 'bg-white text-slate-900 font-semibold' : 'text-white/80 hover:bg-white/10'}`}>
-                      {v < 1 ? 'Slower' : v > 1 ? 'Faster' : 'Normal'}
+                      {v < 1 ? t('Slower') : v > 1 ? t('Faster') : t('Normal')}
                       <span className="block text-[10px] opacity-70">{v}×</span>
                     </button>
                   ))}
@@ -3741,11 +3751,11 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
               </div>
               {/* Volume: how loud every voice is */}
               <div className="px-2.5 pt-1 pb-2.5 border-b border-white/10 mb-1" data-volume>
-                <label className="block text-sm font-medium mb-1.5" htmlFor="lesson-volume">Volume</label>
+                <label className="block text-sm font-medium mb-1.5" htmlFor="lesson-volume">{t('Volume')}</label>
                 <div className="flex items-center gap-2.5">
                   {/* quiet / back to how loud it was */}
                   <button type="button" onClick={() => { if (volume > 0) { lastVolume.current = volume; chooseVolume(0); } else chooseVolume(lastVolume.current || DEFAULT_VOLUME); }}
-                    className="w-8 h-8 shrink-0 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-base" aria-label={volume > 0 ? 'Mute' : 'Unmute'} title={volume > 0 ? 'Mute' : 'Unmute'}>
+                    className="w-8 h-8 shrink-0 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-base" aria-label={volume > 0 ? t('Mute') : t('Unmute')} title={volume > 0 ? t('Mute') : t('Unmute')}>
                     <Icon name={volume === 0 ? 'speaker-off' : volume < 0.5 ? 'speaker-low' : 'speaker'} />
                   </button>
                   <input id="lesson-volume" type="range" min={0} max={100} step={5} value={Math.round(volume * 100)}
@@ -3755,21 +3765,21 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
                 </div>
               </div>
               {([
-                ...(isStatic ? [] : [['microphone', 'Interrupt', 'Talk over the professor any time (uses the microphone)', interruptOn, () => {
+                ...(isStatic ? [] : [['microphone', t('Interrupt'), t('Talk over the professor any time (uses the microphone)'), interruptOn, () => {
                   setInterruptOn((on) => !on);
-                  if (!interruptOn) say('Interrupt on: just start talking and the professor will finish the sentence and listen.');
+                  if (!interruptOn) say(t('Interrupt on: just start talking and the professor will finish the sentence and listen.'));
                 }],
-                ['camera', 'Camera', 'Raise your hand to ask; the professor notices if you look lost or step away. Stays on this device.', cameraOn, () => {
+                ['camera', t('Camera'), t('Raise your hand to ask; the professor notices if you look lost or step away. Stays on this device.'), cameraOn, () => {
                   setCameraOn((on) => !on);
-                  if (!cameraOn) say('Camera on: raise your hand to ask, and the professor notices if you look lost or step away. Nothing leaves your device.');
+                  if (!cameraOn) say(t('Camera on: raise your hand to ask, and the professor notices if you look lost or step away. Nothing leaves your device.'));
                 }]] as const),   // (static: nothing to interrupt or notice)
                 // (not in the study: the group decides)
-                ...(study || isStatic ? [] : [['classmates', 'Classmates', 'Maya, Finn and Leo: they ask questions, and Finn has a go at the hands-on activities', classmateOn, () => setClassmateOn((v) => !v)] as const]),
-                ['bell', 'Sounds', 'Little sounds in the hands-on activities', soundsOn, toggleSounds],
-                ['chat-bubble', 'Class chat', desk ? 'The conversation beside the slide' : 'The latest line under the slide (tap it for the whole chat)', chatOpen, () => setChatOpen((v) => !v)],
+                ...(study || isStatic ? [] : [['classmates', t('Classmates'), t('Maya, Finn and Leo: they ask questions, and Finn has a go at the hands-on activities'), classmateOn, () => setClassmateOn((v) => !v)] as const]),
+                ['bell', t('Sounds'), t('Little sounds in the hands-on activities'), soundsOn, toggleSounds],
+                ['chat-bubble', t('Class chat'), desk ? t('The conversation beside the slide') : t('The latest line under the slide (tap it for the whole chat)'), chatOpen, () => setChatOpen((v) => !v)],
                 ...(easierToSee ? [
-                  ['text-size', 'Larger text', 'Bigger words in the chat, the buttons and the questions', bigText, () => toggleSee('lessonBigText')] as const,
-                  ['contrast', 'High contrast', 'Stronger colours and outlines, easier to see', highContrast, () => toggleSee('lessonHighContrast')] as const,
+                  ['text-size', t('Larger text'), t('Bigger words in the chat, the buttons and the questions'), bigText, () => toggleSee('lessonBigText')] as const,
+                  ['contrast', t('High contrast'), t('Stronger colours and outlines, easier to see'), highContrast, () => toggleSee('lessonHighContrast')] as const,
                 ] : []),
               ] as const).map(([icon, name, hint, on, toggle]) => (
                 <button key={name} role="menuitemcheckbox" aria-checked={on} onClick={toggle}
@@ -3787,21 +3797,21 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
               {easierToSee && (
                 // The keyboard, as keys to look at (was one line: "Keys: Space pause or go on · → next part · …")
                 <div className="px-2.5 pt-2 mt-1 border-t border-white/10" data-keys>
-                  <span className="block text-sm font-medium mb-1.5"><Icon name="keyboard" /> Using the keyboard</span>
+                  <span className="block text-sm font-medium mb-1.5"><Icon name="keyboard" /> {t('Using the keyboard')}</span>
                   <dl className="grid grid-cols-[auto_1fr] items-center gap-x-2.5 gap-y-1.5 text-xs text-white/80">
                     {([
-                      [['Space'], 'Pause, or carry on'],
-                      [['→'], 'Skip ahead a little'],
-                      [['←'], 'Go back a little'],
-                      [['Shift', '→'], 'Next slide'],
-                      [['Tab'], 'Move between buttons'],
+                      [['Space'], t('Pause, or carry on')],
+                      [['→'], t('Skip ahead a little')],
+                      [['←'], t('Go back a little')],
+                      [['Shift', '→'], t('Next slide')],
+                      [['Tab'], t('Move between buttons')],
                     ] as const).map(([keys, what]) => (
                       <Fragment key={what}>
                         <dt className="flex items-center gap-1">
                           {keys.map((k, i) => (
                             <Fragment key={k}>
                               {i > 0 && <span className="text-white/50">+</span>}
-                              <kbd className={`inline-flex items-center justify-center h-6 rounded-md border border-white/30 border-b-2 bg-white/10 px-1.5 font-sans text-[11px] font-semibold text-white ${k === 'Space' ? 'min-w-[4.5rem]' : 'min-w-6'}`}>{k === 'Space' ? <span aria-label="Space bar">space</span> : k}</kbd>
+                              <kbd className={`inline-flex items-center justify-center h-6 rounded-md border border-white/30 border-b-2 bg-white/10 px-1.5 font-sans text-[11px] font-semibold text-white ${k === 'Space' ? 'min-w-[4.5rem]' : 'min-w-6'}`}>{k === 'Space' ? <span>{t('space')}</span> : k}</kbd>
                             </Fragment>
                           ))}
                         </dt>
@@ -3818,7 +3828,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
       {/* (was under the lesson: it led out of the lesson mid-way. Now on the lesson's end screen, and the study's last page) */}
       {SHOW_SOURCES_UNDER_LESSON && (
       <footer className="text-xs text-white/40 [@media(max-height:500px)]:hidden" data-bubble-avoid>
-        <Link href={`/sources?lesson=${encodeURIComponent(deck.lessonId)}`} className="underline hover:text-white/70">View sources</Link>
+        <Link href={`/sources?lesson=${encodeURIComponent(deck.lessonId)}`} className="underline hover:text-white/70">{t('View sources')}</Link>
       </footer>
       )}
 

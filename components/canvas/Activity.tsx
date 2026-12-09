@@ -10,6 +10,7 @@ import { learnerHeaders } from '@/lib/learnerSession';
 import { playSound, type HandsOnSound } from '@/lib/canvas/sounds';
 import Icon from '@/components/Icon';
 import { mathTextOn, typeset } from '@/lib/mathText';
+import { t } from '@/lib/uiText';
 
 /**
  * Words as big as fit their box, between `min` and `max` (% of the slide's height). A card's words were one fixed
@@ -149,7 +150,7 @@ export default function ActivityView({ el, interactive, onDone, hintNonce = 0, s
       {justDone && (
         <div role="status" style={{ position: 'absolute', left: '50%', top: '50%', zIndex: 6, padding: '1.2cqh 2.6cqh', borderRadius: '99cqh', background: '#16a34a',
           color: '#fff', fontSize: '4cqh', fontWeight: 900, boxShadow: '0 1cqh 3cqh rgba(22,163,74,0.45)', animation: 'done-pop 600ms ease both, fade-in 400ms ease 2400ms reverse forwards',
-          pointerEvents: 'none' }}><Icon name="check-mark" /> Nice!</div>
+          pointerEvents: 'none' }}><Icon name="check-mark" /> {t('Nice!')}</div>
       )}
     </div>
   );
@@ -463,7 +464,7 @@ function TypeAnswer({ el, kit }: { el: ActivityElement; kit: Kit }) {
         fetch('/api/tutor/practice', { method: 'POST', headers: learnerHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ kind: 'fresh', question: it.text, answer: it.back ?? '' }) })
           .then((r) => (r.ok ? r.json() : null)).catch(() => null),
       ))).filter((d) => d?.question && d?.answer).map((d) => ({ text: String(d.question), back: String(d.answer) }));
-      if (!made.length) { setFreshNote('No new questions this time. Try again in a moment.'); return; }
+      if (!made.length) { setFreshNote(t('No new questions this time. Try again in a moment.')); return; }
       setFresh(made); setAt(0); setValue(''); setTries(0); setResult(null); setHint(''); setOver(false);
       window.setTimeout(() => input.current?.focus(), 50);
     } finally {
@@ -485,7 +486,7 @@ function TypeAnswer({ el, kit }: { el: ActivityElement; kit: Kit }) {
   const canPractise = kit.live && over && math && (el.items ?? []).some((it) => parseNumber((it.back ?? '').split('|')[0]) !== null);
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '1.8cqh' }} data-type-answer data-practice={fresh ? '' : undefined}>
-      {(items.length > 1 || fresh) && <div style={{ fontSize: '2.4cqh', fontWeight: 700, color: fresh ? '#7c3aed' : '#64748b' }}>{fresh ? 'Practice · ' : ''}{Math.min(at, items.length - 1) + 1} of {items.length}</div>}
+      {(items.length > 1 || fresh) && <div style={{ fontSize: '2.4cqh', fontWeight: 700, color: fresh ? '#7c3aed' : '#64748b' }}>{fresh ? `${t('Practice')} · ` : ''}{t('{n} of {total}', { n: Math.min(at, items.length - 1) + 1, total: items.length })}</div>}
       <FitBox fitKey={item.text} min={3} max={7} style={{ width: '92%', maxHeight: '34%', textAlign: 'center', fontWeight: 800, color: INK, lineHeight: 1.15, overflow: 'hidden' }}>
         {gap ? (() => {
           // the sentence, with the word in its gap once it's right (or shown)
@@ -505,14 +506,14 @@ function TypeAnswer({ el, kit }: { el: ActivityElement; kit: Kit }) {
       ) : (
       <form onSubmit={(e) => { e.preventDefault(); check(); }} style={{ display: 'flex', gap: '1.4cqh', width: '70%', maxWidth: '90cqh' }}>
         <input ref={input} value={value} disabled={!canType || result === 'right' || result === 'shown'} inputMode="text" autoComplete="off"
-          aria-label={`Your answer: ${item.text}`} placeholder="Your answer" data-hint-from=""
+          aria-label={`${t('Your answer')}: ${item.text}`} placeholder={t('Your answer')} data-hint-from=""
           onChange={(e) => { setValue(e.target.value); if (result === 'wrong') setResult(null); kit.touch(); }}
           style={{ flex: 1, minWidth: 0, fontSize: '4.6cqh', fontWeight: 700, textAlign: 'center', padding: '1cqh 1.6cqh', borderRadius: '1.6cqh',
             border: `0.5cqh solid ${color}`, color: INK, background: '#fff', outline: 'none',
             animation: result === 'wrong' ? 'shake 360ms ease' : undefined }} />
         <button type="submit" disabled={!canType || !value.trim() || result === 'right' || result === 'shown'}
           style={{ fontSize: '3.6cqh', fontWeight: 800, padding: '1cqh 2.6cqh', borderRadius: '1.6cqh', background: '#0891b2', color: '#fff', border: 'none',
-            opacity: !canType || !value.trim() || result === 'right' || result === 'shown' ? 0.45 : 1, cursor: 'pointer' }}>Check</button>
+            opacity: !canType || !value.trim() || result === 'right' || result === 'shown' ? 0.45 : 1, cursor: 'pointer' }}>{t('Check')}</button>
       </form>
       )}
       {/* Math keys: the signs a keyboard hides (and the digits, on a touch screen) */}
@@ -525,11 +526,11 @@ function TypeAnswer({ el, kit }: { el: ActivityElement; kit: Kit }) {
         </div>
       )}
       <div role="status" style={{ minHeight: '4.4cqh', fontSize: '3.2cqh', fontWeight: 700, color, display: 'flex', alignItems: 'center', gap: '1.6cqh', flexWrap: 'wrap', justifyContent: 'center' }}>
-        {result === 'right' && <><Icon name="check-mark" /> Right!</>}
-        {result === 'wrong' && <>Not quite. Try again!</>}
-        {result === 'shown' && <>The answer: {typeset(answer)}</>}
+        {result === 'right' && <><Icon name="check-mark" /> {t('Right!')}</>}
+        {result === 'wrong' && <>{t('Not quite. Try again!')}</>}
+        {result === 'shown' && <>{t('The answer: {answer}', { answer: '\u0000' }).split('\u0000')[0]}{typeset(answer)}{t('The answer: {answer}', { answer: '\u0000' }).split('\u0000')[1]}</>}
         {result !== 'right' && result !== 'shown' && tries >= TRIES_BEFORE_SHOW && canType && (
-          <button type="button" onClick={show} style={{ fontSize: '2.8cqh', fontWeight: 700, padding: '0.6cqh 1.8cqh', borderRadius: '99cqh', border: '0.3cqh solid #0891b2', color: '#0891b2', background: '#fff', cursor: 'pointer' }}>Show me</button>
+          <button type="button" onClick={show} style={{ fontSize: '2.8cqh', fontWeight: 700, padding: '0.6cqh 1.8cqh', borderRadius: '99cqh', border: '0.3cqh solid #0891b2', color: '#0891b2', background: '#fff', cursor: 'pointer' }}>{t('Show me')}</button>
         )}
       </div>
       {hint && result === 'wrong' && (
@@ -537,12 +538,12 @@ function TypeAnswer({ el, kit }: { el: ActivityElement; kit: Kit }) {
           <Icon name="lightbulb" /> {typeset(hint)}
         </div>
       )}
-      {fresh && kit.live && <div style={{ fontSize: '2.4cqh', color: '#64748b' }} data-practice-note>The lesson waits here. Press Next when you want to go on.</div>}
+      {fresh && kit.live && <div style={{ fontSize: '2.4cqh', color: '#64748b' }} data-practice-note>{t('The lesson waits here. Press Next when you want to go on.')}</div>}
       {canPractise && (
         <div style={{ display: 'flex', alignItems: 'center', gap: '1.4cqh', flexWrap: 'wrap', justifyContent: 'center' }}>
           <button type="button" onClick={practise} disabled={freshBusy} data-practise
             style={{ fontSize: '2.8cqh', fontWeight: 700, padding: '0.7cqh 2cqh', borderRadius: '99cqh', border: '0.3cqh solid #7c3aed', color: '#6d28d9', background: '#fff', cursor: 'pointer', opacity: freshBusy ? 0.6 : 1 }}>
-            {freshBusy ? 'Making new questions…' : round ? 'Practise again with new numbers' : 'Practise with new numbers'}
+            {freshBusy ? t('Making new questions…') : round ? t('Practise again with new numbers') : t('Practise with new numbers')}
           </button>
           {freshNote && <span style={{ fontSize: '2.4cqh', color: '#64748b' }}>{freshNote}</span>}
         </div>

@@ -34,6 +34,9 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: 'conflict', conflict: { by: current.updatedBy ?? 'someone', at: current.updatedAt ?? null } }, { status: 409 });
     }
     deck.editRev = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    // (taken off the site or not is changed by publishing and "Take it down" only, never by a save: an editor's copy
+    // from before couldn't put it back on the site)
+    deck.closed = current?.closed || undefined;
     const known = (await listLessons()).find((l) => l.id === lesson);
     const lessonWarning = await ensureLesson(known ?? { id: lesson, title: deck.title }, by);
     const warning = await writeDeck(lesson, 'draft', deck, by);

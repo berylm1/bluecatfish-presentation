@@ -28,7 +28,7 @@ function walk(node: any, visit: (s: string) => string | void, key = ''): any {
 async function translateList(list: string[], language: string): Promise<string[]> {
   const out = await chat(
     `You translate the words of a lesson for {{ages}} year olds into ${language}. Natural, simple ${language}, as a good teacher there would say it. ` +
-      'Keep numbers, units, math (3/4, x^2), bullet marks, line breaks and names of people and places as they are. Never add or drop a string. ' +
+      'Keep numbers, units, math (3/4, x^2), bullet marks, line breaks, anything in {curly braces}, and names of people and places as they are. Never add or drop a string. ' +
       `Reply as JSON: {"t":["…"]} with exactly ${list.length} strings, in the same order as the input.`,
     JSON.stringify({ t: list }),
     true,

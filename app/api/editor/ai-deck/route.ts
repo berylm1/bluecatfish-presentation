@@ -38,7 +38,7 @@ export async function POST(req: Request) {
   if (body.syncDraft === true) {
     const ai = await readDeck(lesson, 'ai');
     if (!ai?.slides?.length || !draft || draft.editRev) return NextResponse.json({ ok: true, synced: false });
-    const failed = await writeDeck(lesson, 'draft', { ...ai, source: 'hand', profile: draft.profile ?? ai.profile }, await editorName(req));
+    const failed = await writeDeck(lesson, 'draft', { ...ai, source: 'hand', profile: draft.profile ?? ai.profile, closed: draft.closed }, await editorName(req));
     return NextResponse.json({ ok: true, synced: !failed, warning: failed ?? undefined });
   }
   const plan: TopicPlan[] | undefined = Array.isArray(body.sections)
@@ -55,7 +55,7 @@ export async function POST(req: Request) {
     if (draft?.profile) deck.profile = draft.profile;   // (learners get this deck while nothing is published: its profile with it)
     await writeDeck(lesson, 'ai', deck, 'AI');
     if (body.draft === true && draft && !draft.slides.length) {
-      const failed = await writeDeck(lesson, 'draft', { ...deck, source: 'hand' }, await editorName(req));
+      const failed = await writeDeck(lesson, 'draft', { ...deck, source: 'hand', closed: draft.closed }, await editorName(req));
       if (failed) notes.push(failed);
     }
     return NextResponse.json({ ok: true, slides: deck.slides.length, seconds: Math.round((Date.now() - started) / 1000), notes });

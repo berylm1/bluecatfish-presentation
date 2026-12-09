@@ -5,6 +5,7 @@ import { rateLimit } from '@/lib/rateLimit';
 import { teacherPicture } from '@/lib/canvas/profile';
 import { readDeck } from '@/lib/canvas/store';
 import { coverOf } from '@/lib/canvas/cover';
+import { isEnglish } from '@/lib/uiText';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +23,9 @@ export async function GET(req: Request) {
   const deck = (await readDeck(lesson, 'live').catch(() => null)) ?? (await readDeck(lesson, 'ai').catch(() => null));
   const cover = coverOf({ lessonId: lesson, title: p.title, profile: deck?.profile ?? p, slides: deck?.slides ?? [], cover: deck?.cover });
   return NextResponse.json(
-    { lesson, title: p.title, pitch: p.pitch, about: p.about, teacher: p.teacher.name, picture: teacherPicture(p), cover },
+    { lesson, title: p.title, pitch: p.pitch, about: p.about, teacher: p.teacher.name, picture: teacherPicture(p), cover,
+      // (the start page's words in the lesson's language, lib/uiText.ts)
+      ...(!isEnglish(p.language) && deck?.ui?.language === p.language ? { ui: deck.ui.text } : {}) },
     { headers: { 'Cache-Control': 'public, max-age=60' } },
   );
 }

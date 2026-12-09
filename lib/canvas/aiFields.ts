@@ -3,6 +3,7 @@ import { activityReady, shownWords, spokenText } from './queue';
 import { introBasis, introText, startsTopic } from './intro';
 import { voiceFor } from '@/lib/voice';
 import { currentProfile } from './lessonContext';
+import { isEnglish, uiStringsKey, type UiText } from '@/lib/uiText';
 
 // Save-time AI (step 4): what still needs writing or recording, and how the
 // results are applied. Shared by the server (which does the work) and the
@@ -245,6 +246,16 @@ export function needsConcepts(deck: Deck): boolean {
   return !deck.concepts && deck.slides.length >= 2 && !/^blue-catfish/.test(deck.lessonId);
 }
 
+/**
+ * The lesson page's buttons in the lesson's language (lib/uiText.ts): needed for a lesson not in English with no copy
+ * of the words yet, one in another language, or one made from an older list of them.
+ */
+export function needsUi(deck: Deck): string | null {
+  const language = deck.profile?.language?.trim();
+  if (!language || isEnglish(language)) return null;
+  return deck.ui?.language === language && deck.ui.from === uiStringsKey() ? null : language;
+}
+
 export function needsBank(deck: Deck): string[] {
   if (deck.bank?.off) return [];
   const topics = bankTopics(deck);
@@ -297,6 +308,8 @@ export interface Todo {
   pictures: number;
   /** The idea map, never drafted */
   concepts: number;
+  /** The lesson page's buttons, in the lesson's language */
+  ui: number;
   topics: number;
   say: number;
   plain: number;
@@ -304,7 +317,7 @@ export interface Todo {
 }
 
 export function countTodo(deck: Deck): Todo {
-  const t: Todo = { helpers: 0, pointers: 0, intros: 0, captions: 0, answers: 0, quiz: needsQuiz(deck) ? 1 : 0, order: needsOrderCheck(deck) ? 1 : 0, bank: needsBank(deck).length, concepts: needsConcepts(deck) ? 1 : 0, pictures: deck.slides.filter((sl) => needsPictureCheck(deck, sl)).length, topics: 0, say: 0, plain: 0, audio: 0 };
+  const t: Todo = { helpers: 0, pointers: 0, intros: 0, captions: 0, answers: 0, quiz: needsQuiz(deck) ? 1 : 0, order: needsOrderCheck(deck) ? 1 : 0, bank: needsBank(deck).length, concepts: needsConcepts(deck) ? 1 : 0, ui: needsUi(deck) ? 1 : 0, pictures: deck.slides.filter((sl) => needsPictureCheck(deck, sl)).length, topics: 0, say: 0, plain: 0, audio: 0 };
   // The bank's answer slides speak (no plain versions: they're answers)
   for (const { el } of bankElements(deck)) {
     if (needsSay(el)) t.say++;
@@ -337,7 +350,7 @@ export function countTodo(deck: Deck): Todo {
   return t;
 }
 
-export const todoTotal = (t: Todo) => t.helpers + t.pointers + t.intros + t.captions + t.answers + t.quiz + t.order + t.bank + t.concepts + t.pictures + t.topics + t.say + t.plain + t.audio;
+export const todoTotal = (t: Todo) => t.helpers + t.pointers + t.intros + t.captions + t.answers + t.quiz + t.order + t.bank + t.concepts + t.ui + t.pictures + t.topics + t.say + t.plain + t.audio;
 
 /* -------------------------------------------------------- applying */
 
@@ -355,6 +368,8 @@ export type Patch =
   | { slideId: ''; kind: 'quiz'; from: string; prev: string; questions: QuizQuestion[] }
   /** The idea map, for a lesson that had none */
   | { slideId: ''; kind: 'concepts'; concepts: DeckConcepts }
+  /** The lesson page's buttons, in the lesson's language */
+  | { slideId: ''; kind: 'ui'; ui: UiText }
   /** The story-order check's suggestions, for the lesson as it was (`from`, orderBasis) */
   | { slideId: ''; kind: 'order'; from: string; at: string; why?: string; moves: OrderMove[] }
   /** The picture check of a slide as it was (`from`, pictureBasis): the pictures it suggests, or none */
@@ -381,6 +396,11 @@ export function applyPatches(deck: Deck, patches: Patch[]): number {
         deck.quiz = { questions: structuredClone(p.questions), from: p.from };
         applied++;
       }
+      continue;
+    }
+    if (p.kind === 'ui') {
+      // (still the lesson's language: it may have been changed meanwhile)
+      if (deck.profile?.language?.trim() === p.ui.language) { deck.ui = structuredClone(p.ui); applied++; }
       continue;
     }
     if (p.kind === 'concepts') {

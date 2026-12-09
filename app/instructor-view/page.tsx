@@ -201,7 +201,7 @@ export default function InstructorView() {
         </section>
 
         <p className="mt-6 text-xs text-slate-400">
-          Read-only over Supabase (service role, server-side). Frames never leave the learner's browser — only counters and state labels are stored.
+          Read-only over Supabase (service role, server-side). Frames never leave the learner&apos;s browser — only counters and state labels are stored.
         </p>
       </div>
     </main>
