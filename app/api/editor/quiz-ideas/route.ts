@@ -35,7 +35,7 @@ export async function POST(req: Request) {
   try {
     const deck = (await readDeck(lesson, 'draft')) ?? (await readDeck(lesson, 'live'));
     // (the quiz switched off for every lesson: only answers from before; the editor says so)
-    const quizOn = SHOW_END_QUIZ && !deck?.quiz?.off;
+    const quizOn = SHOW_END_QUIZ && !/^blue-catfish/.test(lesson) && !deck?.quiz?.off;
     if (!deck?.slides?.length) return NextResponse.json({ ideas: [], answers: 0, by: 'topics', quizOn });
     // The ideas: the concept map's, else the topics (each at its first slide)
     const concepts = (deck.concepts?.ideas ?? []).filter((c) => c?.id && c.name?.trim() && deck.slides.some((s) => s.id === c.slide));

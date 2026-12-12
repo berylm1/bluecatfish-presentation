@@ -54,9 +54,10 @@ export const ADAPTIVE_SECTION_CHECK = true;
 export const HARDEST_FROM_METER = true;
 // The recap's text on the end screen: off, the achievements are there instead (the professor says the recap)
 export const SHOW_RECAP_ON_END = false;
-// The lesson on its own (not the study): its short quiz at the end (off: straight to the end screen, with the badge and
-// "3 things to tell your family" there instead)
-export const SHOW_END_QUIZ = false;
+// The lesson on its own (not the study): its short quiz at the end, with an obvious "Skip the quiz" (then the end screen,
+// with the badge and "3 things to tell your family"). A lesson can switch its own off (the editor: End-of-lesson quiz).
+// Not in Blue Catfish (it stays as it was). false: straight to the end screen
+export const SHOW_END_QUIZ = true;
 // The spoken ending: false = the quick one (what they covered, their achievements, "Marine out!"); true = the old long recap
 export const SPOKEN_FULL_RECAP = false;
 

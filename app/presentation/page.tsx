@@ -2950,7 +2950,8 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
 
   // The end, first: the quiz (if the lesson has one, and it hasn't been done or skipped this time through)
   // (not in the study: its own quizzes come after the lesson, and this one would show answers to them)
-  const quizPool = !study && SHOW_END_QUIZ && deck.quiz && !deck.quiz.off && deck.quiz.questions.length >= QUIZ_ASKED ? deck.quiz.questions : null;
+  // (not in Blue Catfish: it stays as it was)
+  const quizPool = !study && SHOW_END_QUIZ && !/^blue-catfish/.test(deck.lessonId) && deck.quiz && !deck.quiz.off && deck.quiz.questions.length >= QUIZ_ASKED ? deck.quiz.questions : null;
   useEffect(() => {
     if (player.status !== 'finished' || !quizPool) return;
     setQuiz((q) => (q.state === 'waiting' ? { state: 'asking', questions: pickQuiz(quizPool, QUIZ_ASKED), right: 0 } : q));

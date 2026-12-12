@@ -4,11 +4,13 @@ import Icon from '@/components/Icon';
 
 import { useEffect, useRef, useState } from 'react';
 import type { QuizQuestion } from '@/lib/canvas/types';
+import { t } from '@/lib/uiText';
 
 /**
  * The end-of-lesson quiz: a few questions (already picked at random and their choices
  * shuffled), one at a time. Professor Marine reads each question and says whether the
- * pick was right; a tap (or 1–4) answers. "Skip quiz" is there, quietly, the whole time.
+ * pick was right; a tap (or 1–4) answers. "Skip the quiz" is there the whole time, easy to see (and Esc).
+ * Its words are the lesson's language's (lib/uiText.ts).
  */
 export default function Quiz({ questions, width, say, onAnswer, onDone, onSkip }: {
   questions: QuizQuestion[];
@@ -31,7 +33,7 @@ export default function Quiz({ questions, width, say, onAnswer, onDone, onSkip }
   // each question read out (the first after a word about the quiz)
   useEffect(() => {
     if (!q) return;
-    sayRef.current(at === 0 ? `Quick quiz! ${questions.length} questions, then we're done. ${q.q}` : q.q);
+    sayRef.current(at === 0 ? `${t("Quick quiz! {n} questions, then we're done.", { n: questions.length })} ${q.q}` : q.q);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at]);
 
@@ -42,7 +44,7 @@ export default function Quiz({ questions, width, say, onAnswer, onDone, onSkip }
     if (ok) setRight((n) => n + 1);
     onAnswer?.(at, ok);
     // ("The answer is: …", not "It's …": a choice can start with a capital, like "For fishing")
-    sayRef.current(ok ? pickOne(RIGHT) : `Not quite. The answer is: ${q.choices[q.answer]}.${q.why ? ` ${q.why}` : ''}`);
+    sayRef.current(ok ? t(pickOne([...RIGHT])) : `${t('Not quite. The answer is: {answer}.', { answer: q.choices[q.answer] })}${q.why ? ` ${q.why}` : ''}`);
   };
   const next = () => {
     if (picked === null) return;
@@ -54,6 +56,8 @@ export default function Quiz({ questions, width, say, onAnswer, onDone, onSkip }
   // 1–4 (or A–D) answers; Enter goes on
   const keys = useRef({ pick, next });
   keys.current = { pick, next };
+  const skipRef = useRef(onSkip);
+  skipRef.current = onSkip;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -61,6 +65,7 @@ export default function Quiz({ questions, width, say, onAnswer, onDone, onSkip }
       const k = '1234'.indexOf(e.key) >= 0 ? '1234'.indexOf(e.key) : 'abcd'.indexOf(e.key.toLowerCase());
       if (k >= 0 && k < (q?.choices.length ?? 0)) { e.preventDefault(); keys.current.pick(k); }
       else if (e.key === 'Enter') { e.preventDefault(); keys.current.next(); }
+      else if (e.key === 'Escape') { e.preventDefault(); skipRef.current(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -71,13 +76,16 @@ export default function Quiz({ questions, width, say, onAnswer, onDone, onSkip }
     <div className="relative flex flex-col justify-center gap-3 sm:gap-4 bg-gradient-to-b from-cyan-50 to-white text-slate-900 rounded-2xl p-5 sm:p-8 max-sm:!aspect-auto [@media(max-height:500px)]:!aspect-auto [@media(max-height:500px)]:p-4"
       style={{ width, aspectRatio: '16 / 9' }} data-quiz role="region" aria-label="Quiz">
       <div className="flex items-center gap-3 text-sm whitespace-nowrap">
-        <span className="font-semibold text-cyan-800"><Icon name="help" /> Quick quiz</span>
-        <span className="text-slate-500"><span className="max-sm:hidden">Question </span>{at + 1} of {questions.length}</span>
+        <span className="font-semibold text-cyan-800"><Icon name="help" /> {t('Quick quiz')}</span>
+        <span className="text-slate-500">{t('{n} of {total}', { n: at + 1, total: questions.length })}</span>
         <span className="flex gap-1 max-sm:hidden" aria-hidden>
           {questions.map((_, i) => <span key={i} className={`w-5 h-1.5 rounded-full ${i < at || (i === at && picked !== null) ? 'bg-cyan-500' : i === at ? 'bg-cyan-300' : 'bg-slate-200'}`} />)}
         </span>
-        {/* quietly there: it's a quiz, not a test */}
-        <button onClick={onSkip} className="ml-auto text-xs text-slate-400 hover:text-slate-600 underline">Skip quiz</button>
+        {/* easy to see, the whole time: it's a quiz, not a test (was a small grey link) */}
+        <button onClick={onSkip} title={t('Skip the quiz')} data-quiz-skip data-run-on
+          className="ml-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-full border-2 border-slate-300 bg-white hover:bg-slate-50 hover:border-slate-400 text-sm font-semibold text-slate-700 shadow-sm">
+          {t('Skip the quiz')} <Icon name="chevron-right" size={14} />
+        </button>
       </div>
       <h3 key={at} className="text-xl sm:text-2xl font-bold leading-snug animate-[pop-in_350ms_ease-out_both]">{q.q}</h3>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
@@ -101,10 +109,10 @@ export default function Quiz({ questions, width, say, onAnswer, onDone, onSkip }
       {picked !== null && (
         <div className="flex flex-wrap items-center gap-3 animate-[pop-in_300ms_ease-out_both]" role="status">
           <p className={`flex-1 min-w-[12rem] text-sm sm:text-base ${picked === q.answer ? 'text-emerald-700 font-semibold' : 'text-slate-700'}`}>
-            {picked === q.answer ? <><Icon name="check-mark" /> That’s right!</> : <>Not quite. The answer is: <b>{q.choices[q.answer]}</b>.{q.why ? ` ${q.why}` : ''}</>}
+            {picked === q.answer ? <><Icon name="check-mark" /> {t('That’s right!')}</> : <>{t('Not quite. The answer is:')} <b>{q.choices[q.answer]}</b>.{q.why ? ` ${q.why}` : ''}</>}
           </p>
           <button onClick={next} className="px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 font-semibold" autoFocus>
-            {last ? 'See how you did →' : 'Next question →'}
+            {last ? t('See how you did →') : t('Next question →')}
           </button>
         </div>
       )}
@@ -112,7 +120,7 @@ export default function Quiz({ questions, width, say, onAnswer, onDone, onSkip }
   );
 }
 
-const RIGHT = ["That's right!", 'Yes, exactly!', 'You got it!', 'Correct!'];
+const RIGHT = ["That's right!", 'Yes, exactly!', 'You got it!', 'Correct!'] as const;
 const pickOne = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
 
 /** QUIZ_ASKED questions from the pool, in random order, each with its choices shuffled (the answer index follows). */

@@ -67,6 +67,9 @@ export const UI_STRINGS = [
   'See that part a different way?', 'No, keep going', 'Or say it: “yes” or “no”', 'Listening', 'Or say it',
   'Tell me more', 'Go ahead: say it or type it', 'Anything else?', 'Ask another', 'Go on', 'View sources',
   '1 line', '{n} lines', '+{n} earlier',
+  // The end-of-lesson quiz
+  'Quick quiz', 'Skip the quiz', "Quick quiz! {n} questions, then we're done.", "That's right!", 'Yes, exactly!', 'You got it!', 'Correct!',
+  'Not quite. The answer is: {answer}.', 'Not quite. The answer is:', 'That’s right!', 'See how you did →', 'Next question →',
   // A guiding question before the answer
   'Your turn: what do you think?', 'Just tell me',
   // Simpler words that stick
