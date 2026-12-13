@@ -11,6 +11,8 @@ import type { ImportedDeck } from '@/lib/canvas/pptx';
  *   2. its pictures, made smaller and uploaded to its library one by one (app/api/image-Ingest: each one checked for a
  *      children's lesson and described; one that can't be used is left out)
  *   3. its slides: the AI plans its details and topics, writes what the teacher says, adds a hands-on slide per topic
+ *   4. "Make the slides livelier" (on unless unticked): each slide, a few at a time, gets a picture if it has none and is
+ *      written again with short words, a drawn visual where it helps and the teacher explaining more; then all saved at once
  * The editor then opens it; Save does the rest (voices, the classmates' questions, the quiz).
  */
 
@@ -49,6 +51,7 @@ export default function ImportSlides({ onBack, onCreated }: {
   const [deck, setDeck] = useState<(ImportedDeck & { file: string }) | null>(null);
   const [title, setTitle] = useState('');
   const [ages, setAges] = useState('');
+  const [livelier, setLivelier] = useState(true);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
@@ -116,6 +119,33 @@ export default function ImportSlides({ onBack, onCreated }: {
         notes: s.notes,
       }));
       const made = await post({ lesson: lesson.id, slides, ages: /^\d{1,2}-\d{1,2}$/.test(ages) ? ages : '' });
+      // 4. Livelier slides: 4 at a time; one that can't be done stays as it came from the PowerPoint
+      const plain: string[] = livelier && Array.isArray(made.plain) ? made.plain.filter((x: unknown) => typeof x === 'string') : [];
+      if (plain.length) {
+        const done: unknown[] = [];
+        let next = 0, finished = 0, failed = 0;
+        setBusy(`Making the slides livelier (0 of ${plain.length}): short words, a picture or drawing, and the teacher explaining more. A few minutes…`);
+        const worker = async () => {
+          while (next < plain.length) {
+            const sid = plain[next++];
+            try {
+              const res = await fetch('/api/editor/import-slides', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lesson: lesson.id, liven: sid }), signal: AbortSignal.timeout(130_000) });
+              const d = await res.json().catch(() => ({}));
+              if (res.ok && d.slide && !/^Left as it was/.test(String(d.note ?? ''))) done.push(d.slide); else failed++;
+            } catch {
+              failed++;
+            }
+            finished++;
+            setBusy(`Making the slides livelier (${finished} of ${plain.length}): short words, a picture or drawing, and the teacher explaining more. A few minutes…`);
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(4, plain.length) }, worker));
+        if (done.length) {
+          setBusy('Saving the livelier slides…');
+          await post({ lesson: lesson.id, livened: done });
+        }
+        if (failed) notes.push(`${failed} slide${failed === 1 ? ' was' : 's were'} left as in the PowerPoint (use Rewrite on ${failed === 1 ? 'it' : 'them'} to try again).`);
+      }
       onCreated(made.lesson ?? lesson, [...notes, ...(Array.isArray(made.notes) ? made.notes : []),
         'Save the lesson to record the teacher’s voice and make the classmates’ questions, the quiz and the helpers.']);
     } catch (e) {
@@ -157,6 +187,10 @@ export default function ImportSlides({ onBack, onCreated }: {
           <input className={box} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
           <label className={lbl}>Ages (optional: left empty, the AI works it out from the slides)</label>
           <input className={`${box} w-40`} value={ages} onChange={(e) => setAges(e.target.value.replace(/[^\d-]/g, '').slice(0, 5))} placeholder="e.g. 8-12" />
+          <label className="mt-4 flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
+            <input type="checkbox" className="mt-1" checked={livelier} onChange={(e) => setLivelier(e.target.checked)} data-import-livelier />
+            <span><b>Make the slides livelier</b>: short words on each slide, a picture or drawing where it helps, and the teacher explaining more (a few minutes more). Untick to keep your slides as they are.</span>
+          </label>
           <ul className="mt-4 max-h-40 overflow-y-auto text-xs text-slate-600 border border-slate-200 rounded-lg divide-y">
             {deck.slides.map((s, i) => (
               <li key={i} className="px-2 py-1 truncate">{i + 1}. {s.texts.find((t) => t.title)?.text ?? s.texts[0]?.text ?? '(pictures)'}{s.notes ? ' · notes' : ''}</li>
