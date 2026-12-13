@@ -122,27 +122,30 @@ export default function ImportSlides({ onBack, onCreated }: {
       // 4. Livelier slides: 4 at a time; one that can't be done stays as it came from the PowerPoint
       const plain: string[] = livelier && Array.isArray(made.plain) ? made.plain.filter((x: unknown) => typeof x === 'string') : [];
       if (plain.length) {
-        const done: unknown[] = [];
-        let next = 0, finished = 0, failed = 0;
-        setBusy(`Making the slides livelier (0 of ${plain.length}): short words, a picture or drawing, and the teacher explaining more. A few minutes…`);
-        const worker = async () => {
-          while (next < plain.length) {
-            const sid = plain[next++];
-            try {
-              const res = await fetch('/api/editor/import-slides', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lesson: lesson.id, liven: sid }), signal: AbortSignal.timeout(130_000) });
-              const d = await res.json().catch(() => ({}));
-              if (res.ok && d.slide && !/^Left as it was/.test(String(d.note ?? ''))) done.push(d.slide); else failed++;
-            } catch {
-              failed++;
-            }
-            finished++;
-            setBusy(`Making the slides livelier (${finished} of ${plain.length}): short words, a picture or drawing, and the teacher explaining more. A few minutes…`);
-          }
+        const done = new Map<string, any>();
+        const pics = (sl: any): string[] => (Array.isArray(sl?.elements) ? sl.elements : []).flatMap((e: any) => (e?.type === 'image' && typeof e.src === 'string' ? [e.src] : []));
+        const usedBy = (except: string) => [...done].flatMap(([k, sl]) => (k === except ? [] : pics(sl)));
+        let next = 0, finished = 0;
+        const say = () => setBusy(`Making the slides livelier (${finished} of ${plain.length}): short words, a picture or drawing, and the teacher explaining more. A few minutes…`);
+        const liven = async (sid: string) => {
+          try {
+            const res = await fetch('/api/editor/import-slides', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lesson: lesson.id, liven: sid, exclude: usedBy(sid) }), signal: AbortSignal.timeout(130_000) });
+            const d = await res.json().catch(() => ({}));
+            if (res.ok && d.slide && !/^Left as it was/.test(String(d.note ?? ''))) done.set(sid, d.slide);
+          } catch { /* (stays as it came) */ }
         };
-        await Promise.all(Array.from({ length: Math.min(4, plain.length) }, worker));
-        if (done.length) {
+        say();
+        await Promise.all(Array.from({ length: Math.min(4, plain.length) }, async () => {
+          while (next < plain.length) { await liven(plain[next++]); finished++; say(); }
+        }));
+        // Two slides done at the same moment can pick the same picture: the later one is made again, without it (once)
+        const seen = new Set<string>();
+        const twice = plain.filter((sid) => { const p = pics(done.get(sid)); const dup = p.some((u) => seen.has(u)); p.forEach((u) => seen.add(u)); return dup; });
+        for (const sid of twice) { setBusy('Making the slides livelier: a different picture for a slide that had the same one as another…'); await liven(sid); }
+        const failed = plain.length - done.size;
+        if (done.size) {
           setBusy('Saving the livelier slides…');
-          await post({ lesson: lesson.id, livened: done });
+          await post({ lesson: lesson.id, livened: [...done.values()] });
         }
         if (failed) notes.push(`${failed} slide${failed === 1 ? ' was' : 's were'} left as in the PowerPoint (use Rewrite on ${failed === 1 ? 'it' : 'them'} to try again).`);
       }
