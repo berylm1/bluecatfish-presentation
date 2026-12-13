@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compact, safeUrl, sanitizeDeck } from '@/lib/canvas/sanitize';
+import { compact, safeUrl, sanitizeDeck, shortText } from '@/lib/canvas/sanitize';
 import type { ActivityElement, ChartElement, DiagramElement, ImageElement, TextElement } from '@/lib/canvas/types';
 
 // Every lesson saved from the editor goes through sanitizeDeck: only known fields, sizes capped, nothing that runs
@@ -72,5 +72,15 @@ describe('questions the editor dealt with (Learner stats)', () => {
   });
   it('none: not in the lesson', () => {
     expect(sanitizeDeck({ title: 'T', slides: [{ id: 's1', elements: [] }] }, 'test-lesson', 'hand').questionsHandled).toBeUndefined();
+  });
+});
+
+describe('shortText', () => {
+  it('leaves short text alone and cuts long text at a word', () => {
+    expect(shortText('Cloud droplets join together', 60)).toBe('Cloud droplets join together');
+    const cut = shortText('Air temperature affects whether they fall as rain, snow, sleet or hail', 60)!;
+    expect(cut).toBe('Air temperature affects whether they fall as rain, snow…');
+    expect(cut.length).toBeLessThanOrEqual(60);
+    expect(shortText(cut, 60)).toBe(cut);   // (the same again on the next save)
   });
 });

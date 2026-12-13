@@ -32,8 +32,8 @@ export const MATH_VISUALS_GUIDE = `
 
 export const ACTIVITY_GUIDE = `Hands-on box (the learner DOES something with what the slide teaches; the lesson waits until it's done):
 {"type":"activity","kind":"...","prompt":"what to do, under 9 words", x,y,w,h, "say": "20-40 words starting with 'Your turn': why, and exactly what to do (never the answers)"}
-- sort: "groups":["Native","Invader"], "items":[{"text":"Blue crab","group":0},{"text":"Blue catfish","group":1}]  (2-4 groups, 3-8 items; group = index)
-- order: "items":[{"text":"first step"},{"text":"second step"}, ...]  (3-6 steps in the RIGHT order; they're shuffled for the learner)
+- sort: "groups":["Native","Invader"], "items":[{"text":"Blue crab","group":0},{"text":"Blue catfish","group":1}]  (2-4 groups, 3-8 items, each under 50 characters; group = index)
+- order: "items":[{"text":"first step"},{"text":"second step"}, ...]  (3-6 steps in the RIGHT order, each under 50 characters; they're shuffled for the learner)
 - cards: "items":[{"text":"Guess: how heavy?","back":"Over 100 pounds!"}, ...]  (2-6 cards: a question or guess on the front, under 70 characters, the answer on the back)
 - hotspots: "image":"img2", "items":[{"text":"Whiskers","back":"They taste the water","x":12,"y":60}, ...]  (a picture from AVAILABLE IMAGES; 2-5 spots, x/y = % of the picture)
 - slider: "slider":{"label":"Age","unit":"years","min":0,"max":20,"stops":[{"at":0,"text":"Hand-sized","scale":0.4},{"at":10,"text":"As long as your arm","scale":1}]}, optional "image" that grows with "scale" (2-6 stops)
