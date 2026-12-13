@@ -128,7 +128,7 @@ export async function POST(req: Request) {
         const mine = (await imagesFor(`${slide.topic ?? ''} ${words}`.slice(0, 500), 6).catch(() => []))
           .find((i) => /^https:\/\//.test(i.url) && !taken.has(i.url) && !hasWords(i.description ?? '') && (i.score ?? 0) >= 0.45);
         const pic = mine ? { url: mine.url, description: mine.description, credit: mine.credit, creditUrl: mine.creditUrl }
-          : (await findSlidePicture({ kb: profile.knowledgeBases[0] ?? id, about: `${profile.title}: ${profile.about}`, slideWords: words, topic: slide.topic, deadline: start + 45_000 })).added;
+          : (await findSlidePicture({ kb: profile.knowledgeBases[0] ?? id, about: `${profile.title}: ${profile.about}`, slideWords: words, topic: slide.topic, deadline: start + 60_000 })).added;
         if (pic) {
           found = mine ? 'a picture from the lesson’s own' : 'a free picture';
           start0 = { ...slide, elements: [...slide.elements, { id: `${slide.id}-pic`, type: 'image', src: pic.url, alt: pic.description.slice(0, 300), fit: 'contain', x: 54, y: 18, w: 42, h: 64,

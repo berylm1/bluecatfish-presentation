@@ -284,9 +284,13 @@ export async function findSlidePicture(opts: { kb: string; about: string; slideW
   }
   if (!queries.length) return { added: null, note: 'The AI didn’t find anything on this slide that a picture would help with.' };
   let tried = 0;
-  for (const q of queries) {
+  // (a search can be too narrow, "volcano cutaway illustration": then fewer words, "volcano cutaway", "volcano"; at most 5 searches)
+  const searches = [...new Set([...queries, ...queries.flatMap((q) => { const w = q.split(' '); return [...(w.length > 2 ? [w.slice(0, 2).join(' ')] : []), ...(w.length > 1 ? [w[0]] : [])]; })])]
+    .filter((q) => q.length > 2).slice(0, 5);
+  for (const q of searches) {
     if (Date.now() > deadline - 25_000) break;
     const found = await searchOpenPictures(q, 4).catch(() => [] as OpenPicture[]);
+    if (!found.length) continue;
     for (const pic of found.slice(0, 3)) {
       if (Date.now() > deadline - 12_000) break;
       tried++;
