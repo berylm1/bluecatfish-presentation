@@ -54,9 +54,10 @@ export const ADAPTIVE_SECTION_CHECK = true;
 export const HARDEST_FROM_METER = true;
 // The recap's text on the end screen: off, the achievements are there instead (the professor says the recap)
 export const SHOW_RECAP_ON_END = false;
-// The lesson on its own (not the study): its short quiz at the end (off: straight to the end screen, with the badge and
-// "3 things to tell your family" there instead)
-export const SHOW_END_QUIZ = false;
+// The lesson on its own (not the study): its short quiz at the end, with an obvious "Skip the quiz" (then the end screen,
+// with the badge and "3 things to tell your family"). A lesson can switch its own off (the editor: End-of-lesson quiz).
+// Not in Blue Catfish (it stays as it was). false: straight to the end screen
+export const SHOW_END_QUIZ = true;
 // The spoken ending: false = the quick one (what they covered, their achievements, "Marine out!"); true = the old long recap
 export const SPOKEN_FULL_RECAP = false;
 
@@ -105,6 +106,37 @@ export const FINN_WAIT_MS = 30_000;       // no answer for this long: the profes
 // [study] Finn remembers the mix-ups the learner caught, and owns up to one later ("I won't mix up ___ again!"),
 // at most once a lesson. false: he never brings them up
 export const FINN_REMEMBERS = true;
+// Explain it to Finn: at the end of a topic, Finn asks the learner to explain one of its ideas to him (Deck.concepts).
+// The AI checks what they say against the idea: Finn says what clicked, or asks once about the missing piece, and the
+// professor fills in what's still missing. Never in the static version or the study, and only with the classmates on.
+// false: never, in any lesson. A lesson can switch it off on its own (the editor's Lesson panel: explainToFinn; off
+// for Blue Catfish unless switched on there).
+export const EXPLAIN_TO_FINN = true;
+export const EXPLAIN_MAX = 2;             // at most this many times a lesson (from its 2nd topic, every other topic at most)
+export const EXPLAIN_WAIT_MS = 90_000;    // no answer for this long: as "not sure" (the professor explains it)
+// Simpler words that stick: after a learner asks for simpler words this many times, the rest of the lesson is said in
+// its simpler words (each part's plain version) and the professor answers simply too. A small "Always simpler" switch
+// under Simpler words turns it off (and on again). Not in Blue Catfish. false: never (each "simpler please" is for that part only, as before)
+export const SIMPLER_STICKS = true;
+export const SIMPLER_STICKS_AFTER = 2;
+// Ask in your own language: a learner who asks in another language than the lesson's (a whole sentence) gets the
+// professor's answer in that language; the lesson stays in its own. A lesson can switch it off (Lesson panel). false: never
+export const ASK_IN_OWN_LANGUAGE = true;
+// A guiding question before the answer: when a learner asks something they could work out from what the lesson has
+// taught (a "why" or "how"; the AI decides), the professor first asks one small question to get them thinking, waits
+// for them, then answers, building on what they said. "Just tell me" (a button) always gets the answer. Never in the
+// static version or the study, nor for a learner who's struggling or in the middle of a hands-on box. A lesson can
+// switch it off (Lesson panel). false: never
+export const GUIDING_QUESTIONS = true;
+export const GUIDE_MAX = 3;               // at most this many times a lesson
+export const GUIDE_GAP_MS = 120_000;      // and this long apart
+export const GUIDE_WAIT_MS = 45_000;      // the learner says nothing for this long: the professor answers
+// A worked example after a hands-on box a learner was really stuck on (not one wrong move: wrong on 2 or more of its
+// items with 3 or more mistakes, or one item wrong 3 times): once it's done, the professor walks through the item they
+// got wrong most, step by step, on a board drawn for it. Once a box, WORKED_MAX a lesson. Never in the static version
+// or the study. A lesson can switch it off (Lesson panel). false: never (the box just moves on, as before)
+export const WORKED_EXAMPLES = true;
+export const WORKED_MAX = 2;
 
 /* ------------------------------------------------------------------ the study's pages */
 // The study is open: the home page's Start goes to it (consent, quizzes, survey), and /study and /study2 run.
@@ -119,3 +151,8 @@ export const SHOW_QR = false;
 // "Learn more: <one link>" on the family card at the end. Off: a lesson has several sources, and one of them singled
 // out didn't feel right; the end screen's link to all of them (the sources page) is there instead
 export const SHOW_LEARN_MORE = false;
+
+/* ------------------------------------------------------------------ the editor */
+// Learner stats, "What learners asked": a question shows once this many DIFFERENT learners asked it on a slide
+// (in their own words: the AI groups same-meaning ones; lib/canvas/askedQuestions.ts)
+export const QUESTION_GROUP_MIN = 3;

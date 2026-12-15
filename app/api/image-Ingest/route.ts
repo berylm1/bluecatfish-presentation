@@ -11,7 +11,12 @@ import { EXTENSION, sniffPicture, suitablePicture } from "@/lib/imageCheck";
 
 const supabase = lazySupabaseAdmin();   // created on first use, so the build doesn't need env vars
 
-async function describeImage(imageUrl: string): Promise<string> {
+// The themes a picture is related to in its description: the blue catfish lesson's, as they always were; any other
+// lesson's in general terms (was: every lesson's pictures were related to "the fish itself… cooking and eating it")
+const BLUE_CATFISH_THEMES = "the fish itself, its size or biology, the native species it preys on, its ecosystem impact, commercial harvesting, cooking and eating it, or human response";
+const GENERAL_THEMES = "the people, places, things, events or ideas the lesson teaches about";
+
+async function describeImage(imageUrl: string, themes = BLUE_CATFISH_THEMES): Promise<string> {
   const res = await openai('chat/completions', {
     method: "POST",
     headers: {
@@ -24,7 +29,7 @@ async function describeImage(imageUrl: string): Promise<string> {
       messages: [
         {
           role: "system",
-          content: `Describe this image for a lesson about {{about}}. State factually what is visible — subject, setting, notable details, scale, activity. Then, in the same description, state plainly how this image most likely relates to the lesson's themes: the fish itself, its size or biology, the native species it preys on, its ecosystem impact, commercial harvesting, cooking and eating it, or human response. Use the vocabulary someone would search for when looking for an image about that theme. 3-4 sentences. Describe only what you can see; when stating the likely relevance, keep it to the obvious connection, not speculation about specifics you cannot verify.`,
+          content: `Describe this image for a lesson about {{about}}. State factually what is visible — subject, setting, notable details, scale, activity. Then, in the same description, state plainly how this image most likely relates to the lesson's themes: ${themes}. Use the vocabulary someone would search for when looking for an image about that theme. 3-4 sentences. Describe only what you can see; when stating the likely relevance, keep it to the obvious connection, not speculation about specifics you cannot verify.`,
         },
         {
           role: "user",
@@ -126,7 +131,7 @@ export async function POST(req: Request) {
 
     
     // 3. Get and Embed the description
-    const description = manualDescription ?? await describeImage(url);
+    const description = manualDescription ?? await describeImage(url, kb === "blue-catfish" || /^blue-catfish/.test(lessonId) || !lessonId ? BLUE_CATFISH_THEMES : GENERAL_THEMES);
     if (!description) throw new Error("Could not generate a description for this image");
     
     const embedding = await embed(description);

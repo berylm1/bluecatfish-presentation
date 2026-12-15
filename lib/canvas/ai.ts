@@ -32,6 +32,15 @@ export const STYLE =
   'Upbeat and conversational, like telling a story. A little goofy, with light, dry, ' +
   'playful sarcasm aimed at {{jokesAt}}, never at the learner. Facts must be exactly right.';
 
+/**
+ * Ask in your own language (ASK_IN_OWN_LANGUAGE, lib/settings.ts): the professor's answer to a question asked in another
+ * language than the lesson's is in that language. Added to the answer's instructions (app/api/conversational/respond).
+ */
+export const THEIR_LANGUAGE_RULE =
+  'Language: if the learner\'s latest message is clearly written in a language other than the lesson\'s ({{language}}), a whole ' +
+  'sentence and not just a word or a name, reply in the language they wrote in: the same facts, said simply. Keep the lesson\'s ' +
+  'own special words as they are, with a short explanation. Otherwise reply in {{language}}.';
+
 /** A chat request's instructions, with the lesson's language added when it isn't English (anything unreadable: as it was) */
 export function inLessonLanguage(body: string, language = currentProfile().language): string {
   const lang = language?.trim();
@@ -40,7 +49,11 @@ export function inLessonLanguage(body: string, language = currentProfile().langu
     const b = JSON.parse(body);
     const first = b?.messages?.[0];
     if (first?.role !== 'system' || typeof first.content !== 'string') return body;
-    first.content += `\nThe lesson is in ${lang}: write every word a learner will see or hear in ${lang} (JSON keys and ids stay as they are).`;
+    // (an answer that may be in the learner's own language: THEIR_LANGUAGE_RULE says when)
+    const theirs = first.content.includes('reply in the language they wrote in');
+    first.content += theirs
+      ? `\nThe lesson is in ${lang}: write in ${lang}, except a reply to a learner who wrote in another language (the language rule above).`
+      : `\nThe lesson is in ${lang}: write every word a learner will see or hear in ${lang} (JSON keys and ids stay as they are).`;
     return JSON.stringify(b);
   } catch {
     return body;

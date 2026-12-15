@@ -1,6 +1,7 @@
 import type { ActivityElement, ChartElement, CheckedClaim, Deck, DeckChecks, DiagramElement, ImageElement, Slide, SlideElement, TextElement, TextStyle } from './types';
 import { sanitizeProfile } from './profile';
 import { cleanUiText } from '@/lib/uiText';
+import { questionKey } from './askedQuestions';
 
 // Cleans a deck that came from the editor (or an AI) before it's stored:
 // known fields only, numbers kept on the slide, strings capped, and only
@@ -14,6 +15,14 @@ const ACTIVITIES = ['sort', 'order', 'cards', 'hotspots', 'slider', 'answer', 'b
 
 const str = (v: unknown, max: number): string | undefined =>
   typeof v === 'string' && v.trim() ? v.slice(0, max) : undefined;
+/** As str, but a cut ends at a whole word, with "…" (a hands-on card that said "rain, snow, sle"). Already short enough: as it is */
+export const shortText = (v: unknown, max: number): string | undefined => {
+  const t = str(v, Infinity);
+  if (!t || t.length <= max) return t;
+  const cut = t.slice(0, max - 1);
+  const at = cut.lastIndexOf(' ');
+  return `${(at > max * 0.5 ? cut.slice(0, at) : cut).replace(/[\s,;:.\-–—]+$/, '')}…`;
+};
 const num = (v: unknown, min: number, max: number, fallback: number): number =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v * 100) / 100)) : fallback;
 const bool = (v: unknown): true | undefined => (v === true ? true : undefined);
@@ -124,7 +133,7 @@ function element(raw: any, fallbackId: string): SlideElement | null {
     const items = (Array.isArray(raw.items) ? raw.items : []).slice(0, 8)
       .map((it: any) => ({
         // (a typed-answer question can be longer; so can a flip card's front, a question: was cut at 60, mid-word)
-        text: str(it?.text, kind === 'answer' || kind === 'blank' ? 140 : kind === 'cards' ? 110 : 60) ?? '', back: str(it?.back, 160),
+        text: shortText(it?.text, kind === 'answer' || kind === 'blank' ? 140 : kind === 'cards' ? 110 : 60) ?? '', back: str(it?.back, 160),
         group: typeof it?.group === 'number' ? num(Math.round(it.group), 0, Math.max(0, groups.length - 1), 0) : undefined,
         x: typeof it?.x === 'number' ? num(it.x, 0, 100, 50) : undefined,
         y: typeof it?.y === 'number' ? num(it.y, 0, 100, 50) : undefined,
@@ -376,6 +385,9 @@ export function sanitizeDeck(raw: any, lessonId: string, source: Deck['source'])
     cover: raw.cover && typeof raw.cover === 'object' && Array.isArray(raw.cover.elements)
       ? { ...slide(raw.cover, 9999), id: 'cover', helper: undefined, topic: undefined } : undefined,
     closed: raw.closed === true ? true : undefined,
+    questionsHandled: Array.isArray(raw.questionsHandled)
+      ? [...new Set((raw.questionsHandled as unknown[]).filter((q): q is string => typeof q === 'string').map(questionKey).filter((q) => q.length >= 3))].slice(-1000)
+      : undefined,
     ui: raw.ui && typeof raw.ui === 'object' && typeof raw.ui.language === 'string' && tag(raw.ui.from)
       ? { language: raw.ui.language.slice(0, 40), from: raw.ui.from, text: cleanUiText(raw.ui.text) } : undefined,
     source,

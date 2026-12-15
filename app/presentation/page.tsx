@@ -35,11 +35,12 @@ import { lessonText } from '@/lib/canvas/lessonText';
 import type { ActivityMistake, FinnEvent, FinnMove } from '@/components/canvas/Activity';
 import { focusSlide, helperSlide, ownHelper } from '@/lib/canvas/morph';
 import { isIntroId } from '@/lib/canvas/intro';
+import { stuckMistake } from '@/lib/canvas/stuck';
 import { activityReady, shownWords, speakingOrder, spokenText } from '@/lib/canvas/queue';
 import { splitSentences } from '@/components/canvas/useDeckPlayer';
 import { answerBasis, currentAudio, QUIZ_ASKED } from '@/lib/canvas/aiFields';
 import { activePointer } from '@/lib/canvas/laser';
-import type { ActivityElement, BankQuestion, Pointer, QuizQuestion, Slide, SlideElement } from '@/lib/canvas/types';
+import type { ActivityElement, BankQuestion, Concept, Pointer, QuizQuestion, Slide, SlideElement } from '@/lib/canvas/types';
 import { DEFAULT_VOLUME, VOICE_SPEEDS, loadVoiceSpeed, loadVolume, setVoiceSpeed, setVolume, type VoiceSpeed } from '@/lib/voiceSpeed';
 import { lessonLength } from '@/lib/canvas/lessonLength';
 import Quiz, { pickQuiz } from '@/components/canvas/Quiz';
@@ -51,11 +52,11 @@ import {
   MORPH_HELPERS, HELPER_THEN_NEXT, SHORT_ANSWERS, RESUME_AFTER_ANSWER, MORE_WAIT_MS, MORE_WAIT_WITH_MORE_MS, HOLD_MIN_MS, CONFUSED_PAUSE_MS,
   METER_CHECK_IN, CHECK_IN_EVERY_MS, SELF_CHECK, OFFER_AFTER_GOT, ADAPTIVE_SECTION_CHECK, HARDEST_FROM_METER, SHOW_RECAP_ON_END, SPOKEN_FULL_RECAP,
   LIVE_CLASSMATES, LIVE_WORDS_WAIT_MS, SAID_FRESH_MS, FOLLOW_UPS_MAX, FOLLOW_UP_COOLDOWN_MS, REACT_CHANCE, CURIOUS_CHANCE, CONFUSED_CURIOUS,
-  DISCUSSION, DISCUSS_MAX, ROOM_WAIT_MS, HEADS_UP_SOUND, MIX_UP_EVERY, MIX_UP_EVERY_CLEAR, FINN_WAIT_MS, FINN_REMEMBERS, SHOW_END_QUIZ,
-  CLASSMATES_ON_SCREEN, FOLLOW_UP_SAME_MIN, MID_AFTER_ASK_MS, MID_ON_SCREEN_MIN,
+  SIMPLER_STICKS, SIMPLER_STICKS_AFTER, WORKED_EXAMPLES, WORKED_MAX, GUIDING_QUESTIONS, GUIDE_MAX, GUIDE_GAP_MS, GUIDE_WAIT_MS, DISCUSSION, DISCUSS_MAX, ROOM_WAIT_MS, HEADS_UP_SOUND, MIX_UP_EVERY, MIX_UP_EVERY_CLEAR, FINN_WAIT_MS, FINN_REMEMBERS, SHOW_END_QUIZ,
+  CLASSMATES_ON_SCREEN, FOLLOW_UP_SAME_MIN, MID_AFTER_ASK_MS, MID_ON_SCREEN_MIN, EXPLAIN_TO_FINN, EXPLAIN_MAX, EXPLAIN_WAIT_MS,
 } from '@/lib/settings';
 import { FamilyCard, FinnBadge } from '@/components/TakeHome';
-import { BLUE_CATFISH, profileOf, teacherPicture, usesMath, type LessonProfile } from '@/lib/canvas/profile';
+import { BLUE_CATFISH, explainsToFinn, featureOn, profileOf, teacherPicture, usesMath, type LessonProfile } from '@/lib/canvas/profile';
 import { setMathText } from '@/lib/mathText';
 import { isEnglish, setUiText, t, type UiString } from '@/lib/uiText';
 import { ClipAudio } from '@/components/canvas/MathVisuals';
@@ -187,6 +188,59 @@ async function judgeFinn(mistake: string, truth: string, turns: { who: 'professo
     return d ? { kind: d.kind ?? null, complete: d.complete !== false, said: d.said === true, ask: d.ask } : { kind: null, complete: true };
   } catch {
     return { kind: null, complete: true };
+  }
+}
+
+/**
+ * Explain it to Finn: did the learner get the idea across, and what Finn says next (his line: null, a ready-made one).
+ * followup: Finn may still ask once about the missing part. got null: it couldn't be checked (Finn just thanks them)
+ */
+async function judgeExplain(idea: Concept, taught: string, turns: { who: 'finn' | 'learner'; text: string }[], followup: boolean):
+  Promise<{ got: 'yes' | 'partly' | 'no' | null; line: string | null }> {
+  try {
+    const res = await fetch('/api/classmate', {
+      method: 'POST',
+      headers: learnerHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ explain: { idea: { name: idea.name, means: idea.means }, taught, turns, followup } }),
+      signal: AbortSignal.timeout(12000),
+    });
+    const d = res.ok ? await res.json() : null;
+    const got = d?.got === 'yes' || d?.got === 'partly' || d?.got === 'no' ? d.got : null;
+    return { got, line: typeof d?.line === 'string' && d.line.trim() ? d.line.trim() : null };
+  } catch {
+    return { got: null, line: null };
+  }
+}
+/** A guiding question for the learner's question (null: just answer it) */
+async function guideFor(question: string, context: string): Promise<string | null> {
+  try {
+    const res = await fetch('/api/tutor/guide', {
+      method: 'POST', headers: learnerHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ question, context }), signal: AbortSignal.timeout(6000),
+    });
+    const d = res.ok ? await res.json() : null;
+    return d?.guide === true && typeof d.ask === 'string' && d.ask.trim() ? d.ask.trim() : null;
+  } catch {
+    return null;
+  }
+}
+/** "Just tell me": no guiding question, the answer */
+const JUST_TELL = /\b(just tell me|tell me the answer|what'?s the answer|just say it|dime la respuesta)\b/i;
+
+// Finn's ready-made lines (the live ones are checked first: lib/canvas … app/api/classmate, explain)
+const EXPLAIN_THANKS = ['Ohh, that makes sense now. Thanks!', 'Oh, I get it now. Thanks!'] as const;
+const EXPLAIN_GOT_IT = ['Ohh, now I get it. Thanks!', 'Oh! Okay, that helps. Thanks!'] as const;
+/** Finn's question for "Explain it to Finn", written for the idea (null: the ready-made one) */
+async function explainQuestion(idea: Concept, taught: string, name: string): Promise<string | null> {
+  try {
+    const res = await fetch('/api/classmate', {
+      method: 'POST', headers: learnerHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ explain: { ask: true, idea: { name: idea.name, means: idea.means }, taught, name } }), signal: AbortSignal.timeout(15000),
+    });
+    const d = res.ok ? await res.json() : null;
+    return typeof d?.line === 'string' && d.line.trim() ? d.line.trim() : null;
+  } catch {
+    return null;
   }
 }
 
@@ -686,6 +740,8 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     // The confusion meter, overall confused: plain words first (the boxes not heard yet, with their plain clip made), a little slower
     plainFirst: (el) => {
       if (isStatic) return false;
+      // "Always simpler" (simpler words that stick): every part in its simpler words, when it has them
+      if (alwaysSimplerRef.current && el.type !== 'activity' && !!el.plain?.trim()) return true;
       if (meter.current.overall().level !== 'confused' || el.type === 'activity' || plainHeard.current.has(el.id) || !currentAudio(el, 'plain')) return false;
       plainHeard.current.add(el.id);
       tracking.track('tutor_decision', { action: 'plain_first', box: el.id, overall: meter.current.overall().score });
@@ -697,6 +753,12 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   // didn't stop the move to the next slide once the box was done)
   holdRef.current = () => { practiceHold.current = true; };
   useEffect(() => { practiceHold.current = false; }, [player.slideIndex]);
+  // Simpler words that stick (SIMPLER_STICKS): asked for SIMPLER_STICKS_AFTER times, the rest of the lesson is simpler.
+  // null: not yet (no switch shown); then the learner's switch under Simpler words
+  const [alwaysSimpler, setAlwaysSimpler] = useState<boolean | null>(null);
+  const alwaysSimplerRef = useRef(false);
+  alwaysSimplerRef.current = alwaysSimpler === true;
+  const simplerAsked = useRef(0);
   const plainHeard = useRef(new Set<string>());   // boxes said in plain words first (said again: the usual words)
   const cues = useCues(started);
   // The personal hello is made once they stop typing their name, so Start speaks at once
@@ -950,6 +1012,23 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     toastTimer.current = setTimeout(() => setToast(null), 2500);
   }, []);
 
+  /** Simpler words, asked for again: the SIMPLER_STICKS_AFTER-th time, the rest of the lesson is simpler (once: the switch decides after) */
+  const simplerStick = useCallback(() => {
+    simplerAsked.current++;
+    // (not in Blue Catfish, the study's lesson: it stays as it was, like the other newer parts)
+    if (!SIMPLER_STICKS || isStatic || /^blue-catfish/.test(deck.lessonId) || alwaysSimpler !== null || simplerAsked.current < SIMPLER_STICKS_AFTER) return;
+    setAlwaysSimpler(true);
+    tracking.track('tutor_decision', { action: 'simpler_sticks', asked: simplerAsked.current });
+    setTimeout(() => say(t('Simpler words from now on. You can switch it off under Simpler words.')), 2600);
+    // (the ready-made reply to "simpler please" shows first)
+  }, [isStatic, alwaysSimpler, tracking, say, deck.lessonId]);
+  const switchSimpler = () => {
+    const on = !alwaysSimpler;
+    setAlwaysSimpler(on);
+    tracking.track('tutor_decision', { action: on ? 'simpler_on' : 'simpler_off' });
+    say(on ? t('Simpler words from now on.') : t('The usual words again.'));
+  };
+
   /** Say a short reply ("Skipping ahead."), then do it. A newer reply cancels this one. */
   const act = useCallback((cue: CueKey, action: () => void) => {
     say(CUE_TEXT[cue]);
@@ -986,6 +1065,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
       (learnerName ? ` The learner's name is ${learnerName}; use it now and then, not in every answer.` : '') +
       // the hands-on box's answers are on screen (above): the professor helps them get there, not past it
       (yourTurnRef.current ? ' The learner is in the middle of the hands-on activity on this slide: give a hint that helps them think, never the answers.' : '') +
+      (alwaysSimplerRef.current ? ' The learner asked for simpler words more than once: use short sentences and everyday words, one idea at a time.' : '') +
       describeForTutor(tracking.state()) + meterForTutor(p.slideIndex) + conceptsForTutor(deck, p.slideIndex);
   }, [deck, slideText, tracking, learnerName, meterForTutor]);
 
@@ -1111,6 +1191,56 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   }, [parts, waitingOn]);
 
   /** A question (not a command): the professor answers, then the lesson carries on. Resolves false if it was talked over. */
+  // A guiding question before the answer (GUIDING_QUESTIONS): how many so far, and when the last was
+  const guidesUsed = useRef(0);
+  const lastGuideAt = useRef(0);
+  /** Might this question get a guiding question first? (the AI then decides if it's one they can work out) */
+  const guidingOk = useCallback((question: string) => {
+    if (!GUIDING_QUESTIONS || isStatic || study || !featureOn(profile, 'guidingQuestions', deck.lessonId)) return false;
+    if (guidesUsed.current >= GUIDE_MAX || Date.now() - lastGuideAt.current < GUIDE_GAP_MS || JUST_TELL.test(question)) return false;
+    if (question.trim().split(/\s+/).length < 4 || yourTurnRef.current !== null) return false;
+    // (a learner who's struggling gets the answer: no puzzle on top)
+    const topic = topicOf[playerRef.current.slideIndex] ?? 0;
+    return meter.current.overall().level !== 'confused' && meter.current.topic(topic).level === 'clear';
+  }, [isStatic, study, profile, deck.lessonId, topicOf]);
+  /**
+   * The guiding question (GUIDING_QUESTIONS): the professor asks it, waits for the learner (typed, said, "Just tell me"),
+   * and the answer's instructions say what happened. null: none (not one to work out); false: they moved on, or talked over it
+   */
+  const guideFirst = useCallback(async (question: string): Promise<string | null | false> => {
+    const quiet = finishThenPause();
+    // (what's on screen, and what the lesson has taught so far: the clue can be on an earlier slide)
+    const at = playerRef.current.slideIndex;
+    const taught = deck.slides.slice(Math.max(0, at - 6), at).map((_, k, list) => slideText(at - list.length + k)).filter(Boolean).join(' | ').slice(-1500);
+    // (the moment it takes: "… thinking" in the chat, as for any answer)
+    const ask = await waitingOn('professor', guideFor(question, `${slideContext()}${taught ? `\nTaught just before: ${taught}` : ''}`));
+    if (!ask || finnCheck.current !== null) return null;
+    guidesUsed.current++;
+    lastGuideAt.current = Date.now();
+    tracking.track('tutor_decision', { action: 'guide_ask', question: question.slice(0, 200), ask: ask.slice(0, 200) });
+    await quiet;
+    if (!(await cuesRef.current.play({ text: ask }))) return false;
+    const mine = await new Promise<string | null>((resolve) => {
+      finnCheck.current = resolve;
+      setFinnWaiting('guide');
+      if (interruptOn) { resumeAfterTurn.current = false; micRef.current.talk(); }
+      setTimeout(() => {
+        if (finnCheck.current !== resolve) return;
+        finnCheck.current = null;
+        setFinnWaiting(false);
+        setFinnReply('');
+        finnHow.current = 'button';
+        resolve('');
+      }, GUIDE_WAIT_MS);
+    });
+    if (mine === null) return false;
+    const tried = !!mine.trim() && finnHow.current !== 'button' && !JUST_TELL.test(mine);
+    tracking.track('tutor_decision', { action: 'guide_answer', tried, answer: tried ? mine.slice(0, 200) : '' });
+    return `\nBefore answering, you asked the learner a guiding question: "${ask}". ` + (tried
+      ? `They answered: "${mine.slice(0, 400)}". Now answer their question, building on what they said: if they worked it out, tell them so ` +
+        'warmly and confirm it in a sentence; if partly, say what they got right and finish it; if not, kindly give the answer. Never say "wrong".'
+      : 'They wanted the answer straight away, or said nothing: just answer it, warmly, without asking again.');
+  }, [finishThenPause, slideContext, tracking, interruptOn, deck, slideText, waitingOn]);
   const answer = useCallback(async (question: string, opts: {
     /** A classmate asked it (their name): not counted as the learner's question */
     asker?: string;
@@ -1120,12 +1250,21 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     counted?: boolean;
     /** More for the professor to go on (a classmate's guess or opinion he follows on from) */
     note?: string;
+    /** A guiding question was asked first (what was said: for the answer), or '' (none: asked, or not to be) */
+    guided?: string;
   } = {}): Promise<boolean> => {
     if (!opts.asker && !opts.counted) learnerQuestions.current++;
     if (!opts.asker) learnerAskedAt.current = Date.now();
     if (!opts.counted) tracking.track('tutor_question', { question: question.slice(0, 300), ...(opts.asker ? { asker: opts.asker } : {}) }, opts.asker ? undefined : { questions: 1 });
     // was: pause at once (mid-word). Now the sentence finishes while the answer is being written.
     const quiet = finishThenPause();
+    // A guiding question first (GUIDING_QUESTIONS), when it's one they can work out (askClass may have asked it already)
+    let guided = opts.guided ?? '';
+    if (!opts.asker && opts.guided === undefined && guidingOk(question)) {
+      const g = await guideFirst(question);
+      if (g === false) return false;   // moved on, or talked over: their next turn decides
+      guided = g ?? '';
+    }
     // The professor draws while answering: a board the slide morphs into
     // (a chart, a comparison, steps), when a drawing helps
     const base = deck.slides[playerRef.current.slideIndex];
@@ -1163,7 +1302,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     const context = slideContext() + (opts.asker
       ? `\nThis question is from ${opts.asker}, a classmate (not the learner). Answer ${opts.asker} by name, as a teacher answers a student in class.` +
         (learnerName.trim() ? ` Don't call ${opts.asker} ${learnerName.trim()}: ${learnerName.trim()} is the learner, not who asked.` : '')
-      : '') + (opts.note ? `\n${opts.note}` : '');
+      : '') + (opts.note ? `\n${opts.note}` : '') + guided;
     const { decision, superseded } = await tutor.ask(question, context, { holdUntil: quiet, asker: opts.asker });
     answering = false;
     // A drawing that arrived near the end of the answer stays up a moment before the slide turns back
@@ -1185,7 +1324,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     // the learner's own question: "Anything else, or shall we go on?" first, with "Tell me more" (a classmate's: straight on)
     if (opts.asker) carryOn(); else { setMore([{ key: 'live', label: '', kind: 'live', question }]); void offerMore(carryOn); }
     return true;
-  }, [tutor, slideContext, tracking, findVariant, finishThenPause, deck, slideText, learnerName, composeSlide, offerMore, skipLock, setMore]);
+  }, [tutor, slideContext, tracking, findVariant, finishThenPause, deck, slideText, learnerName, composeSlide, offerMore, skipLock, setMore, guidingOk, guideFirst]);
 
   /**
    * The learner is lost: show a reviewed variant slide for this topic if there
@@ -1660,6 +1799,13 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   const askClass = useCallback(async (question: string) => {
     // (in the middle of a hands-on box the slide stays put: turning it into another slide would start the box over)
     if (!bankList.length || yourTurnRef.current) { answer(question); return; }
+    // A guiding question first, when it's one they can work out: then the professor answers it himself, building on
+    // what they said (not a ready-made answer slide, which can't)
+    if (guidingOk(question)) {
+      const g = await guideFirst(question);
+      if (g === false) return;
+      if (g) { void answer(question, { guided: g }); return; }
+    }
     learnerQuestions.current++;
     mateTalkAt.current = Date.now();
     learnerAskedAt.current = Date.now();
@@ -1705,7 +1851,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
       await mateSays(who, pickOne(SAME_QUESTION));
     }
     if (my === askTurn.current) void offerMore(keepUp ? () => { void endDetour().then(moveOn); } : moveOn);
-  }, [offerMore, bankList, answer, tracking, finishThenPause, matchBank, runDetour, runTogether, endDetour, moveOn, pictureFor, deck, setMore, learnerName, waitingOn]);
+  }, [offerMore, bankList, answer, guidingOk, guideFirst, tracking, finishThenPause, matchBank, runDetour, runTogether, endDetour, moveOn, pictureFor, deck, setMore, learnerName, waitingOn]);
 
   /**
    * "Tell me more" (SHORT_ANSWERS): the full answer to one of the questions just answered. A bank answer: its slide's
@@ -2018,7 +2164,13 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   const micRef = useRef<{ status: string; talk: () => void }>({ status: 'off', talk: () => {} });   // the mic (set up further down)
   // Waiting for the learner's call on Finn: 'buttons' (Not quite! / He's right / Not sure), then 'open' (the professor
   // asked them to say more: no one-click answers, just their words, typed or said)
-  const [finnWaiting, setFinnWaiting] = useState<false | 'buttons' | 'open'>(false);
+  const [finnWaiting, setFinnWaiting] = useState<false | 'buttons' | 'open' | 'explain' | 'guide'>(false);
+  const [explainAsk, setExplainAsk] = useState('');   // what Finn asked them to explain (on the answer box)
+  // Explain it to Finn: how many times so far, the topic of the last one, and the ideas he's asked about
+  const explainCount = useRef(0);
+  const explainLast = useRef(-99);
+  const explainedIdeas = useRef(new Set<string>());
+  const explainAsks = useRef(new Map<string, Promise<string | null>>());   // Finn's question, by idea (made ahead)
   const [finnReply, setFinnReply] = useState('');
   // The discussion room (DISCUSSION): who asked, their question, whose turn it is, and what the learner said
   const [room, setRoom] = useState<{ asker: ClassmateId; question: string; stage: 'ask' | 'you' | 'react'; mine?: string } | null>(null);
@@ -2050,8 +2202,11 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     // The learner did something else meanwhile ("I'm lost", a question, a command): their turn now, Finn's is over
     const over = () => finnTurn.current !== my;
     // A classmate speaks (once per topic) when the learner's asking and the topic call for it (classmateTurn)
-    const plan = classmateOnRef.current && !classmateTopics.current.has(topic) ? classmateTurn(topic) : null;
-    if (!endsCounted.current.has(topic)) { endsCounted.current.add(topic); endsSinceTurn.current = plan ? 0 : endsSinceTurn.current + 1; }
+    // Explain it to Finn, when it's due here: it's this topic's classmate turn
+    const explain = explainIdeaFor(topic);
+    const plan = !explain && classmateOnRef.current && !classmateTopics.current.has(topic) ? classmateTurn(topic) : null;
+    if (!endsCounted.current.has(topic)) { endsCounted.current.add(topic); endsSinceTurn.current = plan || explain ? 0 : endsSinceTurn.current + 1; }
+    if (explain) await explainTurn(topic, explain, over);
     if (plan) {
       classmateTopics.current.add(topic);
       finnBusy.current = true;
@@ -2270,6 +2425,134 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     if (playerRef.current.slideIndex !== from) return;   // the learner went somewhere else meanwhile
     askSectionCheck(from, to);
   };
+  /**
+   * Explain it to Finn (EXPLAIN_TO_FINN): the idea Finn asks about at this topic's end, or null (not due here). From the
+   * lesson's 2nd topic, every other topic at most, EXPLAIN_MAX a lesson; never in the static version, the study, with the
+   * classmates off or the lesson's own setting off, nor when the topic went badly (a classmate's question helps then).
+   * The idea: one this topic taught that the most others build on (its main one), else its last; a lesson without
+   * ideas for it (no concept map): the topic itself, its main point.
+   */
+  function explainIdeaFor(topic: number): Concept | null {
+    if (!EXPLAIN_TO_FINN || isStatic || study || !LIVE_CLASSMATES || !classmateOnRef.current || !explainsToFinn(profile, deck.lessonId)) return null;
+    if (explainCount.current >= EXPLAIN_MAX || topic < 1 || topic - explainLast.current < 2 || classmateTopics.current.has(topic)) return null;
+    if (meter.current.topic(topic).level === 'confused' || struggled(topic)) return null;
+    // (the lesson's ideas even when the concept map is switched off for the classmates: it's only which idea to ask about)
+    const ideas = (Array.isArray(deck.concepts?.ideas) ? deck.concepts.ideas : []).map((c) => ({ ...c, needs: Array.isArray(c.needs) ? c.needs : [] }));
+    const at = new Map(deck.slides.map((s, i) => [s.id, i]));
+    const here = ideas.filter((c) => { const i = at.get(c.slide); return i !== undefined && topicOf[i] === topic && !!c.name?.trim() && !explainedIdeas.current.has(c.id); });
+    if (!here.length) {
+      // No ideas for it: the topic's main point (checked against what its slides say)
+      const first = topicOf.indexOf(topic);
+      const name = topicName(topic).trim();
+      return first >= 0 && name && !explainedIdeas.current.has(`topic-${topic}`) ? { id: `topic-${topic}`, name, means: '', slide: deck.slides[first].id, needs: [] } : null;
+    }
+    const usedBy = (c: Concept) => ideas.filter((o) => o.needs.includes(c.id)).length;
+    return [...here].sort((a, b) => usedBy(b) - usedBy(a) || (at.get(b.slide) ?? 0) - (at.get(a.slide) ?? 0))[0];
+  }
+  // Explain it to Finn: on a topic's last slide, his question is written ahead (when it's due there), so it's ready
+  useEffect(() => {
+    const i = player.slideIndex;
+    if (!started || i < 0 || topicOf[i + 1] === topicOf[i]) return;
+    const idea = explainIdeaFor(topicOf[i] ?? 0);
+    if (idea && !explainAsks.current.has(idea.id)) explainAsks.current.set(idea.id, explainQuestion(idea, topicTaught(topicOf[i] ?? 0), learnerName.trim()));
+    // (the moment the slide starts: not again as the meter or the name change)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player.slideIndex, started]);
+  /** What a topic's slides say (for checking an explanation against) */
+  function topicTaught(topic: number) {
+    return deck.slides.map((_, i) => i).filter((i) => topicOf[i] === topic).map(slideText).join(' | ').slice(0, 3000);
+  }
+  /**
+   * Explain it to Finn: he asks, the learner explains (said, typed, or "I'm not sure"), the AI checks it against the idea.
+   * Got it: Finn says what clicked. Not quite: Finn asks once about the missing part. Still not, or not sure: the
+   * professor fills in, kindly, and Finn thanks them. Each step is recorded (explain_ask, explain_answer).
+   */
+  async function explainTurn(topic: number, idea: Concept, over: () => boolean) {
+    explainCount.current++;
+    explainLast.current = topic;
+    explainedIdeas.current.add(idea.id);
+    classmateTopics.current.add(topic);
+    const name = learnerName.trim();
+    // (his question: written for the idea while the topic's last slide played; not ready in a few seconds, or it
+    // failed its check: the ready-made one)
+    const made = explainAsks.current.get(idea.id) ?? explainQuestion(idea, topicTaught(topic), name);
+    const live = await Promise.race([made, new Promise<null>((r) => setTimeout(() => r(null), 5000))]);
+    if (over()) return;
+    const ask = live ?? (name
+      ? t("Wait, {name}, I still don't really get “{idea}”. Can you explain it to me?", { name, idea: idea.name.trim() })
+      : t("Wait, I still don't really get “{idea}”. Can you explain it to me?", { idea: idea.name.trim() }));
+    tracking.track('tutor_decision', { action: 'explain_ask', idea: idea.name.slice(0, 120), live: !!live, ...meterNow(topic) }, { classmate_turns: 1 });
+    classmateWho.current.push('finn');
+    mateTalkAt.current = Date.now();
+    finnBusy.current = true;
+    try {
+      cues.preload(ask, 'finn');
+      await headsUp('finn');
+      if (over()) { setClassmateSaying(null); return; }
+      if (!(await mateSays('finn', ask)) || over()) return;
+      const taught = topicTaught(topic);
+      const turns: { who: 'finn' | 'learner'; text: string }[] = [{ who: 'finn', text: ask }];
+      // (their answer: the box under the slide, the chat, or the mic. No answer at all: as "not sure")
+      const wait = () => new Promise<string | null>((resolve) => {
+        finnCheck.current = resolve;
+        setFinnWaiting('explain');
+        if (interruptOn) { resumeAfterTurn.current = false; micRef.current.talk(); }
+        setTimeout(() => {
+          if (finnCheck.current !== resolve) return;
+          finnCheck.current = null;
+          setFinnWaiting(false);
+          setFinnReply('');
+          finnHow.current = 'button';
+          resolve('');
+        }, EXPLAIN_WAIT_MS);
+      });
+      let got: 'yes' | 'partly' | 'no' | 'unsure' | null = 'unsure';
+      let rounds = 0;
+      for (let round = 0; round < 2; round++) {
+        setExplainAsk(turns[turns.length - 1].text);
+        const mine = await wait();
+        if (mine === null || over()) return;   // moved on
+        if (!mine.trim() || finnHow.current === 'button') { got = 'unsure'; break; }   // "I'm not sure", or nothing
+        rounds++;
+        turns.push({ who: 'learner', text: mine.slice(0, 600) });
+        setClassmateSaying('finn');   // (Finn's thinking: his chip on the slide)
+        const j = await judgeExplain(idea, taught, turns, round === 0);
+        setClassmateSaying(null);
+        if (over()) return;
+        got = j.got;
+        if (j.got === 'yes' || j.got === null) {
+          await mateSays('finn', j.line ?? t(pickOne([...EXPLAIN_THANKS])));
+          break;
+        }
+        if (round === 0 && j.line) {
+          turns.push({ who: 'finn', text: j.line });
+          if (!(await mateSays('finn', j.line)) || over()) return;
+          continue;
+        }
+        break;
+      }
+      tracking.track('tutor_decision', { action: 'explain_answer', idea: idea.name.slice(0, 120), got: got ?? 'unchecked', rounds, how: rounds ? finnHow.current : 'none',
+        answer: turns.filter((x) => x.who === 'learner').map((x) => x.text).join(' … ').slice(0, 300) });
+      if (got === 'yes') feel('explain_good', { slide: playerRef.current.slideIndex, box: null });
+      else if (got) feel('explain_missed', { slide: playerRef.current.slideIndex, box: null });
+      if (got === 'yes' || got === null || over()) return;
+      // Not quite, or not sure: the professor fills in what's missing (what they got right first), and Finn thanks them
+      const said = turns.filter((x) => x.who === 'learner').map((x) => x.text);
+      const you = name ? `, ${name}` : '';
+      const how = got === 'unsure'
+        ? `The learner wasn't sure, or didn't answer. Start with "No problem${you}, let's look at it together." Then explain the idea simply.`
+        : `The learner tried to explain it: "${said.join(' … ')}". Start by saying, in a few words, what they got right (never say they were wrong), then explain simply the part that's missing.`;
+      const { superseded } = await tutor.ask(ask, slideContext() +
+        `\n${CLASSMATE_NAME}, a classmate, asked the learner to explain an idea to him: ${idea.name}${idea.means ? ` (${idea.means})` : ''}. ${how}` +
+        ` 2 or 3 short sentences, in kid words, kind. No question at the end. Talk to the learner${name ? ` (${name})` : ''}.`,
+        { asker: CLASSMATE_NAME });
+      if (!superseded && !over()) await mateSays('finn', t(pickOne([...EXPLAIN_GOT_IT])));
+    } finally {
+      setExplainAsk('');
+      setClassmateSaying(null);
+      if (!over()) finnBusy.current = false;
+    }
+  }
   /** The end of a topic: "How did that section go?", or (outside the study, when the meter is sure: ADAPTIVE_SECTION_CHECK) not */
   function askSectionCheck(from: number, to: number) {
     const topic = topicOf[from] ?? 0;
@@ -2569,6 +2852,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
         noteStruggle();
         feel('simpler');
         act('cmd_simplify', () => playerRef.current.simplify());
+        simplerStick();
         break;
       case 'showSlide': showSlide(cmd.query); break;
       case 'goTo': {
@@ -2666,7 +2950,8 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
 
   // The end, first: the quiz (if the lesson has one, and it hasn't been done or skipped this time through)
   // (not in the study: its own quizzes come after the lesson, and this one would show answers to them)
-  const quizPool = !study && SHOW_END_QUIZ && deck.quiz && !deck.quiz.off && deck.quiz.questions.length >= QUIZ_ASKED ? deck.quiz.questions : null;
+  // (not in Blue Catfish: it stays as it was)
+  const quizPool = !study && SHOW_END_QUIZ && !/^blue-catfish/.test(deck.lessonId) && deck.quiz && !deck.quiz.off && deck.quiz.questions.length >= QUIZ_ASKED ? deck.quiz.questions : null;
   useEffect(() => {
     if (player.status !== 'finished' || !quizPool) return;
     setQuiz((q) => (q.state === 'waiting' ? { state: 'asking', questions: pickQuiz(quizPool, QUIZ_ASKED), right: 0 } : q));
@@ -2900,6 +3185,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
   const onActivityMistake = useCallback((id: string, m: ActivityMistake) => {
     // (question and chosen: what was asked and what they answered, each whole, for the editor's "what learners answered")
     track('tutor_decision', { action: 'activity_wrong', item: m.label.slice(0, 80), question: m.item.slice(0, 120), chosen: m.chosen.slice(0, 60) });
+    boxMistakes.current.set(id, [...(boxMistakes.current.get(id) ?? []), m].slice(-50));
     noteStruggle(`${m.item} (goes with ${m.correct})`);
     const key = `${id}|${m.item}`;
     const n = (mistakeCounts.current.get(key) ?? 0) + 1;
@@ -2926,6 +3212,42 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
       .finally(() => { if (stepInFor.current === id) stepInFor.current = null; });
   }, [track, deck, tutor, slideContext, noteStruggle, feel]);
   const stepInFor = useRef<string | null>(null);   // the box the professor is explaining right now (after repeated mistakes)
+
+  // Worked examples (WORKED_EXAMPLES): a box the learner was really stuck on gets one, once it's done
+  const boxMistakes = useRef(new Map<string, ActivityMistake[]>());   // box → its wrong moves, in order
+  const workedDone = useRef(new Set<string>());
+  /** The mistake to walk through, if the learner was really stuck on the box (never for one slip), else null */
+  const stuckOn = useCallback((id: string): ActivityMistake | null => stuckMistake(boxMistakes.current.get(id) ?? []), []);
+  /** The professor walks through it, step by step, on a board drawn for it; resolves when it's over (or cut short) */
+  const workedExample = useCallback(async (id: string, m: ActivityMistake) => {
+    if (!WORKED_EXAMPLES || isStatic || study || !featureOn(profile, 'workedExamples', deck.lessonId)) return;
+    if (workedDone.current.has(id) || workedDone.current.size >= WORKED_MAX) return;
+    workedDone.current.add(id);
+    const i = playerRef.current.slideIndex;
+    const box = deck.slides[i]?.elements.find((e) => e.id === id);
+    const order = box?.type === 'activity' && box.kind === 'order';
+    const mistakes = boxMistakes.current.get(id)?.length ?? 0;
+    track('tutor_decision', { action: 'worked_example', item: m.item.slice(0, 80), mistakes, ...meterNow(topicOf[i] ?? 0) });
+    const what = order
+      ? `"${m.item}" (they tapped it too early; what comes next is "${m.correct}")`
+      : `"${m.item}" (they answered "${m.chosen}"; the right answer is "${m.correct}")`;
+    // the board: drawn for this one item (not shown if it's too slow)
+    let answering = true;
+    fetchBoard(order ? `Step by step: why "${m.correct}" comes before "${m.item}"` : `Step by step: why "${m.item}" goes with "${m.correct}", not "${m.chosen}"`,
+      deck.slides[i]?.topic ?? '', slideText(i)).then((board) => {
+      if (!board || !answering) return;
+      variantMode.current = 'answer';
+      setVariant({ title: '', body: '', narration: '', variant: 'board', slide: { ...board, id: `${deck.slides[i].id}~worked`, background: deck.slides[i].background } });
+    });
+    await tutor.ask(`${m.item}: a worked example`, slideContext() +
+      `\nThe learner found the hands-on activity on this slide really hard (${mistakes} mistakes) and has just finished it. Walk them through ONE ` +
+      `worked example, the item they got wrong most: ${what}. Step by step, in 3 or 4 short sentences: what to look at first, how that ` +
+      `${order ? 'shows what has to happen before it' : `rules out "${m.chosen}"`}, and why the right answer is right. Kind and encouraging, never "wrong". ` +
+      'End with a one-line tip they can use for the others. No question at the end.',
+      { asker: 'Hands-on' });
+    answering = false;
+    if (variantMode.current === 'answer') { setVariant(null); await new Promise((r) => setTimeout(r, MORPH_BACK_MS)); }
+  }, [isStatic, study, profile, deck, track, meterNow, topicOf, fetchBoard, slideText, tutor, slideContext]);
 
   // Finn's go in a hands-on box: he says what he did; the professor reacts when the learner sorts it out
   const finnMovesRef = useRef(finnMoves);
@@ -3031,9 +3353,12 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
       return;
     }
     setYourTurn(null);
-    // after the professor (an explanation, a reply to Finn) has finished, not over them
-    (isStatic ? Promise.resolve() : queueLine(() => playCue({ text: shown ? SHOWN_LINE : praise }))).then(() => { if (playerRef.current.activeId === id && !practiceHold.current) playerRef.current.nextClip(); });
-  }, [track, playCue, praise, queueLine, tutor, topicOf, feel]);
+    // after the professor (an explanation, a reply to Finn) has finished, not over them; really stuck on it: a worked example first
+    const stuck = isStatic ? null : stuckOn(id);
+    (isStatic ? Promise.resolve() : queueLine(() => playCue({ text: shown ? SHOWN_LINE : praise })))
+      .then(() => (stuck && playerRef.current.activeId === id ? workedExample(id, stuck) : undefined))
+      .then(() => { if (playerRef.current.activeId === id && !practiceHold.current) playerRef.current.nextClip(); });
+  }, [track, playCue, praise, queueLine, tutor, topicOf, feel, stuckOn, workedExample]);
   /** Skip: the box fills in its answers (so the learner still sees how it goes), a word from the professor, then on. */
   const skipActivity = () => {
     const id = yourTurnRef.current;
@@ -3047,7 +3372,10 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
     setYourTurn(null);
     cuesRef.current.stop();   // Finn (or a reply) mid-line: not over what comes next
     // a moment to look at the answers while it's said, then the lesson goes on (if still on that box)
+    // (skipped after being really stuck on it: a worked example before the lesson goes on)
+    const stuck = isStatic ? null : stuckOn(id);
     (isStatic ? Promise.resolve() : queueLine(() => playCue({ text: SKIP_LINE }))).then(() => new Promise((r) => setTimeout(r, SKIP_LOOK_MS)))
+      .then(() => (stuck && playerRef.current.activeId === id ? workedExample(id, stuck) : undefined))
       .then(() => { if (playerRef.current.activeId === id && !practiceHold.current) playerRef.current.nextClip(); });
   };
   // Cards: the box waits a moment for a guess (Activity.tsx); said once, unless the instructions already ask for a guess
@@ -3105,7 +3433,7 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') goBack();
       else if (e.key === ' ') { e.preventDefault(); if (player.status === 'paused') resumeLesson(); else player.pause(); }
       else if (e.key.toLowerCase() === 'r') { feel('again'); player.repeat(); }
-      else if (e.key.toLowerCase() === 's' && !isStatic) { feel('simpler'); player.simplify(); }
+      else if (e.key.toLowerCase() === 's' && !isStatic) { feel('simpler'); player.simplify(); simplerStick(); }
       else if (e.key.toLowerCase() === 'l' && !isStatic) confused();
       else return;
     };
@@ -3575,6 +3903,53 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
             </form>
           </div>
         )}
+        {/* A guiding question: what they think (typed, or the mic), or "Just tell me" */}
+        {finnWaiting === 'guide' && (
+          // (a short screen, a phone held sideways: one row, the box's words left out: the question is in the chat)
+          <div className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-[min(36rem,92%)] flex flex-col gap-2 px-3 py-2.5 rounded-2xl bg-slate-900/90 text-white text-sm shadow-lg [@media(max-height:500px)]:bottom-1 [@media(max-height:500px)]:flex-row-reverse [@media(max-height:500px)]:items-center [@media(max-height:500px)]:py-1.5 ${finnReply.trim() || micStatus === 'listening' ? '' : 'shine-edge'}`}
+            role="dialog" aria-label={t('Your turn: what do you think?')} data-guide>
+            <div className="flex items-center gap-2">
+              <span className="flex-1 font-semibold text-cyan-300 [@media(max-height:500px)]:hidden">{t('Your turn: what do you think?')}</span>
+              <button className="shrink-0 px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => finnVerdict(t('Just tell me'), 'button')} data-run-on>{t('Just tell me')}</button>
+            </div>
+            <form className="flex items-center gap-2 pl-3 pr-1 py-1 rounded-full bg-white/10 [@media(max-height:500px)]:flex-1 [@media(max-height:500px)]:min-w-0"
+              onSubmit={(e) => { e.preventDefault(); if (finnReply.trim()) finnVerdict(finnReply.trim().slice(0, 400), 'typed'); }}>
+              <input value={finnReply} onChange={(e) => setFinnReply(e.target.value)} maxLength={400} autoFocus
+                placeholder={t('Type what you think…')} aria-label={t('Type what you think…')}
+                className="flex-1 min-w-0 bg-transparent outline-none placeholder:text-white/45" />
+              <button type="button" className={`w-8 h-8 shrink-0 rounded-full ${micStatus === 'listening' ? 'bg-red-500 animate-pulse' : 'bg-white/15 hover:bg-white/25'}`}
+                onClick={() => talk()} disabled={micStatus === 'processing'} aria-label={micStatus === 'listening' ? t('Listening') : t('Say it instead')} title={t('Say it instead')}>
+                {micStatus === 'listening' ? '●' : <Icon name="microphone" />}
+              </button>
+              <button className="px-3 py-1.5 shrink-0 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-semibold disabled:opacity-40" disabled={!finnReply.trim()}>{t('Send')}</button>
+            </form>
+          </div>
+        )}
+        {/* Explain it to Finn: their own words (typed, or the mic), or "I'm not sure" */}
+        {finnWaiting === 'explain' && (
+          <div className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-[min(38rem,92%)] flex flex-col gap-2 px-3 py-2.5 rounded-2xl bg-slate-900/90 text-white text-sm shadow-lg [@media(max-height:500px)]:bottom-1 [@media(max-height:500px)]:flex-row-reverse [@media(max-height:500px)]:items-center [@media(max-height:500px)]:py-1.5 ${finnReply.trim() || micStatus === 'listening' ? '' : 'shine-edge'}`}
+            role="dialog" aria-label={t('Explain it to {name}', { name: CLASSMATE_NAME })} data-explain>
+            <div className="flex items-start gap-2">
+              <span className="[@media(max-height:500px)]:hidden"><Avatar who="finn" size={28} /></span>
+              <div className="flex-1 min-w-0 [@media(max-height:500px)]:hidden">
+                <div className="text-xs font-semibold uppercase tracking-wide text-cyan-300">{t('Explain it to {name}', { name: CLASSMATE_NAME })}</div>
+                {explainAsk && <div className="text-white/80 leading-snug">{explainAsk}</div>}
+              </div>
+              <button className="shrink-0 px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={() => finnVerdict('I’m not sure', 'button')} data-run-on>{t('I’m not sure')}</button>
+            </div>
+            <form className="flex items-center gap-2 pl-3 pr-1 py-1 rounded-full bg-white/10 [@media(max-height:500px)]:flex-1 [@media(max-height:500px)]:min-w-0"
+              onSubmit={(e) => { e.preventDefault(); if (finnReply.trim()) finnVerdict(finnReply.trim().slice(0, 600), 'typed'); }}>
+              <input value={finnReply} onChange={(e) => setFinnReply(e.target.value)} maxLength={600} autoFocus
+                placeholder={t('Explain it in your own words…')} aria-label={t('Explain it in your own words…')}
+                className="flex-1 min-w-0 bg-transparent outline-none placeholder:text-white/45" />
+              <button type="button" className={`w-8 h-8 shrink-0 rounded-full ${micStatus === 'listening' ? 'bg-red-500 animate-pulse' : 'bg-white/15 hover:bg-white/25'}`}
+                onClick={() => talk()} disabled={micStatus === 'processing'} aria-label={micStatus === 'listening' ? t('Listening') : t('Say it instead')} title={t('Say it instead')}>
+                {micStatus === 'listening' ? '●' : <Icon name="microphone" />}
+              </button>
+              <button className="px-3 py-1.5 shrink-0 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-semibold disabled:opacity-40" disabled={!finnReply.trim()}>{t('Send')}</button>
+            </form>
+          </div>
+        )}
         {/* The professor asked them to say more: their own words now (typed, or the mic; talking over works too) */}
         {room && !variant && !selfCheck && (() => {
           const speaker: Speaker | null = room.stage === 'you' ? 'you' : classmateSaying;
@@ -3673,7 +4048,20 @@ function Player({ deck, preview, startAt = 0, study = null, staticMode = false, 
         </div>
         <div className={group} role="group" aria-label="Help">
           {SHOW_REPEAT && ctl('repeat', t('Repeat'), { onClick: () => { feel('again'); player.repeat(); } })}
-          {!isStatic && ctl('simpler', t('Simpler words'), { onClick: () => handleText('simpler please'), title: deck.ui ? t('Simpler words') : 'This part again, said in simpler words' })}
+          {!isStatic && (alwaysSimpler === null ? ctl('simpler', t('Simpler words'), { onClick: () => handleText('simpler please'), title: deck.ui ? t('Simpler words') : 'This part again, said in simpler words' }) : (
+            // (simpler words that stick: a little switch under the button, to turn it off, or on again; on a short screen, on top of it)
+            <span className="relative inline-flex flex-col items-stretch">
+              {ctl('simpler', t('Simpler words'), { onClick: () => handleText('simpler please'), title: deck.ui ? t('Simpler words') : 'This part again, said in simpler words' })}
+              <button role="switch" aria-checked={alwaysSimpler} onClick={switchSimpler} data-always-simpler
+                title={alwaysSimpler ? t('Simpler words for the rest of the lesson: on (click to switch off)') : t('Simpler words for the rest of the lesson: off (click to switch on)')}
+                className="absolute left-1/2 -translate-x-1/2 -bottom-2.5 [@media(max-height:500px)]:bottom-auto [@media(max-height:500px)]:-top-2.5 z-10 flex items-center gap-1 px-1.5 py-[1px] rounded-full bg-slate-800 ring-1 ring-white/20 text-[10px] leading-none text-white/85 whitespace-nowrap hover:bg-slate-700">
+                <span className={`relative w-5 h-2.5 rounded-full transition-colors ${alwaysSimpler ? 'bg-cyan-400' : 'bg-white/25'}`} aria-hidden>
+                  <span className={`absolute top-[1px] w-2 h-2 rounded-full bg-white transition-all ${alwaysSimpler ? 'left-[11px]' : 'left-[1px]'}`} />
+                </span>
+                {t('Always simpler')}
+              </button>
+            </span>
+          ))}
           {!isStatic && ctl('confused', sideDock ? t('Another way') : t('Show another way'), { onClick: () => confused(), title: deck.ui ? t('Show another way') : 'A different slide that explains this part another way' })}
         </div>
         {/* (static: no asking) */}

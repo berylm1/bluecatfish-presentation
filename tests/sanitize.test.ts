@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compact, safeUrl, sanitizeDeck } from '@/lib/canvas/sanitize';
+import { compact, safeUrl, sanitizeDeck, shortText } from '@/lib/canvas/sanitize';
 import type { ActivityElement, ChartElement, DiagramElement, ImageElement, TextElement } from '@/lib/canvas/types';
 
 // Every lesson saved from the editor goes through sanitizeDeck: only known fields, sizes capped, nothing that runs
@@ -63,4 +63,24 @@ describe('sanitizeDeck', () => {
     expect(deckWith([], { cover: 'nope' }).cover).toBeUndefined();
   });
   it('compact drops what is undefined', () => expect(compact({ a: 1, b: undefined })).toEqual({ a: 1 }));
+});
+
+describe('questions the editor dealt with (Learner stats)', () => {
+  it('are kept as compared (no case or punctuation), once each, and junk is dropped', () => {
+    const d = sanitizeDeck({ title: 'T', slides: [{ id: 's1', elements: [] }], questionsHandled: ['What is SPEED?', 'what is speed', 42, '?', '<b>x</b> y'] }, 'test-lesson', 'hand');
+    expect(d.questionsHandled).toEqual(['what is speed', 'b x b y']);
+  });
+  it('none: not in the lesson', () => {
+    expect(sanitizeDeck({ title: 'T', slides: [{ id: 's1', elements: [] }] }, 'test-lesson', 'hand').questionsHandled).toBeUndefined();
+  });
+});
+
+describe('shortText', () => {
+  it('leaves short text alone and cuts long text at a word', () => {
+    expect(shortText('Cloud droplets join together', 60)).toBe('Cloud droplets join together');
+    const cut = shortText('Air temperature affects whether they fall as rain, snow, sleet or hail', 60)!;
+    expect(cut).toBe('Air temperature affects whether they fall as rain, snow…');
+    expect(cut.length).toBeLessThanOrEqual(60);
+    expect(shortText(cut, 60)).toBe(cut);   // (the same again on the next save)
+  });
 });

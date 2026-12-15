@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import type { Deck } from '@/lib/canvas/types';
-import { MARINE_PICTURE, profileOf, teacherPicture, usesMath, type LessonProfile } from '@/lib/canvas/profile';
+import { MARINE_PICTURE, profileOf, teacherPicture, usesMath, featureOn, type LessonFeature, type LessonProfile } from '@/lib/canvas/profile';
 import { TEACHER_VOICES, TTS_VOICE } from '@/lib/voice';
 import { lessonText } from '@/lib/canvas/lessonText';
 import { SHOW_LEARN_MORE } from '@/lib/settings';
@@ -129,6 +129,17 @@ export default function LessonPanel({ deck, onChange }: {
     </div>
   );
   const suggestNote = (field: Suggestable) => suggestError?.field === field && <p className="text-xs text-red-600 mt-0.5">{suggestError.text}</p>;
+  // A newer part of the lesson page, switched for this lesson: automatic (on; off for Blue Catfish), on or off
+  const feature = (f: LessonFeature, name: string, about: string) => (<>
+    <label className={label}>{name}</label>
+    <select className={input} value={p[f] === undefined ? 'auto' : p[f] ? 'on' : 'off'} aria-label={name} data-feature={f}
+      onChange={(e) => onChange({ ...p, [f]: e.target.value === 'auto' ? undefined : e.target.value === 'on' }, `profile:${f}`)}>
+      <option value="auto">Automatic ({featureOn({}, f, deck.lessonId) ? 'on' : 'off for Blue Catfish'})</option>
+      <option value="on">On</option>
+      <option value="off">Off</option>
+    </select>
+    <p className={hint}>{about}</p>
+  </>);
   return (
     <div className="text-sm text-slate-700 flex flex-col gap-1" data-lesson-panel>
       <p className="text-xs text-slate-600">
@@ -216,6 +227,10 @@ export default function LessonPanel({ deck, onChange }: {
         <HearVoice voice={p.teacher.voice ?? TTS_VOICE} name={p.teacher.name} />
       </div>
       <p className={hint}>A new voice is recorded for every slide the next time you save (it takes a few minutes).</p>
+      {feature('explainToFinn', 'Explain it to Finn', 'At the end of a topic (twice a lesson at most), Finn asks the learner to explain one of its ideas to him. He says what clicked, or asks once about the missing part, and the teacher fills in the rest. Not in the static version.')}
+      {feature('guidingQuestions', 'A guiding question before the answer', 'Now and then, when a learner asks something they can work out, the teacher first asks one small question to get them thinking, then answers, building on what they said. “Just tell me” always gets the answer.')}
+      {feature('workedExamples', 'Worked examples when stuck', 'When a learner is really stuck on a hands-on activity (wrong on several items, or the same one three times; never just one slip), the teacher walks through the one they got wrong most, step by step, on a board, once they’ve finished it.')}
+      {feature('ownLanguage', 'Questions in the learner’s own language', 'A learner who asks in another language (say Spanish, in an English lesson) gets the answer in that language. The lesson itself stays in its language.')}
       {withSuggest('practical', 'Leo’s practical questions are about')}
       <input className={input} value={p.practical} maxLength={200} onChange={(e) => set('practical', e.target.value)} />
       {suggestNote('practical')}

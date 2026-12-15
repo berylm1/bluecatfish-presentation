@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLUE_CATFISH, placeholders, profileOf, sanitizeProfile } from '@/lib/canvas/profile';
+import { BLUE_CATFISH, explainsToFinn, featureOn, placeholders, profileOf, sanitizeProfile } from '@/lib/canvas/profile';
 import { coverOf, defaultCover } from '@/lib/canvas/cover';
 import type { Slide } from '@/lib/canvas/types';
 
@@ -47,4 +47,34 @@ describe('the cover', () => {
     expect(coverOf({ lessonId: 'x', title: 'X', slides }).elements.length).toBeGreaterThan(0);
   });
   it('profileOf: Blue Catfish by its id', () => expect(profileOf({ lessonId: 'blue-catfish' }).teacher.name).toBe('Professor Marine'));
+});
+
+describe('Explain it to Finn (who has it)', () => {
+  it('off for Blue Catfish and its copies unless switched on', () => {
+    expect(explainsToFinn({}, 'blue-catfish')).toBe(false);
+    expect(explainsToFinn({}, 'blue-catfish-v2')).toBe(false);
+    expect(explainsToFinn({ explainToFinn: true }, 'blue-catfish')).toBe(true);
+    expect(explainsToFinn(BLUE_CATFISH, 'blue-catfish')).toBe(false);
+  });
+  it('on for other lessons unless switched off', () => {
+    expect(explainsToFinn({}, 'japan-through-time')).toBe(true);
+    expect(explainsToFinn({ explainToFinn: false }, 'japan-through-time')).toBe(false);
+  });
+  it('the setting is kept when a lesson is saved, and junk is dropped', () => {
+    expect(sanitizeProfile({ explainToFinn: false })?.explainToFinn).toBe(false);
+    expect(sanitizeProfile({ title: 'A', explainToFinn: 'yes' })?.explainToFinn).toBeUndefined();
+  });
+});
+
+describe('the lesson’s own switches (guiding questions, own language)', () => {
+  it('automatic: on, except for Blue Catfish; a set value wins', () => {
+    expect(featureOn({}, 'guidingQuestions', 'speed-sleuths')).toBe(true);
+    expect(featureOn({}, 'ownLanguage', 'blue-catfish')).toBe(false);
+    expect(featureOn({ ownLanguage: true }, 'ownLanguage', 'blue-catfish')).toBe(true);
+    expect(featureOn({ guidingQuestions: false }, 'guidingQuestions', 'speed-sleuths')).toBe(false);
+  });
+  it('kept when saved', () => {
+    const p = sanitizeProfile({ title: 'A', ownLanguage: false, guidingQuestions: true, explainToFinn: 'x' });
+    expect([p?.ownLanguage, p?.guidingQuestions, p?.explainToFinn]).toEqual([false, true, undefined]);
+  });
 });

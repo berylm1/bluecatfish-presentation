@@ -34,6 +34,9 @@ export interface OpenPicture {
   author: string;
   /** "CC BY-SA 4.0", "CC0", "Public domain" */
   license: string;
+  /** Its size, when the source says (a slide wants one that isn't a thin strip) */
+  w?: number;
+  h?: number;
 }
 
 /** The line shown with the picture: who made it and under which licence */
@@ -84,6 +87,7 @@ function fromCommons(pages: any): OpenPicture[] {
       url, thumb: url.replace(/\/(\d+)px-/, '/330px-'), page: String(ii.descriptionurl ?? `https://commons.wikimedia.org/wiki/${encodeURIComponent(String(p.title))}`),
       // (Commons' filler around a name it worked out itself: "No machine-readable author provided. X assumed (based on copyright claims).")
       author: text(String(meta.Artist?.value ?? '').replace(/No machine-readable author provided\.?/i, '').replace(/assumed\s*\(based on copyright claims\)\.?/i, ''), 80), license,
+      ...(ii.width > 0 && ii.height > 0 ? { w: ii.width, h: ii.height } : {}),
     }];
   });
 }
@@ -105,6 +109,7 @@ function fromOpenverse(r: any): OpenPicture | null {
     source: 'openverse', id: String(r.id), title: text(r.title, 120) || 'Untitled', url: r.url, thumb: typeof r.thumbnail === 'string' ? r.thumbnail : r.url,
     page: typeof r.foreign_landing_url === 'string' && isPublicHttps(r.foreign_landing_url) ? r.foreign_landing_url : `https://openverse.org/image/${r.id}`,
     author: text(r.creator, 80), license,
+    ...(r.width > 0 && r.height > 0 ? { w: r.width, h: r.height } : {}),
   };
 }
 
@@ -187,7 +192,7 @@ export async function addOpenPicture(pic: OpenPicture, kb: string, about: string
         '"forChildren":true|false,"fits":true|false,"why":"a few words"}. ' +
         'forChildren: false for anything violent, sexual, frightening, hateful, or otherwise not for a school lesson. ' +
         'fits: could it help teach this lesson (it shows something the lesson talks about, or a clear everyday example of it)? ' +
-        'false for a logo, a book cover, a screenshot, a page of text, a map of somewhere unrelated, or a picture about something else.',
+        'false for a logo, a book cover, a screenshot, a page of text, a faded old scan or sketch that is hard to make out, a map of somewhere unrelated, or a picture about something else.',
       `The lesson: ${about}\nThe picture's title at its source: ${pic.title}`,
       `data:${type};base64,${bytes.toString('base64')}`,
     ));
@@ -267,7 +272,9 @@ export async function findLessonPictures(opts: { kb: string; about: string; sect
  * picture sites are searched, and the first one that fits (the AI looks at each: addOpenPicture, strict) is added to
  * the lesson's library. null: nothing a picture would help with, or none that fit.
  */
-export async function findSlidePicture(opts: { kb: string; about: string; slideWords: string; topic?: string; deadline?: number }): Promise<{ added: Added | null; note: string }> {
+export async function findSlidePicture(opts: { kb: string; about: string; slideWords: string; topic?: string; deadline?: number;
+  /** pictures already used elsewhere (library URLs): not these */
+  exclude?: Set<string>; kind?: PictureKind }): Promise<{ added: Added | null; note: string }> {
   const deadline = opts.deadline ?? Date.now() + 70_000;
   let queries: string[] = [];
   try {
@@ -284,15 +291,20 @@ export async function findSlidePicture(opts: { kb: string; about: string; slideW
   }
   if (!queries.length) return { added: null, note: 'The AI didn’t find anything on this slide that a picture would help with.' };
   let tried = 0;
-  for (const q of queries) {
+  // (a search can be too narrow, "volcano cutaway illustration": then fewer words, "volcano cutaway", "volcano"; at most 5 searches)
+  const searches = [...new Set([...queries, ...queries.flatMap((q) => { const w = q.split(' '); return [...(w.length > 2 ? [w.slice(0, 2).join(' ')] : []), ...(w.length > 1 ? [w[0]] : [])]; })])]
+    .filter((q) => q.length > 2).slice(0, 5);
+  for (const q of searches) {
     if (Date.now() > deadline - 25_000) break;
-    const found = await searchOpenPictures(q, 4).catch(() => [] as OpenPicture[]);
+    // (a thin strip, a panorama or a tall scroll, leaves most of a slide's box empty: not those)
+    const found = (await searchOpenPictures(q, 6, opts.kind).catch(() => [] as OpenPicture[])).filter((p) => !p.w || !p.h || (p.w / p.h >= 0.6 && p.w / p.h <= 2.2));
+    if (!found.length) continue;
     for (const pic of found.slice(0, 3)) {
       if (Date.now() > deadline - 12_000) break;
       tried++;
       const r = await addOpenPicture(pic, opts.kb, `${opts.about}. This slide: ${opts.slideWords.slice(0, 300)}`, true).catch((e) => ({ skipped: e instanceof Error ? e.message : String(e) }));
       // (a picture with writing in it, a sign, a label, a brand name, is left in the library but not put on the slide)
-      if (!('skipped' in r) && !hasWords(r.description)) return { added: r, note: `Found “${r.title}” for “${q}” (${r.credit}).` };
+      if (!('skipped' in r) && !hasWords(r.description) && !opts.exclude?.has(r.url)) return { added: r, note: `Found “${r.title}” for “${q}” (${r.credit}).` };
     }
   }
   return { added: null, note: tried ? `Looked for ${queries.map((q) => `“${q}”`).join(', ')}: none of the free pictures fit well enough.` : `Nothing found for ${queries.map((q) => `“${q}”`).join(', ')} (the picture sites may not be reachable).` };

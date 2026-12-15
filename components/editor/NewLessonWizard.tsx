@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { Outline } from '@/lib/canvas/outline';
 import { TEACHER_VOICES } from '@/lib/voice';
 import Icon from '@/components/Icon';
+import ImportSlides from '@/components/editor/ImportSlides';
 
 /*
  * "New lesson": a lesson on any topic, in four steps.
@@ -12,9 +13,10 @@ import Icon from '@/components/Icon';
  *   3. The outline: the AI proposes the title, one line about it, the goals and the sections; edit any of it, or try another
  *   4. Make it: the lesson, its own knowledge base with the material, its profile, then the AI drafts the slides from the
  *      sections (a few minutes). The editor then opens it, like any lesson.
+ * Or: start from your slides (a PowerPoint file: components/editor/ImportSlides.tsx).
  */
 
-type Step = 'what' | 'who' | 'outline' | 'making';
+type Step = 'what' | 'who' | 'outline' | 'making' | 'slides';
 const AI = '';   // (a setting left to the AI)
 
 const box = 'w-full px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-900 focus:border-cyan-500 outline-none';
@@ -190,8 +192,8 @@ export default function NewLessonWizard({ onClose, onCreated, onBlank }: {
       <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white shadow-2xl p-6 text-slate-800">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-900">New lesson · {{ what: '1 of 3: what to teach', who: '2 of 3: who it’s for', outline: '3 of 3: the outline', making: 'making it' }[step]}</p>
-            <h2 className="text-xl font-bold mt-1">{{ what: 'What do you want to teach?', who: 'Who is it for?', outline: outline?.title || 'The outline', making: 'Making the lesson' }[step]}</h2>
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-900">New lesson · {{ what: '1 of 3: what to teach', who: '2 of 3: who it’s for', outline: '3 of 3: the outline', making: 'making it', slides: 'from your slides' }[step]}</p>
+            <h2 className="text-xl font-bold mt-1">{{ what: 'What do you want to teach?', who: 'Who is it for?', outline: outline?.title || 'The outline', making: 'Making the lesson', slides: 'Start from your slides' }[step]}</h2>
           </div>
           {step !== 'making' && <button className="text-slate-400 hover:text-slate-800 text-xl" aria-label="Close" onClick={onClose}>✕</button>}
         </div>
@@ -209,6 +211,10 @@ export default function NewLessonWizard({ onClose, onCreated, onBlank }: {
                 <input type="file" accept=".pdf,.docx,.txt,.md" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) addFile(f); }} />
               </label>
               <span className="text-xs text-slate-500" role="status">{reading || (material.length ? `${material.length.toLocaleString()} characters` : 'Up to 4 MB. Its words are put in the box above, to look over before you go on.')}</span>
+            </div>
+            <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 flex flex-wrap items-center gap-3">
+              <span className="text-sm text-slate-700 flex-1 min-w-48">Already have slides? Turn a PowerPoint or Google Slides deck into a lesson.</span>
+              <button className={secondary} onClick={() => setStep('slides')} data-wizard-slides><Icon name="upload" size={16} /> Start from your slides</button>
             </div>
             <div className="mt-6 flex items-center justify-between">
               <button className="text-sm text-slate-500 underline hover:text-slate-800" onClick={onBlank}>Just an empty lesson</button>
@@ -345,6 +351,8 @@ export default function NewLessonWizard({ onClose, onCreated, onBlank }: {
             </div>
           </>
         )}
+
+        {step === 'slides' && <ImportSlides onBack={() => setStep('what')} onCreated={onCreated} />}
 
         {step === 'making' && (
           <div className="py-8 flex flex-col items-center gap-4 text-center">
