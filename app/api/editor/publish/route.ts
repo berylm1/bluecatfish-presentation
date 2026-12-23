@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { editorName } from '@/lib/editorAuth';
 import { deleteDeck, isLessonId, readDeck, writeDeck } from '@/lib/canvas/store';
 import { writeRecap } from '@/lib/canvas/prepare';
@@ -53,6 +54,7 @@ export async function POST(req: Request) {
   const saveError = await saveVersion(lesson, name, draft, by);
   const warning = (await writeDeck(lesson, 'live', live, by)) ?? recapError ?? (saveError ? `Published, but not saved under that name: ${saveError}` : null);
   forgetLesson(lesson);
+  revalidatePath('/');   // (the home page's list)
   return NextResponse.json({ ok: true, publishedAt: new Date().toISOString(), by, warning, savedAs: saveError ? null : name, recap: draft.recap ?? null, recapByAI: !!draft.recapByAI });
 }
 
@@ -69,6 +71,7 @@ export async function DELETE(req: Request) {
   }
   const warning = await deleteDeck(lesson, 'live');
   forgetLesson(lesson);
+  revalidatePath('/');   // (the home page's list)
   return NextResponse.json({ ok: true, warning, closed: off === true });
 }
 
@@ -80,6 +83,7 @@ export async function PATCH(req: Request) {
   const failed = await setClosed(lesson, false, await editorName(req));
   if (failed) return NextResponse.json({ error: failed }, { status: 400 });
   forgetLesson(lesson);
+  revalidatePath('/');   // (the home page's list)
   return NextResponse.json({ ok: true, closed: false });
 }
 

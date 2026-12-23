@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import SlideCanvas from '@/components/canvas/SlideCanvas';
 import type { Slide } from '@/lib/canvas/types';
 import { topicIndexes } from '@/lib/canvas/queue';
@@ -8,6 +8,18 @@ import { formatLength, lessonLength, TOPIC_LONG_SEC } from '@/lib/canvas/lessonL
 import type { SlideStats } from '@/lib/canvas/slideStats';
 import { heatTitle, heatTone } from './LearnerStats';
 import Icon from '@/components/Icon';
+
+// What a slide is, by the colour behind it: the cover, the first slide of each topic, and the ones in between
+const LOOK = {
+  cover: { item: 'bg-rose-100 hover:bg-rose-200', dot: 'bg-rose-300', name: 'Cover' },
+  topic: { item: 'bg-sky-200 hover:bg-sky-300', dot: 'bg-sky-400', name: 'Starts a topic' },
+  slide: { item: 'bg-white hover:bg-slate-100', dot: 'bg-white ring-1 ring-slate-400', name: 'Slide' },
+};
+
+/** A slide's picture in a list, drawn again only when that slide changes. (Was: every slide's, at every key typed and every
+ *  step of a drag: a change copies the whole lesson, so each slide looked new.) */
+export const Thumb = memo(function Thumb({ slide }: { slide: Slide }) { return <SlideCanvas slide={slide} width="100%" shadow={false} />; },
+  (a, b) => a.slide === b.slide || JSON.stringify(a.slide) === JSON.stringify(b.slide));
 
 // Left column: every slide as a thumbnail. Click to open, drag to reorder.
 // A line with the topic name marks where a new topic starts.
@@ -66,17 +78,20 @@ export default function SlideList({
         <span className="w-px h-6 bg-slate-300 mx-0.5" />
         <button className={`${tool} hover:!bg-red-50 hover:!text-red-700 hover:!border-red-300`} onClick={onDelete} disabled={slides.length <= 1} title="Delete this slide" aria-label="Delete this slide"><Icon name="trash" size={16} /></button>
       </div>
+      <ul className="flex flex-wrap gap-x-3 gap-y-0.5 px-0.5 text-xs text-slate-600" aria-label="What the colours mean">
+        {Object.values(LOOK).map((l) => <li key={l.name} className="flex items-center gap-1"><span className={`w-2.5 h-2.5 rounded-sm ${l.dot}`} aria-hidden /> {l.name}</li>)}
+      </ul>
       <div className="text-xs text-slate-600 px-0.5" title="The professor's words at the reading pace, plus about 45 seconds for each hands-on box">
         {slides.length} slides · <b className="text-slate-900">{formatLength(length.total)}</b>
       </div>
-      <div className="flex flex-col gap-1 overflow-y-auto pr-1 pb-8">
+      <div className="flex flex-col gap-1 overflow-y-auto -mx-0.5 px-0.5 pr-1 pb-8">
         {cover && (
           <div data-cover-item>
             <div className="mt-1 mb-1 px-1 text-xs font-bold text-slate-700" title="What people see first, and the lesson’s card on the Presentations page">Cover{!cover.own && <span className="font-medium text-slate-500"> · made from the lesson’s details</span>}</div>
             <div onClick={cover.onOpen} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') cover.onOpen(); }} aria-label="Edit the cover"
-              className={`flex gap-1.5 items-start cursor-pointer rounded-md p-1 ${cover.open ? 'bg-white ring-2 ring-slate-900 shadow-sm' : 'hover:bg-slate-200'}`}>
+              className={`flex gap-1.5 items-start cursor-pointer rounded-md p-1.5 ${LOOK.cover.item} ${cover.open ? 'ring-2 ring-slate-900 shadow-sm' : ''}`}>
               <span className="text-xs font-semibold text-slate-600 w-4 text-right pt-0.5" aria-hidden>★</span>
-              <div className="flex-1 pointer-events-none"><SlideCanvas slide={cover.slide} width="100%" shadow={false} /></div>
+              <div className="flex-1 pointer-events-none"><Thumb slide={cover.slide} /></div>
             </div>
           </div>
         )}
@@ -110,11 +125,11 @@ export default function SlideList({
               onDragEnd={() => { setDragFrom(null); setDropAt(null); }}
               onDrop={(e) => { e.preventDefault(); if (dragFrom !== null && dragFrom !== i) onMove(dragFrom, i); setDragFrom(null); setDropAt(null); }}
               onClick={() => onOpen(i)}
-              className={`relative flex gap-1.5 items-start cursor-pointer rounded-md p-1 ${i === current ? 'bg-white ring-2 ring-slate-900 shadow-sm' : 'hover:bg-slate-200'} ${dropAt === i && dragFrom !== i ? 'ring-2 ring-pink-400' : ''}`}
+              className={`relative flex gap-1.5 items-start cursor-pointer rounded-md p-1.5 ${LOOK[starts[i] ? 'topic' : 'slide'].item} ${i === current ? 'ring-2 ring-slate-900 shadow-sm' : ''} ${dropAt === i && dragFrom !== i ? 'ring-2 ring-pink-400' : ''}`}
             >
               <span className="text-xs font-semibold text-slate-600 w-4 text-right pt-0.5">{i + 1}</span>
               <div className="flex-1 pointer-events-none">
-                <SlideCanvas slide={s} width="100%" shadow={false} />
+                <Thumb slide={s} />
               </div>
               {warnCounts[i] > 0 && (
                 <span className="absolute top-1 right-1 px-1 rounded bg-amber-400 text-xs font-bold text-slate-900" title="This slide has warnings">

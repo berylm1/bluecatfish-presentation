@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import SlideCanvas from '@/components/canvas/SlideCanvas';
 import type { Slide } from '@/lib/canvas/types';
 import { topicIndexes } from '@/lib/canvas/queue';
 import Icon from '@/components/Icon';
+import { Thumb } from './SlideList';
 
 /*
  * Every slide at once (the slide list's grid button): the lesson as a wall of slides, to see its shape and to move
@@ -45,9 +45,9 @@ export default function SlideGrid({ slides, current, warnCounts, onOpen, onMove,
                 onDragEnd={() => { setDragFrom(null); setDropAt(null); }}
                 onDrop={(e) => { e.preventDefault(); if (dragFrom !== null && dragFrom !== i) onMove(dragFrom, i); setDragFrom(null); setDropAt(null); }}
                 onClick={() => { onOpen(i); onClose(); }}
-                className={`relative flex flex-col gap-1 cursor-pointer rounded-lg p-2 bg-white border ${i === current ? 'border-slate-900 ring-2 ring-slate-900' : 'border-slate-200 hover:border-slate-400'} ${dropAt === i && dragFrom !== null && dragFrom !== i ? 'ring-2 ring-pink-400' : ''} ${dragFrom === i ? 'opacity-40' : ''}`}>
+                className={`relative flex flex-col gap-1 cursor-pointer rounded-lg p-2 ${starts ? 'bg-sky-200' : 'bg-white'} border ${i === current ? 'border-slate-900 ring-2 ring-slate-900' : 'border-slate-200 hover:border-slate-400'} ${dropAt === i && dragFrom !== null && dragFrom !== i ? 'ring-2 ring-pink-400' : ''} ${dragFrom === i ? 'opacity-40' : ''}`}>
                 <div className="h-4 text-xs font-bold text-slate-700 truncate">{starts ? (s.topic || 'No topic yet') : ''}</div>
-                <div className="pointer-events-none"><SlideCanvas slide={s} width="100%" shadow={false} /></div>
+                <div className="pointer-events-none"><Thumb slide={s} /></div>
                 <div className="flex items-center justify-between text-xs text-slate-500">
                   <span className="font-semibold text-slate-700">{i + 1}</span>
                   {warnCounts[i] > 0 && <span className="px-1.5 rounded bg-amber-400 font-bold text-slate-900">{warnCounts[i]} to check</span>}

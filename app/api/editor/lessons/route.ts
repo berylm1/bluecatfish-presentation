@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { editorName } from '@/lib/editorAuth';
 import { deleteLesson, ensureLesson, isLessonId, listLessons } from '@/lib/canvas/store';
 import { DEFAULT_LESSON, newLessonId } from '@/lib/canvas/lessons';
@@ -28,5 +29,6 @@ export async function DELETE(req: Request) {
     return NextResponse.json({ error: `“${DEFAULT_LESSON.title}” is the main lesson (the first on the Presentations page), so it can’t be deleted. You can take its live deck down instead.` }, { status: 400 });
   }
   const warning = await deleteLesson(id);
+  revalidatePath('/');   // (the home page's list)
   return NextResponse.json({ ok: true, warning });
 }

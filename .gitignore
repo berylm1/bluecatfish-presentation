@@ -34,3 +34,6 @@ Thumbs.db
 # TypeScript incremental build cache
 *.tsbuildinfo
 .vercel
+
+# Python packages (never part of the site)
+*.whl

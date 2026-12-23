@@ -34,7 +34,7 @@ Most work happens in four folders: `app/` (pages and API routes), `components/` 
 
 | Folder or file | What's in it |
 | --- | --- |
-| `app/page.tsx` | The Presentations home page: the list of published lessons |
+| `app/page.tsx` | The Presentations home page: the list of published lessons (`components/home/`, `lib/canvas/publishedLessons.ts`) |
 | `app/presentation/` | The lesson a learner takes (one large page, about 4,200 lines) |
 | `app/slideEditor/` | The editor teachers use to make and change lessons |
 | `app/study/`, `app/study2/`, `app/studyResults/`, `app/start/` | The thesis studies: the participant flow and the results pages |
@@ -58,8 +58,6 @@ Most work happens in four folders: `app/` (pages and API routes), `components/` 
 | `railway/` | The optional Manim animation service (Python) |
 | `openclaw/` | A skill file describing Professor Marine for the OpenClaw agent gateway (optional) |
 | `docs/`, `DEPLOY_CHECKLIST.md`, `INTEGRATION.md` | Older notes. `docs/README-original.md` is the README from the first Blue Catfish version |
-
-The repository root also holds a few Python package files (`.whl`) that the website doesn't use.
 
 ## How a lesson works
 

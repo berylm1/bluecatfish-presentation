@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import ErrorReporter from '@/components/ErrorReporter';
+import Christmas from '@/components/Christmas';
 
 export const metadata: Metadata = {
   title: 'Blue Catfish AI Presentation',
@@ -17,6 +18,7 @@ export default function RootLayout({
       <body className="antialiased">
         <ErrorReporter />
         {children}
+        <Christmas />
       </body>
     </html>
   );

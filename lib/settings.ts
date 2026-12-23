@@ -156,3 +156,8 @@ export const SHOW_LEARN_MORE = false;
 // Learner stats, "What learners asked": a question shows once this many DIFFERENT learners asked it on a slide
 // (in their own words: the AI groups same-meaning ones; lib/canvas/askedQuestions.ts)
 export const QUESTION_GROUP_MIN = 3;
+
+/* ------------------------------------------------------------------ the season */
+// Christmas: light snow and presents in the bottom corners (components/Christmas.tsx), on the home page, a lesson's
+// start page and the editor's password page. Never in a lesson, the editor or the study. false: all of it gone
+export const CHRISTMAS = true;

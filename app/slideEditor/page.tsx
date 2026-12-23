@@ -1,13 +1,24 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import EditCanvas from '@/components/editor/EditCanvas';
 import SlideList from '@/components/editor/SlideList';
 import { SlideStatsPanel, type AskedData, type QuizIdeasData } from '@/components/editor/LearnerStats';
 import type { QuestionGroup } from '@/lib/canvas/askedQuestions';
 import type { SlideStats } from '@/lib/canvas/slideStats';
 import ImageLibrary from '@/components/editor/ImageLibrary';
-import { ElementInspector, SlideInspector } from '@/components/editor/Inspector';
+import { ElementInspector } from '@/components/editor/Inspector';
+import { CoverInspector, SlideInspector } from '@/components/editor/SlideInspector';
+import TopBar from '@/components/editor/TopBar';
+import ToolRow from '@/components/editor/ToolRow';
+import BoxRow from '@/components/editor/BoxRow';
+import AiStatus from '@/components/editor/AiStatus';
+import MoreMenu from '@/components/editor/MoreMenu';
+import PdfDialog from '@/components/editor/PdfDialog';
+import ReviewList, { type PublishCheck } from '@/components/editor/ReviewList';
+import { LESSON_PARTS, type LessonPart } from '@/components/editor/lessonParts';
+import { btn, primary } from '@/components/editor/ui';
+import { boxName, partFor, type BoxPart } from '@/lib/canvas/boxParts';
 import { useEditorDeck, blankDeck, blankSlide, cloneSlide, newId, elementsOf, helperView, layerElements, type Layer } from '@/components/editor/useEditorDeck';
 import SlideCanvas from '@/components/canvas/SlideCanvas';
 import { answersToLookAt, claimKey, factBasis, lessonBasis, slideWarnings, slidesToFactCheck, type Warning } from '@/lib/canvas/checks';
@@ -15,17 +26,16 @@ import { shownWords, speakingOrder } from '@/lib/canvas/queue';
 import { topicRepeats } from '@/lib/canvas/topicRuns';
 import { deckFromAnyVersion } from '@/lib/canvas/fromLegacy';
 import { growMedia } from '@/lib/canvas/fillSpace';
-import { answerState, countTodo, needsBank, openPictureIdeas, pictureBasis, pictureSkipKey, quizBasis, todoTotal, type Patch } from '@/lib/canvas/aiFields';
+import { answerState, countTodo, needsBank, openPictureIdeas, pictureBasis, pictureSkipKey, todoTotal, type Patch } from '@/lib/canvas/aiFields';
 import { startsTopic } from '@/lib/canvas/intro';
 import { applyRepeatFix, type RepeatSuggestion } from '@/lib/canvas/repeats';
 import RepeatsPanel from '@/components/editor/RepeatsPanel';
 import LessonPanel from '@/components/editor/LessonPanel';
 import NewLessonWizard from '@/components/editor/NewLessonWizard';
 import ConceptsPanel from '@/components/editor/ConceptsPanel';
-import Menu, { MenuHeading, MenuItem } from '@/components/editor/Menu';
 import PullFromOriginal from '@/components/editor/PullFromOriginal';
 import { pullSlides } from '@/lib/canvas/studyLesson';
-import { STUDY_LESSON, STUDY_SOURCE } from '@/lib/study/content';
+import { STUDY_SOURCE } from '@/lib/study/content';
 import CheckPanel, { picturesWithoutDescription, type Described } from '@/components/editor/CheckPanel';
 import { profileOf, usesMath } from '@/lib/canvas/profile';
 import { countDeckLongDashes, removeDeckLongDashes } from '@/lib/dashes';
@@ -36,13 +46,13 @@ import { DEFAULT_PDF, type PdfOptions } from '@/components/editor/exportPdf';
 import { DEFAULT_LESSON, type LessonInfo } from '@/lib/canvas/lessons';
 import type { CheckedClaim, Deck, DeckChecks, OrderMove, Slide, SlideElement } from '@/lib/canvas/types';
 import { coverOf } from '@/lib/canvas/cover';
-import { ACTIVITY_GROUPS, SHAPES, VISUAL_GROUPS, activityTemplate, shapeTemplate, visualTemplate } from '@/components/editor/templates';
 import { applyMove, clearRewordedWords, moveDone, moveKey, openMoves, slideName } from '@/lib/canvas/order';
 import SavedVersions from '@/components/editor/SavedVersions';
 import AssistantBox from '@/components/editor/AssistantBox';
 import SlideGrid from '@/components/editor/SlideGrid';
 import CopyLesson from '@/components/editor/CopyLesson';
 import ShareLesson from '@/components/editor/ShareLesson';
+import OpeningScreen from '@/components/editor/OpeningScreen';
 import Icon, { type IconName } from '@/components/Icon';
 
 /*
@@ -75,48 +85,12 @@ type LiveInfo = { at?: string; by?: string; basedOn?: string; savedAs?: string }
 type AiDeckInfo = { at?: string; slides: number; topics: number; todo?: number } | null;
 type Version = { key: string; label: string; slides: number; current: boolean };
 
-// The editor's buttons: an everyday one (white, a clear edge), the main action (filled), "add to the slide" (tinted,
-// so the four of them read as one group), and a quiet one for the toolbar's undo/redo
-const btn = 'px-3 py-1.5 rounded-md text-sm font-semibold border border-slate-400 bg-white hover:bg-slate-100 text-slate-900 shadow-sm disabled:opacity-40';
-const primary = 'px-4 py-1.5 rounded-md text-sm font-bold bg-cyan-600 hover:bg-cyan-700 text-white shadow-sm disabled:opacity-40';
-const addBtn = 'px-3 py-1.5 text-sm font-semibold bg-cyan-50 hover:bg-cyan-100 text-cyan-950 disabled:opacity-40 flex items-center gap-1.5';
-const iconBtn = 'w-9 h-9 rounded-md text-base font-bold border border-slate-400 bg-white hover:bg-slate-100 text-slate-900 shadow-sm disabled:opacity-40';
-
-// (on the dark top bar)
-const ghost = 'h-8 px-3 rounded-md text-sm font-semibold bg-white/10 hover:bg-white/20 text-white disabled:opacity-40 flex items-center gap-1.5 whitespace-nowrap';
-const ghostIcon = 'w-8 h-8 shrink-0 rounded-md bg-white/10 hover:bg-white/20 text-white disabled:opacity-40 flex items-center justify-center';
-// (the canvas toolbar: quiet, so the slide is what stands out)
-const tool = 'h-8 px-2.5 rounded-md text-sm font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-40 flex items-center gap-1.5 whitespace-nowrap';
-const toolIcon = 'w-8 h-8 shrink-0 rounded-md text-slate-700 hover:bg-slate-100 flex items-center justify-center';
-
 const TAG_TONES = {
   cyan: 'bg-cyan-100 text-cyan-800',
   slate: 'bg-slate-100 text-slate-700',
   emerald: 'bg-emerald-100 text-emerald-800',
   violet: 'bg-violet-100 text-violet-800',
 };
-/** "AI use so far" for a lesson (lib/usage.ts): what's been sent, written and spoken, with an estimate in dollars. Asked for when it's shown. */
-function AiCost({ lesson }: { lesson: string }) {
-  const [u, setU] = useState<{ calls: number; tokensIn: number; tokensOut: number; voiceChars: number; dollars: number } | null | undefined>(undefined);
-  useEffect(() => {
-    let live = true;
-    fetch(`/api/editor/usage?lesson=${encodeURIComponent(lesson)}`).then((r) => r.json()).then((d) => { if (live) setU(d.usage ?? null); }).catch(() => { if (live) setU(null); });
-    return () => { live = false; };
-  }, [lesson]);
-  const k = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : n >= 1000 ? `${Math.round(n / 1000)} thousand` : String(Math.round(n)));
-  return (
-    <div className="rounded-md bg-slate-50 border border-slate-200 px-2.5 py-2 text-xs text-slate-600" data-ai-cost>
-      <div className="font-semibold text-slate-900">AI use so far for this lesson</div>
-      {u === undefined ? 'Adding it up…' : !u || !u.calls ? 'Nothing counted yet (counting started with this version of the editor).' : (
-        <>
-          <div className="text-slate-900"><b className="text-sm">about ${u.dollars.toFixed(2)}</b> <span className="text-slate-500">(an estimate: your OpenAI bill is the real number)</span></div>
-          <div>{k(u.calls)} requests · {k(u.tokensIn)} tokens read · {k(u.tokensOut)} written · {k(u.voiceChars)} characters spoken</div>
-        </>
-      )}
-    </div>
-  );
-}
-
 function Tag({ tone, children }: { tone: keyof typeof TAG_TONES; children: React.ReactNode }) {
   return <span className={`px-1.5 py-0.5 rounded text-xs font-normal ${TAG_TONES[tone]}`}>{children}</span>;
 }
@@ -191,8 +165,7 @@ export default function SlideEditorPage() {
     return null;
   };
 
-  if (error) return <div className="p-10 text-red-700">Could not open the editor: {error}</div>;
-  if (!initial || !lessonId) return <div className="p-10 text-slate-600">Opening the editor…</div>;
+  if (error || !initial || !lessonId) return <OpeningScreen error={error} onRetry={() => setReloadKey((k) => k + 1)} />;
   return (
     <>
     {creating && (
@@ -255,6 +228,8 @@ function Editor({
   setMathText(usesMath(profileOf(deck)));   // (a math lesson: fractions shown stacked)
   type Panel = 'props' | 'images' | 'background' | 'activity-picture' | 'repeats' | 'check' | 'ideas' | 'lesson';
   const [panel, setPanelRaw] = useState<Panel>('props');
+  const [lessonPart, setLessonPart] = useState<LessonPart>('basics');   // which of the lesson's settings (the top bar's buttons)
+  const [boxPart, setBoxPart] = useState<BoxPart>('shows');             // which of the selected box's settings (the row above the slide)
   // The side panels fold away, so the slide can have the room (remembered in this browser)
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
@@ -528,16 +503,6 @@ function Editor({
   };
 
   // Publish asks first: warnings, and repeats the free check finds (with a way to have the AI check first)
-  type PublishCheck = {
-    warnings: number;
-    repeats: number;                 // the free word match
-    repeatsAi: 'none' | 'changed' | 'ok';   // the AI repeat check: never run / the lesson changed since / up to date
-    factsToCheck: number;            // slides never fact-checked, or changed since
-    factsOpen: { bad: number; missing: number };   // / not marked fine, on checked slides
-    pictures: number;                // pictures without a description
-    answers: { flagged: number; fixed: number; unchecked: number };   // hands-on answer keys: not backed up by the knowledge base / fixed by the AI, not looked at / not checked yet
-    orderMoves: number;              // story-order moves suggested, not made or skipped
-  };
   const [publishAsk, setPublishAsk] = useState<PublishCheck | null>(null);
   // The name the published version is saved under (a name not used before: lib/canvas/saved.ts)
   const [publishName, setPublishName] = useState('');
@@ -591,6 +556,10 @@ function Editor({
     };
   };
   const inReview = panel === 'check' || panel === 'repeats' || panel === 'ideas';
+  // What the side panel is showing, by name
+  const panelTitle = panel === 'lesson' ? LESSON_PARTS.find((x) => x.id === lessonPart)!.title
+    : inReview ? 'Review' : panel === 'background' ? 'Pick a background' : panel === 'activity-picture' ? 'Pick its picture' : panel === 'images' ? 'Pictures'
+      : element ? boxName(element) : ed.layer === 'cover' ? 'Cover' : 'This slide';
   // (the Review tab's list: worked out while it's open)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const review = useMemo(() => (inReview && rightOpen ? checkLesson() : null), [inReview, rightOpen, deck, allWarnings]);
@@ -986,7 +955,8 @@ function Editor({
   const describeAllPictures = () => { setPanel('check'); setDescribeRun((n) => n + 1); };
   /** The helper's "Show me": that part of the page, scrolled to and flashing (a right-panel tab is opened too) */
   const showPart = (where: string) => {
-    if (where === 'tab-edit') setPanel('props');
+    if (where === 'tab-edit' || where === 'box-settings') setPanel('props');
+    else if (where === 'slide-settings') { ed.setSelected(null); setPanel('props'); }
     else if (where === 'tab-images' || where === 'tab-repeats' || where === 'tab-check' || where === 'tab-ideas') setPanel(where.slice(4) as 'images' | 'repeats' | 'check' | 'ideas');
     else if (where === 'lesson-settings') setPanel('lesson');
     else if (where === 'slide-list' || where === 'new-slide' || where === 'overview') setLeftOpen(true);
@@ -1105,122 +1075,28 @@ function Editor({
     onSwitchLesson(id);
   };
 
+  const saveState = saving ? 'Saving…' : ed.dirty ? `Unsaved changes${autosave ? (autoHeld ? ' (autosave paused: press Save)' : ' (saving soon)') : ''}`
+    : saved.at ? `Saved ${when(saved.at)}${saved.by ? ` by ${saved.by}` : ''}` : 'Not saved yet';
+
   /* ------------------------------------------------------------ view */
 
   return (
     <div className="flex flex-col h-screen bg-slate-100 text-slate-900">
-      {/* The one top bar: the lesson, what's left for the AI, the helper, then undo, save, preview, publish and the menus
-          (was: a dark bar of page links, a row of saving and a row of adding: three bars before any slide) */}
-      <header className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2 min-h-12 shrink-0 bg-slate-900 text-white" data-editor-toolbar>
-        <select data-help="lesson" className="h-8 px-2 rounded-md bg-slate-800 border border-slate-600 text-sm font-semibold text-white max-w-48 max-[1180px]:max-w-36 min-w-0" value={lessonId} aria-label="Lesson"
-          onChange={(e) => (e.target.value === '__new' ? onNewLesson() : confirmSwitch(e.target.value))}>
-          {lessons.map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}
-          <option value="__new">+ New lesson…</option>
-        </select>
-        {/* What the AI still has to write or record: the number, and (click) what it's made of */}
-        <Menu help="ai-status" width="w-80" title={ai.errors.join('\n') || 'What the AI fills in when you save: click to see it'}
-          className={`h-8 px-3 rounded-full text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap ${ai.running ? 'bg-violet-500 text-white' : ai.errors.length ? 'bg-red-500 text-white' : todoHere ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-emerald-300'}`}
-          label={ai.running
-            ? <><Icon name="sparkle" size={14} /> <span className="max-[1180px]:hidden">Writing and recording…</span>{ai.remaining ? <b>{ai.remaining} left</b> : null}</>
-            : ai.errors.length
-              ? <><Icon name="warning" size={14} /> <span className="max-[1180px]:hidden">The AI step had problems</span><span className="min-[1181px]:hidden">Problems</span></>
-              : todoHere
-                ? <><b className="text-sm">{todoHere}</b> <span className="max-[1180px]:hidden">to write or record</span><span className="min-[1181px]:hidden">to do</span></>
-                : <><Icon name="check-mark" size={14} /> <span className="max-[1180px]:hidden">Words and audio ready</span><span className="min-[1181px]:hidden">Ready</span></>}>
-          {(close) => {
-            const rows: [number, string][] = [
-              [todo.say, 'spoken words to write'], [todo.plain, 'simpler versions to write'], [todo.audio, 'voice clips to record'],
-              [todo.helpers, 'helper slides to draft'], [todo.bank, 'topics that need class questions'], [todo.quiz, 'end-of-lesson quiz to write'],
-              [todo.intros, 'topic introductions to write'], [todo.topics, 'slides that need a topic name'], [todo.captions, 'picture captions to write'],
-              [todo.pointers, 'pictures that need laser-pointer marks'], [todo.answers, 'hands-on boxes whose answers need checking'],
-              [todo.pictures, 'slides to look at for pictures'], [todo.order, 'story-order check'], [todo.concepts, 'idea map to draft'], [todo.ui, 'lesson buttons to translate'],
-            ];
-            const open = rows.filter(([n]) => n > 0);
-            return (
-              <div className="p-2 text-slate-800 flex flex-col gap-2" data-status-breakdown>
-                <div className="font-bold text-slate-900">{ai.running ? 'The AI is working' : todoHere ? `${todoHere} to write or record` : 'Nothing left to write or record'}</div>
-                {open.length > 0 && (
-                  <ul className="flex flex-col gap-1">
-                    {open.map(([n, what]) => <li key={what} className="flex gap-2"><b className="w-7 text-right tabular-nums">{n}</b><span>{what}</span></li>)}
-                  </ul>
-                )}
-                {ai.errors.length > 0 && <ul className="text-xs text-red-700 list-disc pl-4">{ai.errors.slice(0, 5).map((e, i) => <li key={i}>{e}</li>)}</ul>}
-                {missingDescriptions > 0 && (
-                  <button data-help="describe-all" className="text-left text-xs px-2 py-1.5 rounded-md bg-amber-50 text-amber-950 border border-amber-300 hover:bg-amber-100"
-                    onClick={() => { close(); describeAllPictures(); }}>
-                    {missingDescriptions} picture{missingDescriptions === 1 ? ' has' : 's have'} no description. <b>Describe {missingDescriptions === 1 ? 'it' : 'them'} with the AI</b>
-                  </button>
-                )}
-                <p className="text-xs text-slate-500">The AI does these in the background each time you press Save. You can keep editing while it works.</p>
-                <AiCost lesson={lessonId} />
-                {todoHere > 0 && !ai.running && <button className={primary} onClick={() => { close(); save(); }}>Save and start</button>}
-              </div>
-            );
-          }}
-        </Menu>
-        <div className="flex-1 min-w-[11rem] flex justify-center">
-          <AssistantBox lesson={lessonId} onShow={showPart} onAddImage={(img) => { addImage(img); flash('Added the picture to this slide (Ctrl+Z undoes it)'); }}
-            onAddText={(text) => { addElement({ id: newId('el'), type: 'text', x: 8, y: 68, w: 84, h: 20, text, style: 'body', color: '#0f172a' }); flash('Added the sentence as a text box (Ctrl+Z undoes it)'); }} />
-        </div>
-        <span className="hidden min-[1500px]:inline text-xs text-slate-300 whitespace-nowrap" data-save-state>
-          {saving ? 'Saving…' : ed.dirty ? <span className="text-amber-300 font-bold">● Unsaved changes{autosave ? (autoHeld ? ' (autosave paused: press Save)' : ' (saving soon)') : ''}</span> : saved.at ? `Saved ${when(saved.at)}${saved.by ? ` by ${saved.by}` : ''}` : 'Not saved yet'}
-        </span>
-        <button data-help="undo" className={ghostIcon} onClick={ed.undo} disabled={!ed.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><Icon name="undo" size={17} /></button>
-        <button className={ghostIcon} onClick={ed.redo} disabled={!ed.canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><Icon name="redo" size={17} /></button>
-        <button data-help="save" className={ed.dirty ? 'h-8 px-3.5 rounded-md text-sm font-bold bg-white hover:bg-slate-200 text-slate-950 disabled:opacity-40 flex items-center gap-1.5' : ghost} onClick={() => save()} disabled={saving} title="Ctrl+S"><Icon name="save" size={16} /> <span className="max-[1100px]:hidden">Save</span></button>
-        <Menu help="preview" className={ghost} label={<><Icon name="play" size={15} /> <span className="max-[1100px]:hidden">Preview</span></>} title="Preview: play the saved lesson in a new tab" width="w-56">
-          {(close) => (
-            <>
-              <MenuItem onClick={() => { close(); preview(); }} hint="Opens in a new tab">From the start</MenuItem>
-              <MenuItem onClick={() => { close(); preview(true); }} hint="Opens in a new tab">From slide {slideIdx + 1}</MenuItem>
-            </>
-          )}
-        </Menu>
-        {/* (the one coloured button: the main thing to do) */}
-        <button data-help="publish" className="h-8 px-4 rounded-md text-sm font-bold bg-cyan-400 hover:bg-cyan-300 text-slate-950" onClick={publish}>Publish</button>
-        <span className="w-px h-6 bg-white/20" />
-        {/* The lesson's profile (what it's about, who it's for, the teacher…): in the side panel */}
-        <button className={`${ghost} ${panel === 'lesson' && rightOpen ? '!bg-white !text-slate-950' : ''}`} onClick={() => setPanel(panel === 'lesson' ? 'props' : 'lesson')}
-          title="What the lesson is about, who it’s for, the teacher, the family card, the sources" aria-pressed={panel === 'lesson'} data-help="lesson-settings">
-          <Icon name="settings" size={16} /> <span className="hidden min-[1240px]:inline">Lesson settings</span>
-        </button>
-        {/* Everything else about the lesson, and the other editor pages, in one menu */}
-        <Menu help="more" className={`${ghostIcon} ${heat ? '!bg-white !text-slate-950' : ''}`} title="More" label={pdfProgress ? <span className="text-xs">{pdfProgress}</span> : <Icon name="more" size={18} />} width="w-72">
-          {(close) => (
-            <>
-              <MenuHeading>This lesson</MenuHeading>
-              <MenuItem onClick={() => { close(); setShareOpen(true); }} hint="The lesson’s link, and a QR code for phones">Share with learners…</MenuItem>
-              <MenuItem onClick={() => { close(); toggleHeat(); }} disabled={heatLoading}
-                hint="Puzzled faces, “I’m lost”, simpler please… on each slide, for the last 30 days">
-                How learners did{heat ? ' (showing: click to hide)' : ''}
-              </MenuItem>
-              <MenuItem onClick={() => { close(); setPdfAsk(true); }} disabled={pdfProgress !== null} hint="Teacher script, handout, narration or a worksheet to print">Download as a PDF…</MenuItem>
-              <MenuItem onClick={() => { close(); setSavedOpen(true); }} hint="Versions saved when they were published: copy a slide back, or go back to one">Saved versions…</MenuItem>
-              {deck.closed
-                ? <MenuItem onClick={() => { close(); reopenLesson(); }} hint="Learners can open it again (the AI-made version until you publish)">Put it back on the site</MenuItem>
-                : (live || !/^blue-catfish/.test(lessonId)) && <MenuItem onClick={() => { close(); setTakeDown({ busy: false }); }} hint="Off the Presentations page, or back to the AI-made version. The draft stays">Take this lesson down…</MenuItem>}
-              <MenuItem onClick={() => { close(); openVersions(); }} hint="Replace this draft with an AI-made deck">Start from AI…</MenuItem>
-              {lessonId === STUDY_LESSON && (
-                <MenuItem onClick={() => { close(); setPullOpen(true); }} hint={`Bring changed or new slides across from “${lessons.find((l) => l.id === STUDY_SOURCE)?.title ?? STUDY_SOURCE}”, one by one`}>Pull from the original…</MenuItem>
-              )}
-              <MenuItem onClick={() => { close(); if (!ed.dirty || window.confirm('The copy is made from the draft as last saved, so your unsaved changes won’t be in it. Go on?')) onCopyLesson(false); }} hint="A new lesson with the same slides, to change freely">Duplicate this lesson…</MenuItem>
-              <MenuItem onClick={() => { close(); if (!ed.dirty || window.confirm('The copy is made from the draft as last saved, so your unsaved changes won’t be in it. Go on?')) onCopyLesson(true); }} hint="A copy with every word in another language">Translate a copy…</MenuItem>
-              <MenuItem onClick={toggleAutosave} hint="Keeps your changes a little after you stop editing. The AI still waits for Save">Autosave: {autosave ? 'on' : 'off'}</MenuItem>
-              <MenuHeading>Other pages (new tab)</MenuHeading>
-              <MenuItem onClick={() => { close(); window.open(`/lessonReview?lesson=${encodeURIComponent(lessonId)}&preview=1`, '_blank', 'noopener'); }}>Lesson review, to read or print</MenuItem>
-              <MenuItem onClick={() => { close(); window.open('/textIngest', '_blank', 'noopener'); }}>Add source text to a knowledge base</MenuItem>
-              <MenuItem onClick={() => { close(); window.open('/studyResults', '_blank', 'noopener'); }}>Study: static vs adaptive</MenuItem>
-              <MenuItem onClick={() => { close(); window.open('/studyResults/classmates', '_blank', 'noopener'); }}>Study: classmates</MenuItem>
-              <MenuItem onClick={() => { close(); window.open('/lessonBackup', '_blank', 'noopener'); }}>Lesson backup</MenuItem>
-              <MenuHeading>{editorName ? `Unlocked as ${editorName}` : 'Editor'}</MenuHeading>
-              <MenuItem onClick={() => { close(); lockEditor(); }}>Lock the editor</MenuItem>
-              {lessonId !== DEFAULT_LESSON.id && (
-                <MenuItem danger onClick={() => { close(); setConfirmDelete({ busy: false }); }}>Delete this lesson…</MenuItem>
-              )}
-            </>
-          )}
-        </Menu>
-      </header>
+      {/* Row 1: the lesson, saving and publishing, then its settings, then everything else (⋯) */}
+      <TopBar
+        lessonId={lessonId} lessons={lessons} onLesson={(id) => (id === '__new' ? onNewLesson() : confirmSwitch(id))}
+        status={<AiStatus lessonId={lessonId} ai={ai} todo={todo} todoHere={todoHere} missingDescriptions={missingDescriptions} onDescribeAll={describeAllPictures} onSave={() => save()} />}
+        dirty={ed.dirty} saving={saving} canUndo={ed.canUndo} canRedo={ed.canRedo} onUndo={ed.undo} onRedo={ed.redo}
+        saveState={saveState}
+        onSave={() => save()} onPreview={preview} slideNumber={slideIdx + 1} onPublish={publish}
+        part={panel === 'lesson' && rightOpen ? lessonPart : null}
+        onPart={(p) => { if (panel === 'lesson' && rightOpen && lessonPart === p) setPanel('props'); else { setLessonPart(p); setPanel('lesson'); } }}
+        more={<MoreMenu lessonId={lessonId} lessons={lessons} editorName={editorName} dirty={ed.dirty} published={!!live} closed={!!deck.closed} heat={!!heat} heatLoading={heatLoading} pdfProgress={pdfProgress} autosave={autosave}
+          on={{
+            share: () => setShareOpen(true), stats: toggleHeat, pdf: () => setPdfAsk(true), saved: () => setSavedOpen(true), reopen: reopenLesson, takeDown: () => setTakeDown({ busy: false }),
+            startFromAi: openVersions, pull: () => setPullOpen(true), autosave: toggleAutosave, lock: lockEditor, remove: () => setConfirmDelete({ busy: false }), copy: onCopyLesson,
+          }} />}
+      />
 
       {notice && (
         <div className={`px-4 py-1.5 text-sm flex justify-between ${notice.tone === 'error' ? 'bg-red-100 text-red-800' : notice.tone === 'warn' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900'}`}>
@@ -1228,6 +1104,18 @@ function Editor({
           <button onClick={() => setNotice(null)} aria-label="Dismiss">✕</button>
         </div>
       )}
+
+      {/* Row 2: what to put on the slide. Row 3: the selected box's settings */}
+      <ToolRow
+        leftOpen={leftOpen} rightOpen={rightOpen} onSide={toggleSide} onText={addText} onPicture={() => setPanel('images')} onAdd={addElement}
+        onHandsOn={aiHandsOn} handsOnBusy={handsOnBusy} onRewrite={(ask) => { void rewrite(ask); }} rewriteBusy={rewriteBusy} rewriteText={rewriteText} setRewriteText={setRewriteText}
+        layer={ed.layer} onLayer={switchLayer} helperState={helperState} onMorph={() => setMorphPreview(false)} onAiHelper={aiHelper} onNoHelper={noHelper}
+        slideNumber={slideIdx + 1} slideCount={deck.slides.length} topic={main?.topic || undefined}
+        helper={<AssistantBox lesson={lessonId} onShow={showPart} onAddImage={(img) => { addImage(img); flash('Added the picture to this slide (Ctrl+Z undoes it)'); }}
+          onAddText={(text) => { addElement({ id: newId('el'), type: 'text', x: 8, y: 68, w: 84, h: 20, text, style: 'body', color: '#0f172a' }); flash('Added the sentence as a text box (Ctrl+Z undoes it)'); }} />}
+      />
+      <BoxRow element={element} cover={ed.layer === 'cover'} open={panel === 'props' && rightOpen ? (element ? partFor(element, boxPart) : 'slide') : null}
+        onSlide={() => { ed.setSelected(null); setPanel('props'); }} onPart={(p) => { setBoxPart(p); setPanel('props'); }} />
 
       <div className="flex flex-1 min-h-0">
         {/* slides */}
@@ -1250,98 +1138,6 @@ function Editor({
 
         {/* canvas */}
         <main className="flex-1 min-w-0 flex flex-col" onPointerDown={() => ed.setSelected(null)}>
-          {/* The slide's own toolbar: fold the sides, add to the slide, which version of it */}
-          <div className="@container shrink-0 bg-white border-b border-slate-300" onPointerDown={(e) => e.stopPropagation()} data-canvas-toolbar><div className="flex flex-wrap items-center gap-x-1 gap-y-1 px-2 py-1.5 min-h-11">
-            <button className={`${toolIcon} ${leftOpen ? '' : 'bg-slate-200'}`} onClick={() => toggleSide('left')} title={leftOpen ? 'Hide the slide list' : 'Show the slide list'} aria-label="Slide list" aria-pressed={leftOpen}><Icon name="panel-left" size={18} /></button>
-            <span className="w-px h-6 bg-slate-300 mx-1 hidden @[32rem]:block" />
-            <span className="text-xs font-semibold text-slate-500 mr-1 hidden @[60rem]:inline">Add</span>
-            <div className="flex flex-wrap items-center gap-0.5" role="group" aria-label="Add to this slide" data-add-group>
-              <button data-help="add-text" className={tool} onClick={addText} title="Add a text box"><Icon name="text" size={16} /> <span className="hidden @[54rem]:inline">Text</span></button>
-              <button data-help="add-image" className={tool} onClick={() => setPanel('images')} title="Add a picture"><Icon name="image" size={16} /> <span className="hidden @[54rem]:inline">Picture</span></button>
-              <Menu help="add-chart" className={tool} title="A chart, a diagram or a shape" label={<><Icon name="chart" size={16} /> <span className="hidden @[54rem]:inline">Chart</span> <Icon name="chevron-down" size={13} /></>} width="w-[32rem]">
-                {(close) => (
-                  <div className="grid grid-cols-2 gap-x-2" data-chart-menu>
-                    {/* charts and diagrams on the left; math and the shapes on the right */}
-                    {[VISUAL_GROUPS.slice(0, 2), VISUAL_GROUPS.slice(2)].map((col, c) => (
-                      <div key={c} className="flex flex-col">
-                        {col.map(([group, kinds]) => (
-                          <Fragment key={group}>
-                            <MenuHeading>{group}</MenuHeading>
-                            {kinds.map(([k, name]) => <MenuItem key={k} onClick={() => { close(); addElement(visualTemplate(k)); }}>{name}</MenuItem>)}
-                          </Fragment>
-                        ))}
-                        {c === 1 && <ShapePicker onAdd={(el) => { close(); addElement(el); }} />}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </Menu>
-              {ed.layer !== 'cover' && <Menu help="hands-on" className={tool} label={handsOnBusy ? 'Making a hands-on slide…' : <><Icon name="hands-on-activity" size={16} /> <span className="hidden @[54rem]:inline">Hands-on</span> <Icon name="chevron-down" size={13} /></>} disabled={!!handsOnBusy} width="w-72">
-                {(close) => (
-                  <>
-                    <MenuItem onClick={() => { close(); aiHandsOn(); }} hint="The AI makes a hands-on slide from what this slide teaches"><span className="text-violet-700"><Icon name="sparkle" size={14} /> Hands-on slide from this slide</span></MenuItem>
-                    {ACTIVITY_GROUPS.map(([group, kinds]) => (
-                      <Fragment key={group}>
-                        <MenuHeading>{group} (an example to edit)</MenuHeading>
-                        {kinds.map(([k, name]) => <MenuItem key={k} onClick={() => { close(); addElement(activityTemplate(k)); }}>{name}</MenuItem>)}
-                      </Fragment>
-                    ))}
-                  </>
-                )}
-              </Menu>}
-            </div>
-            <span className="w-px h-6 bg-slate-300 mx-1 hidden @[32rem]:block" />
-            {/* The AI writes this slide again, as asked (violet: the AI's) */}
-            {ed.layer === 'cover' ? (
-              <span className="text-sm text-slate-700 truncate min-w-0 flex-1" data-cover-note><b>Cover</b><span className="hidden @[54rem]:inline">: what people see first, and the lesson’s card on the Presentations page</span></span>
-            ) : <Menu help="rewrite" className={`${tool} !text-violet-800 hover:!bg-violet-50`} disabled={rewriteBusy} width="w-80" title="The AI writes this slide again, the way you ask"
-              label={rewriteBusy ? <><span className="w-3.5 h-3.5 rounded-full border-2 border-violet-200 border-t-violet-700 animate-spin" aria-hidden /> Rewriting…</> : <><Icon name="sparkle" size={16} /> <span className="hidden @[54rem]:inline">Rewrite</span> <Icon name="chevron-down" size={13} /></>}>
-              {(close) => (
-                <div data-rewrite-menu className="flex flex-col">
-                  <MenuHeading>Rewrite this slide</MenuHeading>
-                  {([
-                    ['Make it simpler', 'Make this slide simpler: fewer and easier words, one idea at a time'],
-                    ['Add an example', 'Add a concrete everyday example of what this slide teaches'],
-                    ['Shorten the words', 'Shorten what is shown and what the professor says, keeping the main point'],
-                    ['Make it more visual', 'Show this with a chart, a diagram or a picture instead of bullets, where it fits'],
-                    ['Turn it into a question', 'Turn this slide into a hands-on box that asks the learner about what it teaches'],
-                  ] as const).map(([name, ask]) => <MenuItem key={name} onClick={() => { close(); rewrite(ask); }}>{name}</MenuItem>)}
-                  <form className="p-1.5 pt-2 mt-1 border-t border-slate-200 flex flex-col gap-1.5" onSubmit={(e) => { e.preventDefault(); if (rewriteText.trim()) { close(); rewrite(rewriteText); } }}>
-                    <textarea value={rewriteText} onChange={(e) => setRewriteText(e.target.value)} maxLength={500} rows={2} placeholder="Or say what to change: “use a pizza for the example”, “add a bar chart of the three speeds”…"
-                      className="w-full px-2 py-1.5 rounded-md border border-slate-300 text-sm text-slate-900 outline-none focus:border-violet-500" aria-label="What to change" />
-                    <button className="self-end px-3 py-1 rounded-md bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold disabled:opacity-40" disabled={!rewriteText.trim()}>Rewrite</button>
-                    <p className="text-xs text-slate-500">Ctrl+Z puts the old slide back.</p>
-                  </form>
-                </div>
-              )}
-            </Menu>}
-            <div className="flex-1" />
-            {ed.layer !== 'cover' && <>
-            <div data-help="layers" className="inline-flex shrink-0 rounded-md border border-slate-300 overflow-hidden text-xs whitespace-nowrap" role="tablist" aria-label="Which version">
-              <button role="tab" aria-selected={ed.layer === 'main'} onClick={() => switchLayer('main')}
-                className={`px-3 py-1.5 ${ed.layer === 'main' ? 'bg-slate-900 text-white font-semibold' : 'bg-white hover:bg-slate-100 text-slate-700'}`} title="The slide as learners first see it">Main</button>
-              <button role="tab" aria-selected={ed.layer === 'helper'} onClick={() => switchLayer('helper')}
-                className={`px-3 py-1.5 border-l border-slate-300 ${ed.layer === 'helper' ? 'bg-slate-900 text-white font-semibold' : 'bg-white hover:bg-slate-100 text-slate-700'}`}
-                title={`What this slide turns into when a learner says they're lost${helperState === 'ai' ? ' (drafted by the AI)' : helperState === 'none' ? ' (none yet)' : helperState === 'off' ? ' (switched off for this slide)' : ''}`}>
-                Helper{(helperState === 'none' || helperState === 'off') && <span aria-hidden className="inline-block w-1.5 h-1.5 ml-1.5 rounded-full border border-current opacity-70 align-middle" />}
-              </button>
-            </div>
-            {/* the morph preview: on either tab (was: only on the Helper tab) */}
-            {helperState !== 'none' && helperState !== 'off' && (
-              <button className={toolIcon} onClick={() => setMorphPreview(false)} title="Preview the morph: the slide turning into its helper" aria-label="Preview the morph" data-morph-preview><Icon name="play" size={16} /></button>
-            )}
-            {ed.layer === 'helper' && helperState !== 'none' && helperState !== 'off' && (
-              <span className="flex items-center" data-helper-actions>
-                <button className={`${toolIcon} !text-violet-800`} onClick={aiHelper} title="Redo with AI: throw this helper away; the AI drafts a new one when you save" aria-label="Redo the helper with AI"><Icon name="sparkle" size={16} /></button>
-                <button className={`${toolIcon} hover:!bg-red-50 hover:!text-red-700`} onClick={noHelper} title="No helper for this slide" aria-label="No helper for this slide"><Icon name="trash" size={16} /></button>
-              </span>
-            )}
-            </>}
-            <div className="flex-1" />
-            {ed.layer !== 'cover' && <span className={`text-xs text-slate-500 whitespace-nowrap hidden ${ed.layer === 'helper' ? '@[64rem]:inline' : '@[36rem]:inline'}`} title={main?.topic || undefined}><span className="hidden @[54rem]:inline">Slide </span>{slideIdx + 1} of {deck.slides.length}</span>}
-            <span className="w-px h-6 bg-slate-300 mx-1 hidden @[32rem]:block" />
-            <button className={`${toolIcon} ${rightOpen ? '' : 'bg-slate-200'}`} onClick={() => toggleSide('right')} title={rightOpen ? 'Hide the side panel' : 'Show the side panel'} aria-label="Side panel" aria-pressed={rightOpen}><Icon name="panel-right" size={18} /></button>
-          </div></div>
           <div ref={stage} className="flex-1 min-h-0 flex items-center justify-center p-4 overflow-hidden" data-stage>
           {ed.layer === 'helper' && (helperState === 'none' || helperState === 'off') ? (
             <div className="w-full max-w-2xl aspect-video rounded-xl border-2 border-dashed border-violet-300 bg-violet-50/60 flex flex-col items-center justify-center gap-3 p-6 text-center text-sm text-slate-700" onPointerDown={(e) => e.stopPropagation()}>
@@ -1370,7 +1166,7 @@ function Editor({
               onSelect={ed.setSelected}
               onChange={(id, patch, group) => ed.updateElement(id, patch, group)}
               onDropImage={(img, x, y) => addImage(img, x, y)}
-              onEditText={() => { setPanel('props'); setTimeout(() => document.getElementById('inspector-text')?.focus(), 0); }}
+              onEditText={() => { setBoxPart('shows'); setPanel('props'); setTimeout(() => document.getElementById('inspector-text')?.focus(), 0); }}
               warnIds={warnIds}
               placing={placingMark !== null && element ? { elId: element.id, index: placingMark } : null}
               onPlace={(x, y) => {
@@ -1417,6 +1213,7 @@ function Editor({
                 {!/^blue-catfish/.test(lessonId) && <button className="underline whitespace-nowrap" onClick={() => setTakeDown({ busy: false })}>take it off the site</button>}</span>
             )}
             <span className="flex-1" />
+            <span className={`whitespace-nowrap ${ed.dirty ? 'font-semibold text-amber-800' : ''}`} role="status" data-save-state>{saveState}</span>
             <span className="relative group cursor-help underline decoration-dotted whitespace-nowrap">Keys and marks
               <span className="hidden group-hover:block absolute right-0 bottom-full mb-1 z-40 w-72 whitespace-normal rounded-md border border-slate-300 bg-white shadow-xl p-3 text-xs leading-relaxed text-slate-700 no-underline">
                 <b>Drag</b> to move, <b>corners</b> to resize<br /><b>Arrows</b> nudge (Shift: more)<br /><b>Del</b> removes the box, <b>Ctrl+D</b> copies it<br /><b>Ctrl+Z</b> undo, <b>Ctrl+S</b> save<br /><b>PageUp / PageDown</b>: the slide before or after<br />
@@ -1428,70 +1225,41 @@ function Editor({
         </main>
 
         {/* properties / images */}
-        <aside className={`w-80 shrink-0 border-l border-slate-300 bg-white flex flex-col min-h-0 ${rightOpen ? '' : 'hidden'}`}>
-          {/* Three tabs: the selected thing, pictures, and the lesson's checks in one place (was five) */}
-          {panel === 'lesson' ? (
-            // The lesson's settings take the panel over: named, with the way back
-            <div className="flex items-center justify-between px-3 h-11 border-b border-slate-300" data-panel-title>
-              <span className="font-bold flex items-center gap-2"><Icon name="settings" size={17} /> Lesson settings</span>
-              <button className="w-7 h-7 rounded-md hover:bg-slate-100 flex items-center justify-center" onClick={() => setPanel('props')} aria-label="Close" title="Close"><Icon name="close" size={16} /></button>
+        <aside className={`w-[22rem] shrink-0 border-l border-slate-300 bg-white flex flex-col min-h-0 ${rightOpen ? '' : 'hidden'}`}>
+          {/* Its three views, as pictures (their names on hover), then what's showing, by name */}
+          <div className="flex items-center gap-2 pl-4 pr-2 h-12 shrink-0 border-b border-slate-300" data-panel-title>
+            <h2 className="flex-1 min-w-0 truncate text-base font-bold text-slate-900">{panelTitle}</h2>
+            <div className="flex gap-0.5" role="tablist" aria-label="Side panel">
+              {([
+                ['props', 'pencil', 'Edit', 'the selected box, or the slide'],
+                ['images', 'image', 'Pictures', 'your library, free pictures and uploads'],
+                ['check', 'checklist', 'Review', 'everything to look at before publishing: facts, pictures, repeats, the idea map'],
+              ] as [Panel, IconName, string, string][]).map(([id, icon, name, about]) => {
+                const on = panel === id || (id === 'images' && (panel === 'background' || panel === 'activity-picture')) || (id === 'check' && inReview);
+                const badge = id === 'check' ? checkBadge : 0;
+                return (
+                  <button key={id} data-help={`tab-${id === 'props' ? 'edit' : id}`} role="tab" aria-selected={on} title={`${name}: ${about}`} aria-label={badge ? `${name}, ${badge} to look at` : name} onClick={() => setPanel(id)}
+                    className={`relative w-9 h-9 rounded-md flex items-center justify-center ${on ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
+                    <Icon name={icon} size={18} />
+                    {badge > 0 && <span className="absolute -top-0.5 -right-1 min-w-4 px-1 rounded-full bg-amber-400 text-[11px] font-bold text-slate-900 leading-4 text-center" aria-hidden>{badge > 99 ? '99+' : badge}</span>}
+                  </button>
+                );
+              })}
             </div>
-          ) : (
-          <div className="flex border-b border-slate-300 text-sm h-11" role="tablist">
-            {([
-              ['props', 'pencil', 'Edit', 'The selected box, or the slide'],
-              ['images', 'image', 'Pictures', 'Your library, free pictures and uploads'],
-              ['check', 'checklist', 'Review', 'Everything to look at before publishing: facts, pictures, repeats, the idea map'],
-            ] as [Panel, IconName, string, string][]).map(([id, icon, name, hint]) => {
-              const on = panel === id || (id === 'images' && (panel === 'background' || panel === 'activity-picture')) || (id === 'check' && inReview);
-              const badge = id === 'check' ? checkBadge : 0;
-              return (
-                <button key={id} data-help={`tab-${id === 'props' ? 'edit' : id}`} role="tab" aria-selected={on} title={hint} onClick={() => setPanel(id)}
-                  className={`flex-1 flex items-center justify-center gap-1.5 border-b-2 -mb-px ${on ? 'font-bold border-slate-900 text-slate-950' : 'border-transparent font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-50'}`}>
-                  <Icon name={icon} size={16} />
-                  {name}
-                  {badge > 0 && <span className="min-w-5 px-1 rounded-full bg-amber-400 text-xs font-bold text-slate-900 leading-5" aria-label={`${badge} to look at`}>{badge}</span>}
-                </button>
-              );
-            })}
           </div>
-          )}
-          <div className="flex-1 min-h-0 overflow-y-auto p-3">
+          <div className="flex-1 min-h-0 overflow-y-auto p-4">
             {/* Review: the list of what to look at, then the three checks it's made of */}
             {inReview && (
               <div className="mb-3 flex flex-col gap-2" data-review>
-                {review && (() => {
-                  const r = review;
-                  const rows: [tone: 'ok' | 'warn' | 'bad', text: string, act?: () => void][] = [
-                    r.warnings ? ['warn', `${r.warnings} layout warning${r.warnings === 1 ? '' : 's'} on the slides`, () => { const i = allWarnings.findIndex((w) => w.some((x) => x.level === 'warn')); if (i >= 0) goToRepeat(i); setPanel('props'); }] : ['ok', 'No layout warnings'],
-                    r.pictures ? ['warn', `${r.pictures} picture${r.pictures === 1 ? '' : 's'} without a description`, describeAllPictures] : ['ok', 'Every picture has a description'],
-                    r.answers.flagged ? ['bad', `${r.answers.flagged} hands-on box${r.answers.flagged === 1 ? '' : 'es'} with answers to check`, () => { const is = (e: SlideElement) => e.type === 'activity' && answerState(e) === 'flagged'; const i = deck.slides.findIndex((sl) => sl.elements.some(is)); if (i >= 0) { goToRepeat(i, deck.slides[i].elements.find(is)?.id); setPanel('props'); } }] : r.answers.unchecked ? ['warn', `${r.answers.unchecked} hands-on box${r.answers.unchecked === 1 ? '' : 'es'} not checked yet (checked when you save)`] : ['ok', 'Hands-on answers checked'],
-                    r.factsOpen.bad || r.factsOpen.missing ? [r.factsOpen.bad ? 'bad' : 'warn', `${r.factsOpen.bad + r.factsOpen.missing} fact${r.factsOpen.bad + r.factsOpen.missing === 1 ? '' : 's'} the sources don’t back up`, () => setPanel('check')] : r.factsToCheck ? ['warn', `${r.factsToCheck} slide${r.factsToCheck === 1 ? '' : 's'} not fact-checked since ${r.factsToCheck === 1 ? 'it' : 'they'} changed`, () => { setPanel('check'); setFactRun((n) => n + 1); }] : ['ok', 'Facts checked on every slide'],
-                    r.orderMoves ? ['warn', `${r.orderMoves} suggested move${r.orderMoves === 1 ? '' : 's'} for the story order`, () => setPanel('check')] : ['ok', 'Slides are in story order'],
-                    r.repeats ? ['warn', `${r.repeats} possible repeat${r.repeats === 1 ? '' : 's'} across topics`, () => setPanel('repeats')] : r.repeatsAi !== 'ok' ? ['warn', r.repeatsAi === 'none' ? 'Not checked for repeats with the AI yet' : 'Changed since the last AI repeat check', () => { setPanel('repeats'); setRepeatRun((n) => n + 1); }] : ['ok', 'No repeats found'],
-                    longDashes ? ['warn', `${longDashes} long dash${longDashes === 1 ? '' : 'es'} in the words (click to remove)`, removeLongDashes] : ['ok', 'No long dashes'],
-                    todoHere ? ['warn', `${todoHere} to write or record (click to save and start)`, () => save()] : ['ok', 'Words and audio ready'],
-                  ];
-                  const left = rows.filter(([t]) => t !== 'ok').length;
-                  return (
-                    <div className="rounded-lg border border-slate-300 overflow-hidden" data-review-list>
-                      <div className={`px-3 py-2 text-sm font-bold ${left ? 'bg-amber-50 text-amber-950' : 'bg-emerald-50 text-emerald-900'}`}>{left ? `${left} thing${left === 1 ? '' : 's'} to look at before publishing` : 'Ready to publish'}</div>
-                      <ul className="divide-y divide-slate-200 text-sm">
-                        {rows.map(([tone, text, act]) => (
-                          <li key={text}>
-                            <button disabled={!act} onClick={act} className={`w-full flex items-center gap-2 px-3 py-1.5 text-left ${act ? 'hover:bg-slate-50' : 'cursor-default'}`}>
-                              <span className={`w-5 h-5 shrink-0 rounded-full flex items-center justify-center ${tone === 'ok' ? 'bg-emerald-100 text-emerald-700' : tone === 'warn' ? 'bg-amber-400 text-slate-900' : 'bg-red-500 text-white'}`}><Icon name={tone === 'ok' ? 'check-mark' : 'warning'} size={12} /></span>
-                              <span className={`flex-1 ${tone === 'ok' ? 'text-slate-500' : 'text-slate-900 font-medium'}`}>{text}</span>
-                              {act && <Icon name="chevron-right" size={14} className="text-slate-400" />}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  );
-                })()}
+                {review && <ReviewList check={review} longDashes={longDashes} todoHere={todoHere} on={{
+                  warnings: () => { const i = allWarnings.findIndex((w) => w.some((x) => x.level === 'warn')); if (i >= 0) goToRepeat(i); setPanel('props'); },
+                  describe: describeAllPictures,
+                  answers: () => { const is = (e: SlideElement) => e.type === 'activity' && answerState(e) === 'flagged'; const i = deck.slides.findIndex((sl) => sl.elements.some(is)); if (i >= 0) { goToRepeat(i, deck.slides[i].elements.find(is)?.id); setPanel('props'); } },
+                  facts: () => setPanel('check'), checkFacts: () => { setPanel('check'); setFactRun((n) => n + 1); }, order: () => setPanel('check'),
+                  repeats: () => setPanel('repeats'), checkRepeats: () => { setPanel('repeats'); setRepeatRun((n) => n + 1); }, dashes: removeLongDashes, save: () => save(),
+                }} />}
                 <div className="flex rounded-md border border-slate-300 overflow-hidden text-xs font-semibold" role="tablist" aria-label="Which check">
-                  {([['check', 'Facts and pictures', 'tab-facts'], ['repeats', 'Repeats', 'tab-repeats'], ['ideas', 'Idea map', 'tab-ideas']] as [Panel, string, string][]).map(([id, name, help], i) => (
+                  {([['check', 'Facts', 'tab-facts'], ['repeats', 'Repeats', 'tab-repeats'], ['ideas', 'Idea map', 'tab-ideas']] as [Panel, string, string][]).map(([id, name, help], i) => (
                     <button key={id} role="tab" aria-selected={panel === id} data-help={help} onClick={() => setPanel(id)}
                       className={`flex-1 py-1.5 ${i ? 'border-l border-slate-300' : ''} ${panel === id ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 hover:bg-slate-100'}`}>{name}</button>
                   ))}
@@ -1522,12 +1290,15 @@ function Editor({
                 }); flash('This slide’s pictures are checked again when you save'); }} />
             </div>
             {panel === 'lesson' && (
-              <LessonPanel deck={deck} onChange={(profile, group) => ed.change((d) => { d.profile = profile; }, group)} />
+              <LessonPanel deck={deck} part={lessonPart} onChange={(profile, group) => ed.change((d) => { d.profile = profile; }, group)}
+                onRecap={(text) => ed.change((d) => { d.recap = text || undefined; d.recapByAI = undefined; }, 'deck:recap')}
+                onQuiz={(change) => ed.change((d) => { d.quiz = change(d.quiz ? structuredClone(d.quiz) : undefined); })} />
             )}
             {panel === 'repeats' || panel === 'check' || panel === 'ideas' || panel === 'lesson' ? null : panel === 'props' ? (
               element ? (
                 <ElementInspector
                   el={element}
+                  part={partFor(element, boxPart)}
                   order={element.silent ? null : order.findIndex((e) => e.id === element.id) + 1 || null}
                   update={(patch) => ed.updateElement(element.id, patch)}
                   warnings={slideWarns.filter((w) => w.elementId === element.id)}
@@ -1546,13 +1317,7 @@ function Editor({
                   update={(p) => ed.updateSlide(p)}
                   warnings={slideWarns}
                   onPickBackground={() => setPanel('background')}
-                  recap={deck.recap}
-                  recapByAI={deck.recapByAI}
                   topicStart={ed.layer !== 'helper' && startsTopic(deck.slides, slideIdx)}
-                  onRecap={(text) => ed.change((d) => { d.recap = text || undefined; d.recapByAI = undefined; }, 'deck:recap')}
-                  quiz={deck.quiz}
-                  quizStale={!!deck.quiz && deck.quiz.from !== quizBasis(deck)}
-                  onQuiz={(change) => ed.change((d) => { d.quiz = change(d.quiz ? structuredClone(d.quiz) : undefined); })}
                   bank={deck.bank}
                   bankPending={needsBank(deck)}
                   slides={deck.slides}
@@ -1603,46 +1368,7 @@ function Editor({
       {gridOpen && <SlideGrid slides={deck.slides} current={slideIdx} warnCounts={allWarnings.map((w) => w.filter((x) => x.level === 'warn').length)}
         onOpen={(i) => { ed.setSlideIdx(i); ed.setSelected(null); }} onMove={moveSlide} onClose={() => setGridOpen(false)} />}
 
-      {/* Download as a PDF: its choices (was a menu of its own in the toolbar) */}
-      {pdfAsk && (
-        <div className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4" role="dialog" aria-label="Download as a PDF" onPointerDown={() => setPdfAsk(false)}>
-          <div className="w-full max-w-sm rounded-xl bg-white shadow-2xl p-5 text-sm text-slate-800 flex flex-col gap-3" onPointerDown={(e) => e.stopPropagation()} data-help="pdf">
-            <h2 className="text-lg font-bold text-slate-900">Download as a PDF</h2>
-            <div className="flex flex-col gap-2" aria-label="PDF options">
-              <label className="flex items-start gap-2">
-                <input type="radio" name="pdf-kind" className="mt-1" checked={pdfOpts.kind === 'script'} onChange={() => setPdfOpts((o) => ({ ...o, kind: 'script' }))} />
-                <span><b>Teacher script</b><br /><span className="text-xs text-slate-500">One slide per page, each part with what the professor says</span></span>
-              </label>
-              <label className="flex items-start gap-2">
-                <input type="radio" name="pdf-kind" className="mt-1" checked={pdfOpts.kind === 'handout'} onChange={() => setPdfOpts((o) => ({ ...o, kind: 'handout' }))} />
-                <span><b>Handout</b><br /><span className="text-xs text-slate-500">Just the slides, two per page, for learners</span></span>
-              </label>
-              <label className="flex items-start gap-2">
-                <input type="radio" name="pdf-kind" className="mt-1" checked={pdfOpts.kind === 'narration'} onChange={() => setPdfOpts((o) => ({ ...o, kind: 'narration' }))} />
-                <span><b>Narration only</b><br /><span className="text-xs text-slate-500">Just what the professor says, in order: no pictures</span></span>
-              </label>
-              <label className="flex items-start gap-2">
-                <input type="radio" name="pdf-kind" className="mt-1" checked={pdfOpts.kind === 'worksheet'} onChange={() => setPdfOpts((o) => ({ ...o, kind: 'worksheet' }))} />
-                <span><b>Worksheet</b><br /><span className="text-xs text-slate-500">The hands-on questions and the quiz to do on paper, with an answer key on the last page</span></span>
-              </label>
-              <div className="border-t border-slate-200 pt-2 flex flex-col gap-1.5">
-                <label className={`flex items-center gap-2 text-xs ${pdfOpts.kind === 'handout' ? 'opacity-40' : ''}`}>
-                  <input type="checkbox" disabled={pdfOpts.kind === 'handout'} checked={pdfOpts.helpers && pdfOpts.kind !== 'handout'} onChange={(e) => setPdfOpts((o) => ({ ...o, helpers: e.target.checked }))} />
-                  Helper slides (after each slide)
-                </label>
-                <label className="flex items-center gap-2 text-xs">
-                  <input type="checkbox" checked={pdfOpts.sources} onChange={(e) => setPdfOpts((o) => ({ ...o, sources: e.target.checked }))} />
-                  Sources page at the end
-                </label>
-              </div>
-            </div>
-            <div className="flex gap-2 justify-end">
-              <button className={btn} onClick={() => setPdfAsk(false)}>Cancel</button>
-              <button className={primary} onClick={() => { setPdfAsk(false); downloadPdf(); }}>Download</button>
-            </div>
-          </div>
-        </div>
-      )}
+      {pdfAsk && <PdfDialog opts={pdfOpts} setOpts={setPdfOpts} onClose={() => setPdfAsk(false)} onDownload={() => { setPdfAsk(false); downloadPdf(); }} />}
 
       {/* Publish? A checklist of what's been checked (remembered with the lesson: only what changed needs another look) */}
       {publishAsk && (() => {
@@ -1940,52 +1666,3 @@ function Editor({
   );
 }
 
-/** The Chart menu's shapes: one button per shape, and an angle of any size (1 to 180 degrees) */
-function ShapePicker({ onAdd }: { onAdd: (el: SlideElement) => void }) {
-  const [deg, setDeg] = useState(45);
-  return (
-    <div data-shape-picker>
-      <MenuHeading>Shapes</MenuHeading>
-      <div className="grid grid-cols-2 gap-0.5">
-        {SHAPES.map(([name]) => (
-          <button key={name} role="menuitem" onClick={() => onAdd(shapeTemplate(name))} className="text-left px-2.5 py-1 rounded-md hover:bg-slate-100 capitalize">{name}</button>
-        ))}
-      </div>
-      <div className="mt-1 flex items-center gap-1.5 px-2.5 py-1">
-        <label className="text-slate-800" htmlFor="new-angle">Angle</label>
-        <input id="new-angle" type="number" min={1} max={180} value={deg} onChange={(e) => setDeg(Math.max(1, Math.min(180, Math.round(Number(e.target.value)) || 1)))}
-          onKeyDown={(e) => { if (e.key === 'Enter') onAdd(shapeTemplate('angle', deg)); }}
-          className="w-16 rounded border border-slate-300 px-1.5 py-0.5 text-sm" aria-label="Degrees" />
-        <span className="text-slate-500">°</span>
-        <button role="menuitem" onClick={() => onAdd(shapeTemplate('angle', deg))} className="ml-auto rounded-md bg-slate-900 text-white px-2 py-0.5 text-xs hover:bg-slate-700">Add</button>
-      </div>
-    </div>
-  );
-}
-
-/** The cover's settings (nothing selected on it): its background, and starting it again from the lesson's details */
-function CoverInspector({ cover, own, published, update, onPickBackground, onReset }: {
-  cover: Slide; own: boolean; published: boolean;
-  update: (patch: Partial<Slide>) => void; onPickBackground: () => void; onReset: () => void;
-}) {
-  return (
-    <div className="flex flex-col gap-3 text-sm text-slate-700" data-cover-inspector>
-      <div>
-        <h3 className="font-bold text-slate-900 text-base">Cover</h3>
-        <p className="mt-1 text-xs text-slate-600">What people see first when they open the lesson (above its Start button), and the picture on its card on the Presentations page.
-          {published ? ' Changes show there when you publish.' : ' The lesson shows on the Presentations page once it’s published.'}</p>
-      </div>
-      <p className="text-xs text-slate-600">Click a box to change it, or add text and pictures with the buttons above. {own ? '' : 'This one is made from the lesson’s name, its one line and its first picture, until you change it.'}</p>
-      <div>
-        <span className="block text-xs font-bold text-slate-700 mb-1">Background</span>
-        <div className="flex items-center gap-2">
-          <input type="color" value={/^#[0-9a-f]{6}$/i.test(cover.background?.color ?? '') ? cover.background!.color! : '#0f172a'} aria-label="Background colour"
-            onChange={(e) => update({ background: { ...cover.background, color: e.target.value } })} className="h-8 w-10 cursor-pointer rounded border border-slate-300" />
-          <button className="px-2 py-1 rounded-md border border-slate-400 bg-white hover:bg-slate-100 text-xs font-semibold" onClick={onPickBackground}>Use a picture</button>
-          {cover.background?.image && <button className="text-xs underline text-slate-500 hover:text-slate-800" onClick={() => update({ background: { color: cover.background?.color } })}>No picture</button>}
-        </div>
-      </div>
-      {own && <button className="self-start px-2 py-1 rounded-md border border-slate-400 bg-white hover:bg-slate-100 text-xs font-semibold" onClick={onReset}>Start again from the lesson’s details</button>}
-    </div>
-  );
-}
