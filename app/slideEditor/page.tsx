@@ -223,6 +223,10 @@ function Editor({
   const baseRev = useRef<string | undefined>(initial.editRev);
   const [conflict, setConflict] = useState<{ by: string; at: string | null; then: 'save' | 'publish' } | null>(null);
   const { deck, slide, slideIdx, element } = ed;
+  // The lesson as it was when the typing (or dragging) last paused: for what's counted over the whole lesson, which nobody
+  // reads mid-word. Was: every slide counted again at each key, slow enough to feel in a long lesson
+  const [calmDeck, setCalmDeck] = useState(deck);
+  useEffect(() => { const t = setTimeout(() => setCalmDeck(deck), 300); return () => clearTimeout(t); }, [deck]);
   // (the lesson being edited: which recorded clips are in its teacher's voice, lib/canvas/aiFields.ts audioKey)
   enterProfile(profileOf(deck));
   setMathText(usesMath(profileOf(deck)));   // (a math lesson: fractions shown stacked)
@@ -466,7 +470,7 @@ function Editor({
   const [ai, setAi] = useState<{ running: boolean; remaining: number; errors: string[] }>({ running: false, remaining: 0, errors: [] });
   const aiRun = useRef<Promise<void> | null>(null);
   const aiAgain = useRef(false);
-  const todo = useMemo(() => countTodo(deck), [deck]);
+  const todo = useMemo(() => countTodo(calmDeck), [calmDeck]);
   const todoHere = todoTotal(todo);
 
   const runAi = useCallback((): Promise<void> => {
@@ -574,7 +578,7 @@ function Editor({
     lastPublishName.current = name;
     if ((ed.dirty || force) && !(await save({ force, then: 'publish' }))) return;
     // Learners should get finished words and audio: let the AI finish first
-    if (todoHere > 0 || aiRun.current) {
+    if (todoTotal(countTodo(deck)) > 0 || aiRun.current) {
       flash('Finishing the spoken words and audio before publishing…', 'warn');
       await runAi();
     }
@@ -909,14 +913,14 @@ function Editor({
   };
   // The Check tab's count: open / facts on up-to-date checks, and pictures without a description
   const checkBadge = useMemo(() => {
-    const fine = new Set(deck.checks?.factsOk ?? []);
-    let n = picturesWithoutDescription(deck).length + openMoves(deck).length + openPictureIdeas(deck).length;
-    for (const sl of deck.slides) {
-      const f = deck.checks?.facts?.[sl.id];
+    const fine = new Set(calmDeck.checks?.factsOk ?? []);
+    let n = picturesWithoutDescription(calmDeck).length + openMoves(calmDeck).length + openPictureIdeas(calmDeck).length;
+    for (const sl of calmDeck.slides) {
+      const f = calmDeck.checks?.facts?.[sl.id];
       if (f && f.from === factBasis(sl)) n += f.claims.filter((c) => c.verdict !== 'supported' && !fine.has(claimKey(sl.id, c.claim))).length;
     }
     return n;
-  }, [deck]);
+  }, [calmDeck]);
   // Story order (the Check tab): make suggested moves (one undo step), or skip one
   const makeMoves = (moves: OrderMove[]) => {
     let made = 0;
@@ -950,7 +954,7 @@ function Editor({
   });
 
   // Pictures with no description (the chip in the top row, More ▾): the Check tab's Describe all, started from here
-  const missingDescriptions = useMemo(() => picturesWithoutDescription(deck).length, [deck]);
+  const missingDescriptions = useMemo(() => picturesWithoutDescription(calmDeck).length, [calmDeck]);
   const [describeRun, setDescribeRun] = useState(0);
   const describeAllPictures = () => { setPanel('check'); setDescribeRun((n) => n + 1); };
   /** The helper's "Show me": that part of the page, scrolled to and flashing (a right-panel tab is opened too) */
@@ -1063,7 +1067,7 @@ function Editor({
   // Download as a PDF: its choices (from the More menu)
   const [pdfAsk, setPdfAsk] = useState(false);
   // Long dashes ("—") in the lesson's words, and taking them out (lib/dashes.ts): one undo step
-  const longDashes = useMemo(() => countDeckLongDashes(deck), [deck]);
+  const longDashes = useMemo(() => countDeckLongDashes(calmDeck), [calmDeck]);
   const removeLongDashes = () => {
     let gone = 0;
     ed.change((d) => { gone = removeDeckLongDashes(d); });
@@ -1268,7 +1272,7 @@ function Editor({
             )}
             {/* kept mounted, so its results stay while you edit (and switch tabs) */}
             <div className={panel === 'repeats' ? '' : 'hidden'}>
-              <RepeatsPanel deck={deck} active={panel === 'repeats'} runSignal={repeatRun} onAccept={acceptRepeat} onGoTo={goToRepeat}
+              <RepeatsPanel deck={panel === 'repeats' ? deck : calmDeck} active={panel === 'repeats'} runSignal={repeatRun} onAccept={acceptRepeat} onGoTo={goToRepeat}
                 onChecked={(from, found, slides) => ed.annotate((d) => { d.checks = { ...d.checks, repeats: { from, at: new Date().toISOString(), found, slides } }; })}
                 onSkip={(key) => ed.annotate((d) => { d.checks = { ...d.checks, repeatSkips: [...new Set([...(d.checks?.repeatSkips ?? []), key])] }; })} />
             </div>
@@ -1279,7 +1283,7 @@ function Editor({
             )}
             {/* kept mounted too: each slide's results stay */}
             <div className={panel === 'check' ? '' : 'hidden'}>
-              <CheckPanel deck={deck} slideIndex={slideIdx} lessonTitle={deck.title} active={panel === 'check'} runSignal={factRun} describeSignal={describeRun}
+              <CheckPanel deck={panel === 'check' ? deck : calmDeck} slideIndex={slideIdx} lessonTitle={deck.title} active={panel === 'check'} runSignal={factRun} describeSignal={describeRun}
                 onRecord={recordFacts} onFine={markFine} onUseThis={applyFix} onDescribed={fillDescriptions}
                 onGoTo={(id) => { if (ed.layer !== 'main') ed.setLayer('main'); ed.setSelected(id); }} onGoToSlide={(i) => goToRepeat(i)}
                 onMoves={makeMoves} onSkipMove={skipMove} onAddPictures={addPictures} onSkipPictures={skipPictures}

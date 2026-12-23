@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { Deck } from '@/lib/canvas/types';
 import { deckAbout, deckSections, factSlide, findCrossSectionRepeats } from '@/lib/lessonOverlap';
 import type { RepeatSuggestion } from '@/lib/canvas/repeats';
@@ -22,7 +22,7 @@ const when = (iso: string) => { const t = Date.parse(iso); return Number.isFinit
 
 const btn = 'px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-xs disabled:opacity-40';
 
-export default function RepeatsPanel({ deck, active, runSignal = 0, onAccept, onGoTo, onChecked, onSkip }: {
+function RepeatsPanel({ deck, active, runSignal = 0, onAccept, onGoTo, onChecked, onSkip }: {
   deck: Deck;
   /** The AI check ran on the lesson as it was (kept with the lesson: deck.checks.repeats) */
   onChecked?: (from: string, found: number, slides: Record<string, string>) => void;
@@ -165,3 +165,6 @@ export default function RepeatsPanel({ deck, active, runSignal = 0, onAccept, on
     </div>
   );
 }
+
+// (hidden, it's kept for its results: drawn again only for a new lesson state or something asked of it, not at each key typed)
+export default memo(RepeatsPanel, (a, b) => !a.active && !b.active && a.deck === b.deck && a.runSignal === b.runSignal);

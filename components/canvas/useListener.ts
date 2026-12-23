@@ -132,7 +132,7 @@ export function useListener({
           try {
             const form = new FormData();
             form.append('file', encodeWav(turn.chunks, rate), 'speech.wav');
-            const res = await fetch('/api/transcribe', { method: 'POST', body: form, headers: learnerHeaders() });
+            const res = await fetch('/api/transcribe', { method: 'POST', body: form, headers: learnerHeaders(), signal: AbortSignal.timeout(25_000) });
             const data = await res.json();
             const text = String(data.text ?? '').trim();
             live.current.onTranscript(text.length > 2 && !NOISE.test(text) ? text : '');

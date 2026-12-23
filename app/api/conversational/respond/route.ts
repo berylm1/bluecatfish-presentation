@@ -55,6 +55,7 @@ async function getEmbedding(text: string): Promise<number[]> {
         model: 'text-embedding-3-small',
         input: text,
       }),
+      signal: AbortSignal.timeout(6000),   // (slow: the answer goes on without the knowledge base)
     }
   );
 

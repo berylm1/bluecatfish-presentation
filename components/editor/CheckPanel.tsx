@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { CheckedClaim, Deck, DeckChecks, OrderMove, Slide } from '@/lib/canvas/types';
 import { needsOrderCheck, openPictureIdeas, pictureBasis, pictureCheckable } from '@/lib/canvas/aiFields';
 import { openMoves } from '@/lib/canvas/order';
@@ -50,7 +50,7 @@ export function picturesWithoutDescription(deck: Deck): (Omit<Described, 'alt'> 
       ? [{ slideIndex, slideId: s.id, elId: e.id, helper, src: e.src }] : []));
 }
 
-export default function CheckPanel({ deck, slideIndex, lessonTitle, active, runSignal = 0, describeSignal = 0, onRecord, onFine, onUseThis, onDescribed, onGoTo, onGoToSlide, onMoves, onSkipMove, onAddPictures, onSkipPictures, onRecheckPictures }: {
+function CheckPanel({ deck, slideIndex, lessonTitle, active, runSignal = 0, describeSignal = 0, onRecord, onFine, onUseThis, onDescribed, onGoTo, onGoToSlide, onMoves, onSkipMove, onAddPictures, onSkipPictures, onRecheckPictures }: {
   deck: Deck;
   slideIndex: number;
   lessonTitle: string;
@@ -468,3 +468,6 @@ function StoryOrder({ deck, onMoves, onSkipMove, onGoToSlide }: {
     </div>
   );
 }
+
+// (hidden, it's kept for its results: drawn again only for a new lesson state or something asked of it, not at each key typed)
+export default memo(CheckPanel, (a, b) => !a.active && !b.active && a.deck === b.deck && a.runSignal === b.runSignal && a.describeSignal === b.describeSignal && a.slideIndex === b.slideIndex);

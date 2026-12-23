@@ -35,6 +35,8 @@ export const UI_STRINGS = [
   'No new questions this time. Try again in a moment.',
   // the guide (what you can do)
   'In this lesson', 'Before you start', 'Here’s what you can do', 'Back to the lesson', 'What you can do in the lesson', 'Ask the professor anything', 'Hold Ask, say it out loud, then let go. Or type your question in the chat.', 'Hear the part again in simpler words. You can also just say “simpler please”.', 'Lost? This shows the part on a different slide. Or say “I’m lost”. There are no wrong questions.', 'The camera, if it’s on', 'Raise your hand to ask a question. The professor also notices if you look puzzled. Nothing is recorded.', 'Hands-on activities', 'Sort, drag, flip and try things yourself. Stuck? The professor helps.', 'Your classmates Maya, Finn and Leo', 'They ask questions too, and you can ask them: “Maya, why is that?” Finn sometimes gets things wrong: see if you can catch him!', 'Back, Pause and Next', 'Back starts the part again (twice: the part before). Next works once a part has played.', 'Watch and listen', 'The professor goes through the slides. Keep your sound on.', 'Pause any time', 'Pause, and carry on when you’re ready.', 'Hear a part again', 'Back starts the part again. Press it twice for the part before. Next works once a part has played.', 'Sort, drag, flip and try things yourself. Each one shows you what’s right.',
+  // the professor couldn't answer
+  'Oops, I lost my connection there. Ask me again in a moment.', 'That’s a long one! Could you ask it in a shorter way?', 'Let’s slow down a bit. Ask me again in a moment.',
   // the end
   'Back to home', 'Where the lesson’s facts come from: view sources',
   // the start page

@@ -6,6 +6,7 @@ import { learnerHeaders } from '@/lib/learnerSession';
 import { plainMath } from '@/lib/mathText';
 import { noLongDashes } from '@/lib/dashes';
 import { reportError } from '@/lib/reportError';
+import { t } from '@/lib/uiText';
 
 // Questions for the professor on the canvas page: the learner's question goes
 // to /api/conversational/respond (knowledge base + what's on the slide), the
@@ -17,6 +18,7 @@ export type TutorDecision = 'repeat' | 'simplify' | 'advance' | null;
 export type Exchange = { id?: number; question: string; answer: string; done: boolean; asker?: string };
 
 const HISTORY_TURNS = 6;   // earlier questions the tutor still remembers
+const QUIET_MS = 25_000;   // nothing more of the answer for this long: let go of it (was: waited for ever, "thinking")
 
 // ({{…}}: the lesson's own teacher, ages and topic, filled in on the server: lib/canvas/lessonContext.ts.
 // Was "a marine biologist … the blue catfish invasion of the Chesapeake Bay" for every lesson: a fractions lesson got "I'm here for our blue catfish lesson")
@@ -57,9 +59,15 @@ export function useTutor(lessonOnly = false) {
     setExchange({ id: seq, question, asker: opts.asker, answer: '', done: false });
     setThinking(true);
     let decision: TutorDecision = null;
+    // Let go of an answer that stops coming (the connection hangs without an error)
+    const giveUp = new AbortController();
+    let quiet = setTimeout(() => giveUp.abort(), QUIET_MS);
+    const stillComing = () => { clearTimeout(quiet); quiet = setTimeout(() => giveUp.abort(), QUIET_MS); };
+    let full = '';   // the answer so far
     try {
       const res = await fetch('/api/conversational/respond', {
         method: 'POST',
+        signal: giveUp.signal,
         headers: learnerHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           // A classmate's question says who asked it (was: answered as the learner's, "Good question, Kai")
@@ -79,8 +87,8 @@ export function useTutor(lessonOnly = false) {
       if (res.status === 429 || res.status === 413) {
         // Rate-limited or too long (lib/rateLimit.ts): say so kindly, then carry on
         const line = res.status === 413
-          ? "That's a long one! Could you ask it in a shorter way?"
-          : "Let's slow down a bit. Ask me again in a moment.";
+          ? t('That’s a long one! Could you ask it in a shorter way?')
+          : t('Let’s slow down a bit. Ask me again in a moment.');
         speech.beginStream();
         speech.enqueue(line);
         speech.endStream();
@@ -96,7 +104,6 @@ export function useTutor(lessonOnly = false) {
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       speech.beginStream();
-      let full = '';
       let raw = '';
       let pending = '';
       // What's shown as it comes in: LaTeX the model slipped in ("\\(1/2\\)") as plain 1/2, and no long dashes. A dash at
@@ -107,6 +114,7 @@ export function useTutor(lessonOnly = false) {
       };
       for (;;) {
         const { done, value } = await reader.read();
+        stillComing();
         if (done || seq !== askSeq.current) break;
         const chunk = decoder.decode(value, { stream: true });
         raw += chunk;
@@ -131,9 +139,19 @@ export function useTutor(lessonOnly = false) {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       reportError('tutor', msg);
-      setExchange({ id: seq, question, asker: opts.asker, answer: msg, done: true });
+      if (seq === askSeq.current) {
+        // The connection failed: said in the professor's words, not the browser's ("Failed to fetch"), after whatever of the
+        // answer came. The speech is ended either way. Was: an answer cut off halfway left it waiting for more for ever,
+        // and the lesson never went on
+        const line = t('Oops, I lost my connection there. Ask me again in a moment.');
+        if (!full) speech.beginStream();
+        speech.enqueue(line);
+        speech.endStream();
+        setExchange({ id: seq, question, asker: opts.asker, answer: full ? `${full.trim()}… ${line}` : line, done: true });
+      }
       decision = null;
     } finally {
+      clearTimeout(quiet);
       if (seq === askSeq.current) setThinking(false);
     }
     // Wait until the spoken answer is over (endStream drains the rest)

@@ -20,6 +20,8 @@ export async function POST(req: Request) {
       method: "POST",
       headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
       body: formData,
+      // (not answering: the request ends, and the page asks them to say it again)
+      signal: AbortSignal.timeout(20_000),
     });
 
     if (!res.ok) {
