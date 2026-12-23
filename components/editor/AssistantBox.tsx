@@ -66,7 +66,7 @@ export default function AssistantBox({ lesson, onShow, onAddImage, onAddText }: 
   const addedOnce = (key: string, run: () => void) => { run(); setAdded((s) => new Set(s).add(key)); };
 
   return (
-    <div className="relative w-72 max-[1180px]:w-52 max-[900px]:hidden" ref={box} data-help="helper">
+    <div className="relative w-72 max-[1220px]:w-52 max-[1100px]:w-40 max-[960px]:hidden" ref={box} data-help="helper">
       <form onSubmit={(e) => { e.preventDefault(); ask(); }}
         className="group flex items-center gap-1.5 w-full h-9 pl-2.5 pr-1 rounded-md border border-slate-300 bg-slate-50 text-slate-900 focus-within:bg-white focus-within:border-violet-500">
         <Icon name="sparkle" size={15} className="text-violet-600" />

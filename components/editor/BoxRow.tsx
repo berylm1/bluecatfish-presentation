@@ -35,7 +35,7 @@ export default function BoxRow({ element, cover, open, onSlide, onPart }: {
       {BOX_PARTS.filter((p) => parts.includes(p)).map((p) => (
         <button key={p} disabled={!element} aria-pressed={open === p} onClick={() => onPart(p)} title={element ? PARTS[p].name : 'Click a box on the slide first'} data-box-part={p}
           className={`${tab} ${element ? look(open === p) : 'font-medium text-slate-400 cursor-not-allowed'}`}>
-          <Icon name={PARTS[p].icon} size={15} /> <span className="max-[1000px]:hidden">{PARTS[p].name}</span><span className="min-[1001px]:hidden">{PARTS[p].short}</span>
+          <Icon name={PARTS[p].icon} size={15} /> <span className="max-[1160px]:hidden">{PARTS[p].name}</span><span className="min-[1161px]:hidden">{PARTS[p].short}</span>
         </button>
       ))}
       {!element && <span className="text-xs text-slate-500 ml-2 max-lg:hidden">Click a box on the slide to change it</span>}

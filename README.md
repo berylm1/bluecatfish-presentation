@@ -122,9 +122,11 @@ Teachers work at `/slideEditor?lesson=<id>` after unlocking with the editor pass
 | What the editor does | Where it lives |
 | --- | --- |
 | Holds the draft, autosaves it, keeps undo | `useEditorDeck.ts` |
-| Slide list, slide grid, the canvas you drag boxes on, the box settings | `SlideList.tsx`, `SlideGrid.tsx`, `EditCanvas.tsx`, `Inspector.tsx` |
-| The top bar: Save, Publish, Preview, menus | `EditorBar.tsx`, `Menu.tsx` |
-| Lesson settings: subject, ages, language, teacher, sources, the per-lesson feature switches, the end-of-lesson quiz | `LessonPanel.tsx` |
+| Slide list, slide grid, the canvas you drag boxes on | `SlideList.tsx`, `SlideGrid.tsx`, `EditCanvas.tsx` |
+| The side panel: a box's settings, or the slide's | `Inspector.tsx`, `BoxFields.tsx`, `SlideInspector.tsx`; how fields look: `ui.ts`, `GrowText.tsx` |
+| Row 1, the top bar: the lesson, Save, Preview, Publish, the six lesson settings, the ⋯ menu | `TopBar.tsx`, `AiStatus.tsx`, `MoreMenu.tsx`, `Menu.tsx` |
+| Row 2, add to the slide; row 3, the selected box's settings | `ToolRow.tsx`, `BoxRow.tsx` (which settings a box has: `lib/canvas/boxParts.ts`) |
+| The lesson settings, one part at a time: subject, ages, language, teacher, sources, the per-lesson feature switches, the ending and its quiz | `lessonParts.ts`, `LessonPanel.tsx`, `LessonEnding.tsx` |
 | A new lesson from a topic, your own material, or a PowerPoint | `NewLessonWizard.tsx`, `ImportSlides.tsx`; `app/api/editor/create-lesson`, `outline`, `ai-deck`, `import-slides` |
 | Rewrite a slide, ask the assistant, add a hands-on box | `app/api/editor/rewrite-slide`, `AssistantBox.tsx`, `app/api/editor/activity` |
 | Pictures: the lesson's library, free credited pictures, uploads | `ImageLibrary.tsx`; `app/api/editor/open-pictures`, `app/api/image-Ingest` |
@@ -150,7 +152,7 @@ Every route is a `route.ts` under `app/api/`, and most start with a comment sayi
 
 ## Settings, feature switches and Blue Catfish
 
-Site-wide switches are constants in `lib/settings.ts`: change a value and redeploy. A feature that's switched off is kept in the code, not deleted. Rate limits are in `lib/rateLimits.ts` and the AI models in `lib/canvas/ai.ts`.
+Site-wide switches are constants in `lib/settings.ts`: change a value and redeploy. A feature that's switched off is kept in the code, not deleted. The Christmas look (snow and presents around the lessons, never in one) is `CHRISTMAS` there. Rate limits are in `lib/rateLimits.ts` and the AI models in `lib/canvas/ai.ts`.
 
 Four learner features can also be set per lesson in the editor's Lesson settings, as Automatic, On or Off: Explain it to Finn, guiding questions, answers in the learner's own language, and worked examples. The rule is `featureOn()` in `lib/canvas/profile.ts`: Automatic means on for every lesson except Blue Catfish.
 
