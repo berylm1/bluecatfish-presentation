@@ -5,7 +5,7 @@ import SlideCanvas from '@/components/canvas/SlideCanvas';
 import type { Slide, SlideElement } from '@/lib/canvas/types';
 import { contentRect } from '@/lib/canvas/laser';
 import { answerState } from '@/lib/canvas/aiFields';
-import Icon, { type IconName } from '@/components/Icon';
+import Icon from '@/components/Icon';
 
 // The slide being edited: the real renderer underneath, and on top a box per
 // element that can be clicked, dragged and resized. Positions stay in percent.
@@ -32,16 +32,12 @@ export default function EditCanvas({
   placing,
   onPlace,
   width,
-  onDuplicate,
-  onDelete,
-  onLayer,
+  onClickBox,
 }: {
   /** How wide the slide is drawn (the page fits it to the room there is) */
   width?: string;
-  /** The little toolbar on the selected box */
-  onDuplicate?: () => void;
-  onDelete?: () => void;
-  onLayer?: (dir: 1 | -1) => void;
+  /** A box was clicked (pressed and let go without dragging it): its words open on the right */
+  onClickBox?: () => void;
   slide: Slide;
   selected: string | null;
   onSelect: (id: string | null) => void;
@@ -68,7 +64,11 @@ export default function EditCanvas({
     const target = e.currentTarget as HTMLElement;
     target.setPointerCapture(e.pointerId);
 
+    let moved = false;
     const move = (ev: PointerEvent) => {
+      // (a hand that shakes a little on a click hasn't dragged it)
+      if (!moved && Math.hypot(ev.clientX - start.px, ev.clientY - start.py) < 3) return;
+      moved = true;
       const dx = ((ev.clientX - start.px) / rect.width) * 100;
       const dy = ((ev.clientY - start.py) / rect.height) * 100;
       let { x, y, w, h } = start;
@@ -95,7 +95,8 @@ export default function EditCanvas({
       }
       onChange(el.id, { x, y, w, h }, group);
     };
-    const up = () => {
+    const up = (ev: PointerEvent) => {
+      if (!moved && !handle && ev.type === 'pointerup') onClickBox?.();
       target.removeEventListener('pointermove', move);
       target.removeEventListener('pointerup', up);
       target.removeEventListener('pointercancel', up);
@@ -141,27 +142,6 @@ export default function EditCanvas({
     onPlace?.(round(((bx - r.x) / r.w) * 100), round(((by - r.y) / r.h) * 100));
   };
 
-  // Where the selected box's toolbar sits: above it, below it, or to a side, the first of those that is on the slide
-  // and not over another box (was: always above, on top of whatever was there, often the slide's title)
-  const toolbarPlace = (el: SlideElement): React.CSSProperties => {
-    const w = wrapRef.current?.getBoundingClientRect();
-    const tw = w ? (176 / w.width) * 100 : 22, th = w ? (40 / w.height) * 100 : 8;   // the toolbar's size, in % of the slide
-    const others = slide.elements.filter((o) => o.id !== el.id && !(o.type === 'image' && o.silent && o.w * o.h > 6000));   // (not a background picture)
-    const free = (x: number, y: number) => x >= 0 && y >= 0 && x + tw <= 100 && y + th <= 100
-      && !others.some((o) => x < o.x + o.w && x + tw > o.x && y < o.y + o.h && y + th > o.y);
-    const left = el.x, right = el.x + el.w - tw;
-    const spots: [number, number, React.CSSProperties][] = [
-      [left, el.y - th, { bottom: 'calc(100% + 6px)', left: 0 }], [right, el.y - th, { bottom: 'calc(100% + 6px)', right: 0 }],
-      [left, el.y + el.h, { top: 'calc(100% + 6px)', left: 0 }], [right, el.y + el.h, { top: 'calc(100% + 6px)', right: 0 }],
-      [el.x + el.w, el.y, { left: 'calc(100% + 6px)', top: 0 }], [el.x - tw, el.y, { right: 'calc(100% + 6px)', top: 0 }],
-    ];
-    const hit = spots.find(([x, y]) => free(x, y));
-    if (hit) return hit[2];
-    // nowhere clear: above if there's room on the slide, else below, else inside its top corner
-    return el.y >= th ? { bottom: 'calc(100% + 6px)', ...(el.x + el.w / 2 > 70 ? { right: 0 } : { left: 0 }) }
-      : el.y + el.h <= 100 - th ? { top: 'calc(100% + 6px)', ...(el.x + el.w / 2 > 70 ? { right: 0 } : { left: 0 }) } : { top: 18, right: 18 };
-  };
-
   // Front-most first, so clicks land on what's on top
   const ordered = [...slide.elements].sort((a, b) => (a.z ?? 1) - (b.z ?? 1));
 
@@ -183,7 +163,7 @@ export default function EditCanvas({
               data-edit-box={el.id}
               onPointerDown={(e) => startDrag(e, el, null)}
               onDoubleClick={() => el.type === 'text' && onEditText()}
-              className={`group absolute cursor-move ${isSel ? 'outline outline-2 outline-cyan-500' : 'hover:outline hover:outline-1 hover:outline-cyan-400/70'}`}
+              className={`group absolute cursor-move ${isSel ? 'outline outline-2 outline-cyan-700' : 'hover:outline hover:outline-1 hover:outline-cyan-600'}`}
               style={{
                 left: `${el.x}%`, top: `${el.y}%`, width: `${el.w}%`, height: `${el.h}%`,
                 zIndex: 50 + (el.z ?? 1),
@@ -238,27 +218,11 @@ export default function EditCanvas({
                 <div className="absolute inset-0 cursor-crosshair bg-red-500/10 outline outline-2 outline-dashed outline-red-500" style={{ zIndex: 3 }}
                   onPointerDown={(e) => placeAt(e, el)} title={el.type === 'activity' ? 'Click where the spot goes on the picture' : 'Click where the laser should point'} />
               )}
-              {/* The selected box's own little toolbar (was: Duplicate / Delete / Bring forward in the side panel) */}
-              {isSel && !placing && onDelete && (
-                <div data-box-toolbar onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
-                  className="absolute flex items-center gap-0.5 p-0.5 rounded-md bg-slate-900 text-white shadow-lg cursor-default"
-                  style={{ zIndex: 5, ...toolbarPlace(el) }}>
-                  {([
-                    ['copy', 'Duplicate (Ctrl+D)', onDuplicate],
-                    ['layer-up', 'Bring forward', () => onLayer?.(1)],
-                    ['layer-down', 'Send backward', () => onLayer?.(-1)],
-                  ] as [IconName, string, (() => void) | undefined][]).map(([icon, label, act]) => (
-                    <button key={icon} type="button" title={label} aria-label={label} onClick={act} className="w-7 h-7 rounded hover:bg-white/20 flex items-center justify-center"><Icon name={icon} size={16} /></button>
-                  ))}
-                  <span className="w-px h-5 bg-white/25 mx-0.5" />
-                  <button type="button" title="Delete (Del)" aria-label="Delete" onClick={onDelete} className="w-7 h-7 rounded hover:bg-red-500 flex items-center justify-center"><Icon name="trash" size={16} /></button>
-                </div>
-              )}
               {isSel && HANDLES.map((h) => (
                 <span
                   key={h}
                   onPointerDown={(e) => startDrag(e, el, h)}
-                  className="absolute w-3 h-3 bg-white border-2 border-cyan-500 rounded-sm"
+                  className="absolute w-3 h-3 bg-white border-2 border-cyan-700 rounded-sm"
                   style={{
                     // inside the box, so handles at the slide's edge aren't cut off
                     left: h.includes('w') ? 0 : h.includes('e') ? 'calc(100% - 12px)' : 'calc(50% - 6px)',

@@ -11,9 +11,9 @@ import Icon from '@/components/Icon';
 
 // What a slide is, by the colour behind it: the cover, the first slide of each topic, and the ones in between
 const LOOK = {
-  cover: { item: 'bg-rose-100 hover:bg-rose-200', dot: 'bg-rose-300', name: 'Cover' },
-  topic: { item: 'bg-sky-200 hover:bg-sky-300', dot: 'bg-sky-400', name: 'Starts a topic' },
-  slide: { item: 'bg-white hover:bg-slate-100', dot: 'bg-white ring-1 ring-slate-400', name: 'Slide' },
+  cover: { item: 'bg-[#f6dcdf] hover:bg-[#f1cdd2]', dot: 'bg-[#eab4bb]', name: 'Cover' },
+  topic: { item: 'bg-[#cfe3f1] hover:bg-[#bdd8ea]', dot: 'bg-[#94c0dc]', name: 'Starts a topic' },
+  slide: { item: 'bg-[#e7ebf0] hover:bg-[#dbe1e8]', dot: 'bg-[#c3ccd6]', name: 'Slide' },
 };
 
 /** A slide's picture in a list, drawn again only when that slide changes. (Was: every slide's, at every key typed and every
@@ -59,7 +59,7 @@ export default function SlideList({
   const topics = topicIndexes(slides);
   // How long each topic takes (talk + hands-on), and the whole lesson
   const length = useMemo(() => lessonLength(slides), [slides]);
-  const tool = 'w-8 h-8 shrink-0 rounded-md bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 flex items-center justify-center disabled:opacity-40';
+  const tool = 'w-9 h-9 shrink-0 rounded-md hover:bg-slate-100 text-slate-700 flex items-center justify-center disabled:opacity-40';
   // Topics folded shut (by their first slide's id): a long lesson reads as its list of topics. The topic of the
   // slide being edited is always open.
   const [shut, setShut] = useState<Set<string>>(new Set());
@@ -70,26 +70,26 @@ export default function SlideList({
   const count = (i: number) => { let n = 1; while (i + n < slides.length && !starts[i + n]) n++; return n; };
 
   return (
-    <div className="flex flex-col gap-2 h-full">
-      <div className="flex items-center gap-1" data-help="new-slide">
-        <button className="flex-1 px-2 py-1.5 rounded-md bg-slate-900 hover:bg-slate-700 text-white text-sm font-semibold flex items-center justify-center gap-1" onClick={onAdd} title="New slide after this one"><Icon name="plus" size={15} /> New</button>
+    <div className="flex flex-col h-full">
+      {/* (as tall as the slide's toolbar beside it, so the two read as one line) */}
+      <div className="flex items-center gap-1 px-2 h-[50px] shrink-0 border-b border-slate-300 bg-white" data-help="new-slide">
+        <button className="px-3 h-9 mr-auto rounded-md bg-cyan-700 hover:bg-cyan-800 text-white text-sm font-semibold flex items-center justify-center gap-1" onClick={onAdd} title="New slide after this one"><Icon name="plus" size={15} /> New</button>
         <button className={tool} onClick={onDuplicate} title="Duplicate this slide" aria-label="Duplicate this slide"><Icon name="copy" size={16} /></button>
         {onOverview && <button className={tool} onClick={onOverview} title="All the slides at once: drag to reorder" aria-label="Slide overview" data-help="overview"><Icon name="grid" size={16} /></button>}
-        <span className="w-px h-6 bg-slate-300 mx-0.5" />
-        <button className={`${tool} hover:!bg-red-50 hover:!text-red-700 hover:!border-red-300`} onClick={onDelete} disabled={slides.length <= 1} title="Delete this slide" aria-label="Delete this slide"><Icon name="trash" size={16} /></button>
+        <button className={`${tool} hover:!bg-red-50 hover:!text-red-700`} onClick={onDelete} disabled={slides.length <= 1} title="Delete this slide" aria-label="Delete this slide"><Icon name="trash" size={16} /></button>
       </div>
-      <ul className="flex flex-wrap gap-x-3 gap-y-0.5 px-0.5 text-xs text-slate-600" aria-label="What the colours mean">
+      <ul className="flex flex-wrap gap-x-3 gap-y-0.5 px-2.5 pt-2 text-xs text-slate-600" aria-label="What the colours mean">
         {Object.values(LOOK).map((l) => <li key={l.name} className="flex items-center gap-1"><span className={`w-2.5 h-2.5 rounded-sm ${l.dot}`} aria-hidden /> {l.name}</li>)}
       </ul>
-      <div className="text-xs text-slate-600 px-0.5" title="The professor's words at the reading pace, plus about 45 seconds for each hands-on box">
+      <div className="text-xs text-slate-600 px-2.5 py-1" title="The professor's words at the reading pace, plus about 45 seconds for each hands-on box">
         {slides.length} slides · <b className="text-slate-900">{formatLength(length.total)}</b>
       </div>
-      <div className="flex flex-col gap-1 overflow-y-auto -mx-0.5 px-0.5 pr-1 pb-8">
+      <div className="flex flex-col gap-1 overflow-y-auto px-2 pt-0.5 pb-8">
         {cover && (
           <div data-cover-item>
             <div className="mt-1 mb-1 px-1 text-xs font-bold text-slate-700" title="What people see first, and the lesson’s card on the Presentations page">Cover{!cover.own && <span className="font-medium text-slate-500"> · made from the lesson’s details</span>}</div>
             <div onClick={cover.onOpen} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') cover.onOpen(); }} aria-label="Edit the cover"
-              className={`flex gap-1.5 items-start cursor-pointer rounded-md p-1.5 ${LOOK.cover.item} ${cover.open ? 'ring-2 ring-slate-900 shadow-sm' : ''}`}>
+              className={`flex gap-1.5 items-start cursor-pointer rounded-md p-1.5 ${LOOK.cover.item} ${cover.open ? 'ring-[3px] ring-cyan-700' : ''}`}>
               <span className="text-xs font-semibold text-slate-600 w-4 text-right pt-0.5" aria-hidden>★</span>
               <div className="flex-1 pointer-events-none"><Thumb slide={cover.slide} /></div>
             </div>
@@ -125,7 +125,7 @@ export default function SlideList({
               onDragEnd={() => { setDragFrom(null); setDropAt(null); }}
               onDrop={(e) => { e.preventDefault(); if (dragFrom !== null && dragFrom !== i) onMove(dragFrom, i); setDragFrom(null); setDropAt(null); }}
               onClick={() => onOpen(i)}
-              className={`relative flex gap-1.5 items-start cursor-pointer rounded-md p-1.5 ${LOOK[starts[i] ? 'topic' : 'slide'].item} ${i === current ? 'ring-2 ring-slate-900 shadow-sm' : ''} ${dropAt === i && dragFrom !== i ? 'ring-2 ring-pink-400' : ''}`}
+              className={`relative flex gap-1.5 items-start cursor-pointer rounded-md p-1.5 ${LOOK[starts[i] ? 'topic' : 'slide'].item} ${i === current ? 'ring-[3px] ring-cyan-700' : ''} ${dropAt === i && dragFrom !== i ? 'ring-2 ring-pink-400' : ''}`}
             >
               <span className="text-xs font-semibold text-slate-600 w-4 text-right pt-0.5">{i + 1}</span>
               <div className="flex-1 pointer-events-none">

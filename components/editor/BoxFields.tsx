@@ -12,7 +12,8 @@ import { SHAPES, angleName, isAngle } from './templates';
 import { input, label, small } from './ui';
 
 // The fields only some boxes have: a picture's description, laser marks, a diagram's or chart's parts and colours, and
-// the hands-on boxes' answers. (components/editor/Inspector.tsx puts them in the side panel.)
+// the hands-on boxes' answers. (Inspector.tsx puts them in the side panel; BoxRow.tsx has the
+// quick ones: colours and the laser.)
 
 /** "Describe it": the AI looks at the picture and writes its description (an undoable edit, then yours). */
 export function DescribeButton({ src, hasText, big, about, onDescribed }: {
@@ -142,6 +143,90 @@ function LinesField({ id, title, hint, initial, rows = 5, onLines }: {
     </div>
   );
 }
+type Col = { name: string; w?: string };
+/**
+ * A list as a small table to type in: a row for each thing, a box for each part of it. It keeps what's typed (a row not
+ * filled in yet included) and hands the filled rows up on every change. A list pasted in fills the rows from there down.
+ */
+function RowsField({ title, cols: given, rows, max = 8, heads, headed, grow, add = 'Add a row', onRows }: {
+  title: string; cols: Col[]; rows: string[][]; max?: number;
+  /** Names over the columns, to edit (a compare table's) */
+  heads?: { value: string[]; onChange: (v: string[]) => void };
+  /** The first row is the header */
+  headed?: boolean;
+  /** More columns can be added */
+  grow?: boolean;
+  add?: string;
+  onRows: (rows: string[][]) => void;
+}) {
+  const [cells, setCells] = useState(rows);
+  const [extra, setExtra] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const cols = [...given, ...Array.from({ length: extra }, (_, k) => ({ name: `Column ${given.length + k + 1}` }) as Col)];
+  // Changed from outside (undo, a fix): show it. Not while typing here, where a row half filled in would go
+  const now = JSON.stringify(rows);
+  useEffect(() => {
+    const at = document.activeElement;
+    if (at?.tagName === 'TEXTAREA' && box.current?.contains(at)) return;
+    setCells(JSON.parse(now)); setExtra(0);
+  }, [now]);
+  const put = (next: string[][]) => {
+    setCells(next);
+    // (a cell can't hold the marks that part the cells in a table's own words)
+    onRows(next.map((r) => r.map((c) => c.replace(/\s*[|\n]\s*/g, ' ').trim())).filter((r) => (headed ? r.some(Boolean) : r[0])).slice(0, max));
+  };
+  const write = (i: number, k: number, v: string) => put(cells.map((r, j) => (j === i ? Object.assign([...r], { [k]: v }) : r)).map((r) => Array.from(r, (c) => c ?? '')));
+  const paste = (e: React.ClipboardEvent, i: number, k: number) => {
+    const lines = e.clipboardData.getData('text').split(/\r?\n/).filter((l) => l.trim());
+    if (lines.length < 2) return;
+    e.preventDefault();
+    const next = cells.map((r) => [...r]);
+    lines.slice(0, max - i).forEach((line, n) => {
+      const parts = line.split(/\t|\s*\|\s*/);
+      const row = (next[i + n] ??= cols.map(() => ''));
+      parts.slice(0, cols.length - k).forEach((c, m) => { row[k + m] = c.trim(); });
+    });
+    put(next.map((r) => Array.from(r, (c) => c ?? '')));
+  };
+  const focusCell = (i: number, k: number) => setTimeout(() => box.current?.querySelector<HTMLTextAreaElement>(`[data-cell="${i}-${k}"]`)?.focus(), 0);
+  const template = { gridTemplateColumns: `${cols.map((c) => `minmax(0, ${c.w ?? '1fr'})`).join(' ')} 1.25rem` };
+  const cell = `${input} min-h-9 resize-none field-sizing-content leading-snug !px-2`;
+  return (
+    <div ref={box} data-rows>
+      <span className={label}>{title}</span>
+      <div className="flex flex-col gap-1.5">
+        {heads ? (
+          <div className="grid gap-1.5" style={template}>
+            {cols.map((c, k) => <textarea key={k} rows={1} className={`${cell} font-bold`} aria-label={`${c.name} heading`} placeholder={`${c.name} heading`} value={heads.value[k] ?? ''}
+              onChange={(e) => heads.onChange(cols.map((_, j) => (j === k ? e.target.value.replace(/\n/g, ' ') : heads.value[j] ?? '')))} />)}
+          </div>
+        ) : !headed && cols.length > 1 && (
+          <div className="grid gap-1.5 text-xs text-slate-600" style={template} aria-hidden>{cols.map((c) => <span key={c.name} className="truncate px-0.5">{c.name}</span>)}</div>
+        )}
+        {cells.map((r, i) => (
+          <div key={i} className="group/row grid gap-1.5 items-start" style={template}>
+            {cols.map((c, k) => (
+              <textarea key={k} rows={1} data-cell={`${i}-${k}`} className={`${cell} ${headed && i === 0 ? 'font-bold' : ''}`} value={r[k] ?? ''} aria-label={`${c.name}, row ${i + 1}`} placeholder={cols.length === 1 ? c.name : ''}
+                onChange={(e) => write(i, k, e.target.value)} onPaste={(e) => paste(e, i, k)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return;
+                  e.preventDefault();   // (Enter goes to the row below, and makes one after the last)
+                  if (i + 1 >= cells.length) { if (cells.length >= max) return; setCells([...cells, cols.map(() => '')]); }
+                  focusCell(i + 1, k);
+                }} />
+            ))}
+            <button className="h-9 text-slate-400 hover:text-red-700 disabled:opacity-0" disabled={cells.length <= 1} aria-label={`Remove row ${i + 1}`} title="Remove this row"
+              onClick={() => put(cells.filter((_, j) => j !== i))}>✕</button>
+          </div>
+        ))}
+        <div className="flex gap-1.5">
+          {cells.length < max && <button className={small} onClick={() => { setCells([...cells, cols.map(() => '')]); focusCell(cells.length, 0); }}>+ {add}</button>}
+          {grow && cols.length < 5 && <button className={small} onClick={() => { setExtra(extra + 1); focusCell(0, cols.length); }}>+ Add a column</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
 const numOr = (v: string | undefined) => (v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
 const join = (...cols: (string | number | undefined)[]) => {
   const out = cols.map((c) => (c === undefined ? '' : String(c)));
@@ -157,29 +242,62 @@ const fractionValue = (s: string): number | undefined => {
   return f ? f.whole + f.top / f.bottom : numOr(s);
 };
 
+/** What each kind of diagram's rows hold: the cells' names, how wide each is, and the most rows it draws */
+const ROWS: Record<Exclude<DiagramElement['kind'], 'shape' | 'table'>, { title: string; cols: Col[] }> = {
+  steps: { title: 'Steps', cols: [{ name: 'Step' }, { name: 'Detail' }] },
+  cycle: { title: 'Steps round the circle', cols: [{ name: 'Step' }, { name: 'Detail' }] },
+  timeline: { title: 'Moments', cols: [{ name: 'When' }, { name: 'What happened', w: '1.6fr' }] },
+  compare: { title: 'The table', cols: [{ name: 'Left' }, { name: 'Right' }] },
+  sizes: { title: 'Sizes', cols: [{ name: 'Label' }, { name: 'Value', w: '4.5rem' }, { name: 'Note' }] },
+  numberline: { title: 'Points', cols: [{ name: 'Written (3/4)' }, { name: 'Where', w: '4.5rem' }, { name: 'Note' }] },
+  fraction: { title: 'Fractions', cols: [{ name: 'Fraction (3/4)' }, { name: 'Note' }] },
+  graph: { title: 'Points', cols: [{ name: 'x', w: '3.2rem' }, { name: 'y', w: '3.2rem' }, { name: 'Name' }, { name: 'Line' }] },
+  worked: { title: 'Lines of working', cols: [{ name: 'The line' }, { name: 'Why' }] },
+  area: { title: 'Written under it', cols: [{ name: '3 × 4 = 12' }] },
+  clock: { title: 'Clocks', cols: [{ name: 'Time (3:45)' }, { name: 'How it’s said' }] },
+  money: { title: 'Coins and notes', cols: [{ name: 'On it (25¢)' }, { name: 'How many', w: '5rem' }, { name: 'Note' }] },
+};
+const cellsOf = (el: DiagramElement): string[][] => el.items.map((i) => {
+  const s = (v: string | number | undefined) => (v === undefined ? '' : String(v));
+  switch (el.kind) {
+    case 'sizes': case 'numberline': return [i.label, s(i.value), s(i.detail)];
+    case 'money': return [i.label, s(i.value ?? 1), s(i.detail)];
+    case 'table': return i.label.split('|').map((c) => c.trim());
+    case 'graph': return [s(i.x), s(i.value), i.label === `(${i.x}, ${i.value})` ? '' : i.label, s(i.line)];
+    case 'area': return [i.label];
+    default: return [i.label, s(i.detail)];
+  }
+});
+
+/** A diagram's contents, laid out like what's on the slide: a row for each, a box for each cell. (Was: one box of text with | between.) */
+function DiagramRows({ el, set }: { el: DiagramElement; set: (patch: Partial<DiagramElement>) => void }) {
+  const rows = cellsOf(el);
+  if (el.kind === 'table') {
+    const wide = Math.max(2, ...rows.map((r) => r.length));
+    return <RowsField title="The table (its first row is the header)" cols={Array.from({ length: wide }, (_, k) => ({ name: `Column ${k + 1}` }))} rows={rows} headed grow
+      onRows={(r) => {
+        const last = Math.max(1, ...r.map((c) => c.findLastIndex((x) => x) + 1));   // (a column nobody wrote in isn't one)
+        set({ items: r.slice(0, 8).map((c) => ({ label: c.slice(0, last).join(' | ') })) });
+      }} />;
+  }
+  const spec = ROWS[el.kind as keyof typeof ROWS];
+  return (
+    <RowsField title={spec.title} cols={spec.cols} rows={rows} max={el.kind === 'graph' ? 12 : 8}
+      heads={el.kind === 'compare' ? { value: [el.columns?.[0] ?? '', el.columns?.[1] ?? ''], onChange: (c) => set({ columns: c[0] || c[1] ? [c[0], c[1]] : undefined }) } : undefined}
+      onRows={(r) => set({
+        items: r.map((c) => (el.kind === 'sizes' ? { label: c[0], value: numOr(c[1]) ?? 1, detail: c[2] || undefined }
+          : el.kind === 'numberline' ? { label: c[0], value: numOr(c[1]) ?? fractionValue(c[0]) ?? 0, detail: c[2] || undefined }
+          : el.kind === 'money' ? { label: c[0], value: numOr(c[1]) ?? 1, detail: c[2] || undefined }
+          : el.kind === 'graph' ? { x: numOr(c[0]) ?? 0, value: numOr(c[1]) ?? 0, label: c[2] || `(${numOr(c[0]) ?? 0}, ${numOr(c[1]) ?? 0})`, ...(c[3] ? { line: c[3] } : {}) }
+          : { label: c[0], detail: c[1] || undefined })),
+      })} />
+  );
+}
+
 export function DiagramFields({ el, update }: { el: DiagramElement; update: Update }) {
   const set = (patch: Partial<DiagramElement>) => update(patch as Partial<SlideElement>);
   return (
     <>
-      <div>
-        <label className={label}>Kind</label>
-        <select className={input} value={el.kind} onChange={(e) => set({ kind: e.target.value as DiagramElement['kind'] })}>
-          <option value="steps">Steps (boxes joined by arrows)</option>
-          <option value="cycle">Cycle (round a circle)</option>
-          <option value="timeline">Timeline (label = when)</option>
-          <option value="compare">Compare (two columns)</option>
-          <option value="sizes">Sizes (circles by value)</option>
-          <option value="numberline">Number line (points on a line)</option>
-          <option value="fraction">Fraction bars (3/4 = 3 of 4 shaded)</option>
-          <option value="graph">Graph (points on x and y)</option>
-          <option value="worked">Worked example (one line at a time)</option>
-          <option value="area">Area model or array (rows by columns)</option>
-          <option value="clock">Clock faces (3:45)</option>
-          <option value="money">Coins and notes</option>
-          <option value="shape">Shapes and angles</option>
-          <option value="table">Table (rows and columns)</option>
-        </select>
-      </div>
       {el.kind === 'numberline' && (
         <div className="grid grid-cols-3 gap-2">
           {([['from', 'From', 0], ['to', 'To', 1], ['parts', 'Parts per whole', 1]] as const).map(([k, name, dflt]) => (
@@ -219,44 +337,13 @@ export function DiagramFields({ el, update }: { el: DiagramElement; update: Upda
           </label>
         </>
       )}
-      {el.kind === 'compare' && (
-        <div className="grid grid-cols-2 gap-2">
-          {[0, 1].map((i) => (
-            <input key={i} className={input} placeholder={i ? 'Right header' : 'Left header'} value={el.columns?.[i] ?? ''}
-              onChange={(e) => { const c: [string, string] = [el.columns?.[0] ?? '', el.columns?.[1] ?? '']; c[i] = e.target.value; set({ columns: c[0] || c[1] ? c : undefined }); }} />
-          ))}
-        </div>
-      )}
-      {el.kind === 'shape' ? <ShapeRows el={el} set={set} /> : <LinesField id="diagram-items" title="Items (one per line, up to 8)"
-        hint={el.kind === 'compare' ? 'Left | Right' : el.kind === 'sizes' ? 'Label | value | note' : el.kind === 'timeline' ? 'When | What happened'
-          : el.kind === 'numberline' ? 'What’s written (3/4) | where (0.75) | note' : el.kind === 'fraction' ? 'Fraction (3/4) | note'
-          : el.kind === 'graph' ? 'x | y | name (optional) | line (when there are two)' : el.kind === 'worked' ? 'The line of working | why'
-          : el.kind === 'area' ? 'What’s written under it (3 × 4 = 12)' : el.kind === 'clock' ? 'Time (3:45) | how it’s said' : el.kind === 'money' ? 'What’s on it (25¢, $5) | how many | note'
-          : el.kind === 'table' ? 'One row per line, cells split by | (the first row is the header)' : 'Label | detail'}
-        initial={el.items.map((i) => (el.kind === 'sizes' || el.kind === 'numberline' ? join(i.label, i.value, i.detail)
-          : el.kind === 'money' ? join(i.label, i.value ?? 1, i.detail) : el.kind === 'table' ? i.label
-          : el.kind === 'graph' ? join(i.x, i.value, i.label === `(${i.x}, ${i.value})` ? (i.line ? '' : undefined) : i.label, i.line) : join(i.label, i.detail))).join('\n')}
-        onLines={(lines) => set({
-          items: lines.slice(0, el.kind === 'graph' ? 12 : 8).map((c) => (el.kind === 'sizes'
-            ? { label: c[0], value: numOr(c[1]) ?? 1, detail: c[2] || undefined }
-            : el.kind === 'numberline' ? { label: c[0], value: numOr(c[1]) ?? fractionValue(c[0]) ?? 0, detail: c[2] || undefined }
-            : el.kind === 'money' ? { label: c[0], value: numOr(c[1]) ?? 1, detail: c[2] || undefined }
-            : el.kind === 'table' ? { label: c.join(' | ') }
-            : el.kind === 'graph' ? { x: numOr(c[0]) ?? 0, value: numOr(c[1]) ?? 0, label: c[2] || `(${numOr(c[0]) ?? 0}, ${numOr(c[1]) ?? 0})`, ...(c[3] ? { line: c[3] } : {}) }
-            : { label: c[0], detail: c[1] || undefined })),
-        })} />}
+      {el.kind === 'shape' ? <ShapeRows el={el} set={set} /> : <DiagramRows key={el.kind} el={el} set={set} />}
       {el.kind === 'sizes' && (
         <div>
           <label className={label}>Unit</label>
           <input className={input} value={el.unit ?? ''} placeholder="lbs, feet" onChange={(e) => set({ unit: e.target.value || undefined })} />
         </div>
       )}
-      <ColorsField el={el} update={update} names={
-        el.kind === 'compare' ? [el.columns?.[0] || 'Left column', el.columns?.[1] || 'Right column']
-          : el.kind === 'table' ? ['The header'] : el.kind === 'area' || el.kind === 'worked' ? ['The colour']
-          : el.kind === 'money' ? []
-          : el.kind === 'graph' ? [...new Set(el.items.map((i) => i.line ?? ''))].map((l, k) => l || `Line ${k + 1}`)
-          : el.items.map((i) => i.label.split('|')[0].trim() || 'Item')} parts={el.items.map((i) => i.color)} />
       <div>
         <label className={label}>Description</label>
         <textarea rows={2} className={input} value={el.alt ?? ''} placeholder="Blank: made from the items" onChange={(e) => set({ alt: e.target.value || undefined })} />
@@ -265,11 +352,34 @@ export function DiagramFields({ el, update }: { el: DiagramElement; update: Upda
   );
 }
 
+/** The parts of a box that can have their own colour, by name, and the colour each has in the lesson already */
+export function colorParts(el: SlideElement): { names: string[]; parts: (string | undefined)[] } {
+  if (el.type === 'chart') return { names: el.kind === 'line' ? ['The line'] : el.bars.map((b) => b.label), parts: el.bars.map((b) => b.color) };
+  if (el.type === 'diagram') {
+    return {
+      names: el.kind === 'compare' ? [el.columns?.[0] || 'Left column', el.columns?.[1] || 'Right column']
+        : el.kind === 'table' ? ['The header'] : el.kind === 'area' || el.kind === 'worked' ? ['The colour']
+        : el.kind === 'money' ? []
+        : el.kind === 'graph' ? [...new Set(el.items.map((i) => i.line ?? ''))].map((l, k) => l || `Line ${k + 1}`)
+        : el.items.map((i) => i.label.split('|')[0].trim() || 'Item'),
+      parts: el.items.map((i) => i.color),
+    };
+  }
+  if (el.type === 'activity' && (el.kind === 'sort' || el.kind === 'cards' || el.kind === 'match')) {
+    return { names: el.kind === 'sort' ? (el.groups ?? []) : (el.items ?? []).map((it) => it.text), parts: [] };
+  }
+  return { names: [], parts: [] };
+}
+
 /**
  * A box's own colours (charts, diagrams, hands-on): one swatch per part (a column, a group, a bar…), in order.
  * A part not given one keeps the usual colour. (Was: always blue, then orange, then green…)
  */
-export function ColorsField({ el, names, parts = [], update }: { el: { colors?: string[] }; names: string[]; parts?: (string | undefined)[]; update: Update }) {
+export function ColorsField({ el, names, parts = [], update, bare }: {
+  el: { colors?: string[] }; names: string[]; parts?: (string | undefined)[]; update: Update;
+  /** Only the swatches (the settings row above the slide; each one's name on hover) */
+  bare?: boolean;
+}) {
   const list = names.slice(0, 8);
   if (!list.length) return null;
   const setAt = (i: number, c: string) => {
@@ -278,6 +388,14 @@ export function ColorsField({ el, names, parts = [], update }: { el: { colors?: 
     while (next.length && !next[next.length - 1]) next.pop();
     update({ colors: next.length ? next : undefined } as Partial<SlideElement>);
   };
+  const colorOf = (i: number) => (/^#[0-9a-f]{6}$/i.test(colorAt(el, i, parts[i])) ? colorAt(el, i, parts[i]) : colorAt(el, i));
+  if (bare) {
+    return (
+      <div className="flex items-center gap-1.5" data-colors>
+        {list.map((n, i) => <input key={i} type="color" value={colorOf(i)} onChange={(e) => setAt(i, e.target.value)} className="swatch" title={`Colour for ${n}`} aria-label={`Colour for ${n}`} />)}
+      </div>
+    );
+  }
   return (
     <div data-colors>
       <div className="flex items-center justify-between">
@@ -287,7 +405,7 @@ export function ColorsField({ el, names, parts = [], update }: { el: { colors?: 
       <div className="flex flex-wrap gap-1.5">
         {list.map((n, i) => (
           <label key={i} className="flex items-center gap-1 rounded-md border border-slate-300 bg-white pl-1 pr-2 py-0.5 text-xs text-slate-700 max-w-full" title={`Colour for ${n}`}>
-            <input type="color" value={/^#[0-9a-f]{6}$/i.test(colorAt(el, i, parts[i])) ? colorAt(el, i, parts[i]) : colorAt(el, i)} onChange={(e) => setAt(i, e.target.value)} className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0" aria-label={`Colour for ${n}`} />
+            <input type="color" value={colorOf(i)} onChange={(e) => setAt(i, e.target.value)} className="h-5 w-6 cursor-pointer border-0 bg-transparent p-0" aria-label={`Colour for ${n}`} />
             <span className="truncate max-w-[8rem]">{n}</span>
           </label>
         ))}
@@ -395,19 +513,6 @@ export function ActivityFields({ el, update, placing = null, onPlace, onPickPict
         A hands-on box. In the lesson the professor says its spoken words (what to do), then waits until the learner has done it
         (a pointing hand shows how). It should use what this slide teaches.
       </p>
-      <div>
-        <label className={label}>Kind</label>
-        <select className={input} value={el.kind} onChange={(e) => set({ kind: e.target.value as ActivityElement['kind'] })}>
-          <option value="sort">Sort: drag each item into its group</option>
-          <option value="order">Order: tap the steps in the right order</option>
-          <option value="cards">Cards: guess, then flip to check</option>
-          <option value="hotspots">Explore: tap spots on a picture</option>
-          <option value="slider">Slider: move it and watch what changes</option>
-          <option value="answer">Type the answer: math, spelling, short facts</option>
-          <option value="blank">Fill in the blank: a sentence with a word missing</option>
-          <option value="match">Match the pairs: a word and what goes with it</option>
-        </select>
-      </div>
       <AnswerCheck el={el} set={set} />
       <div>
         <label className={label}>Instruction shown on the box</label>
@@ -427,12 +532,12 @@ export function ActivityFields({ el, update, placing = null, onPlace, onPickPict
         </>
       )}
       {el.kind === 'order' && (
-        <LinesField id="act-steps" title="Steps, in the RIGHT order (they're shuffled for the learner)" hint="One step per line, first to last"
-          initial={items.map((i) => i.text).join('\n')} onLines={(l) => set({ items: l.slice(0, 8).map((c) => ({ text: c[0] })) })} />
+        <RowsField title="Steps, in the RIGHT order (they're shuffled for the learner)" cols={[{ name: 'Step' }]} add="Add a step"
+          rows={items.map((i) => [i.text])} onRows={(r) => set({ items: r.map((c) => ({ text: c[0] })) })} />
       )}
       {el.kind === 'cards' && (
-        <LinesField id="act-cards" title="Cards (up to 8)" hint="Front (the question or guess) | Back (the answer)"
-          initial={items.map((i) => join(i.text, i.back)).join('\n')} onLines={(l) => set({ items: l.slice(0, 8).map((c) => ({ text: c[0], back: c[1] || undefined })) })} />
+        <RowsField title="Cards (up to 8)" cols={[{ name: 'Front (the guess)' }, { name: 'Back (the answer)' }]} add="Add a card"
+          rows={items.map((i) => [i.text, i.back ?? ''])} onRows={(r) => set({ items: r.map((c) => ({ text: c[0], back: c[1] || undefined })) })} />
       )}
       {el.kind === 'answer' && (
         <LinesField id="act-answers" title="Questions (up to 8), each with its answer" hint="Question | Answer | another answer that counts… (3/4 and 0.75 count as the same anyway)"
@@ -449,8 +554,8 @@ export function ActivityFields({ el, update, placing = null, onPlace, onPickPict
         </>
       )}
       {el.kind === 'match' && (
-        <LinesField id="act-pairs" title="Pairs (2 to 6)" hint="Left (the word) | Right (what goes with it)"
-          initial={items.map((i) => join(i.text, i.back)).join('\n')} onLines={(l) => set({ items: l.slice(0, 6).map((c) => ({ text: c[0], back: c[1] || undefined })) })} />
+        <RowsField title="Pairs (2 to 6)" cols={[{ name: 'The word' }, { name: 'What goes with it' }]} max={6} add="Add a pair"
+          rows={items.map((i) => [i.text, i.back ?? ''])} onRows={(r) => set({ items: r.map((c) => ({ text: c[0], back: c[1] || undefined })) })} />
       )}
       {el.kind === 'hotspots' && (
         <>
@@ -471,9 +576,6 @@ export function ActivityFields({ el, update, placing = null, onPlace, onPickPict
             initial={(el.slider?.stops ?? []).map((st) => join(st.at, st.text, st.scale)).join('\n')}
             onLines={(l) => set({ slider: { ...sliderOf(el), stops: l.slice(0, 8).map((c) => ({ at: numOr(c[0]) ?? 0, text: c[1] ?? '', scale: numOr(c[2]) })).filter((st) => st.text).sort((a, b) => a.at - b.at) } })} />
         </>
-      )}
-      {(el.kind === 'sort' || el.kind === 'cards' || el.kind === 'match') && (
-        <ColorsField el={el} update={update} names={el.kind === 'sort' ? (el.groups ?? []) : items.map((it) => it.text)} />
       )}
     </>
   );

@@ -106,7 +106,7 @@ function RepeatsPanel({ deck, active, runSignal = 0, onAccept, onGoTo, onChecked
 
       <section className="border-t border-slate-200 pt-3">
         <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Everything, with the AI</h4>
-        <button className="w-full px-3 py-2 rounded-md bg-slate-900 hover:bg-slate-700 text-white font-semibold disabled:opacity-50" onClick={() => check()} disabled={state.busy}>
+        <button className="w-full px-3 py-2 rounded-md bg-cyan-700 hover:bg-cyan-800 text-white font-semibold disabled:opacity-50" onClick={() => check()} disabled={state.busy}>
           {state.busy ? (state.whole ? 'Reading the whole lesson…' : 'Checking what changed…')
             : changed?.length ? `Check what changed (${changed.length} slide${changed.length === 1 ? '' : 's'})` : 'Check the whole lesson'}
         </button>

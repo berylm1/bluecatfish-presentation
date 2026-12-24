@@ -176,3 +176,12 @@ body {
 /* Christmas (components/Christmas.tsx): a flake falls the height of the screen, drifting a little; transform only, so it's cheap */
 .snowflake { position: absolute; top: -10px; border-radius: 9999px; background: #fff; animation: snowfall linear infinite; }
 @keyframes snowfall { to { transform: translate3d(var(--drift, 0), 105vh, 0); } }
+
+/* The editor: a colour to click, as a plain square of it; and a number box without its little arrows (the settings row) */
+.swatch { appearance: none; width: 1.9rem; height: 1.9rem; padding: 0; border: 2px solid #fff; border-radius: 0.45rem; outline: 1px solid #64879a; background: none; cursor: pointer; overflow: hidden; }
+.swatch::-webkit-color-swatch-wrapper { padding: 0; }
+.swatch::-webkit-color-swatch { border: 0; }
+.swatch::-moz-color-swatch { border: 0; }
+.swatch:hover, .swatch:focus-visible { outline: 2px solid #0e7490; }
+.bare-number { appearance: textfield; }
+.bare-number::-webkit-inner-spin-button, .bare-number::-webkit-outer-spin-button { appearance: none; margin: 0; }

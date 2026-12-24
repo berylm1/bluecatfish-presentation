@@ -1,48 +1,24 @@
 'use client';
 
-import type { ReactNode } from 'react';
 import SlideCanvas from '@/components/canvas/SlideCanvas';
 import { BANK_PER_TOPIC } from '@/lib/canvas/aiFields';
 import type { Warning } from '@/lib/canvas/checks';
 import type { DeckBank, Slide } from '@/lib/canvas/types';
 import { CLASSMATES } from '@/lib/classmates';
 import { AiBadge } from './AiBadge';
+import Card from './Card';
 import GrowText from './GrowText';
-import { hint, input, label, small } from './ui';
+import { hint, small } from './ui';
 
-// The side panel with no box selected: the slide's own settings, or the cover's.
+// The side panel's "This slide": what to look at on it, its topic's introduction, and its class questions; or, on the
+// cover, what the cover is. (Its topic and background are quick settings: the row above the slide, BoxRow.tsx.)
 
-/** A slide's background: a colour, or a picture over it */
-function Background({ slide, fallback, onPick, update }: { slide: Slide; fallback: string; onPick: () => void; update: (patch: Partial<Slide>) => void }) {
-  const color = /^#[0-9a-f]{6}$/i.test(slide.background?.color ?? '') ? slide.background!.color! : fallback;
-  return (
-    <div>
-      <span className={label}>Background</span>
-      <div className="flex items-center gap-2">
-        <input type="color" aria-label="Background colour" className="h-9 w-14 shrink-0 p-1 rounded-md border border-slate-300 bg-white cursor-pointer" value={color}
-          onChange={(e) => update({ background: { ...slide.background, color: e.target.value } })} />
-        <button className={`${small} min-h-9 flex-1`} onClick={onPick}>{slide.background?.image ? 'Change the picture' : 'Use a picture'}</button>
-        {slide.background?.image && <button className={`${small} min-h-9`} onClick={() => update({ background: { ...slide.background, image: undefined } })}>Remove it</button>}
-      </div>
-    </div>
-  );
-}
-
-/** A named group of fields, set apart by a line */
-const Group = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section className="pt-4 border-t border-slate-200 flex flex-col gap-3">
-    <h4 className="text-sm font-bold text-slate-900">{title}</h4>
-    {children}
-  </section>
-);
-
-export function SlideInspector({ slide, update, warnings, onPickBackground, topicStart, bank, bankPending, slides, onBank, onGrowMedia }: {
+export function SlideInspector({ slide, update, warnings, topicStart, bank, bankPending, slides, onBank, onGrowMedia }: {
   slide: Slide;
   /** The first slide of its topic: it has the topic's introduction */
   topicStart?: boolean;
   update: (patch: Partial<Slide>) => void;
   warnings: Warning[];
-  onPickBackground: () => void;
   /** The question bank, the topics it still has to write (on save), and a change to it */
   bank?: DeckBank;
   bankPending?: string[];
@@ -53,8 +29,7 @@ export function SlideInspector({ slide, update, warnings, onPickBackground, topi
   onGrowMedia?: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-4" data-inspector="slide">
-      <p className="text-xs text-slate-600">Click a box on the slide to change it. Its settings are in the row above the slide.</p>
+    <div className="flex flex-col gap-3" data-inspector="slide">
       {warnings.length > 0 && (
         <div className="flex flex-col gap-1.5" data-slide-checks>
           {warnings.map((w, i) => (
@@ -70,16 +45,10 @@ export function SlideInspector({ slide, update, warnings, onPickBackground, topi
           ))}
         </div>
       )}
-      <div>
-        <label className={label} htmlFor="slide-topic">Topic <AiBadge show={slide.topicByAI} /></label>
-        <input id="slide-topic" className={input} value={slide.topic ?? ''} placeholder="Blank: the AI names it when you save"
-          onChange={(e) => update({ topic: e.target.value || undefined, topicByAI: undefined })} />
-        <p className={hint}>Only you see this. Slides in a row with the same topic are one topic (“next topic”, “go to”).</p>
-      </div>
       {topicStart && (
-        <div className="flex flex-col">
-          <label className={label} htmlFor="slide-intro">Topic introduction <AiBadge show={slide.intro?.sayByAI && !slide.intro?.off} /></label>
-          <GrowText id="slide-intro" fill={false} value={slide.intro?.say ?? ''} disabled={slide.intro?.off}
+        <Card tone="says" icon="speaker" title={<>Topic introduction <AiBadge show={slide.intro?.sayByAI && !slide.intro?.off} /></>} data-card="intro">
+          <div>
+          <GrowText id="slide-intro" aria-label="Topic introduction" fill={false} value={slide.intro?.say ?? ''} disabled={slide.intro?.off}
             placeholder={slide.intro?.off ? 'No introduction' : 'Blank: the AI writes one when you save'}
             onChange={(e) => update({ intro: { ...slide.intro, say: e.target.value || undefined, sayByAI: undefined } })} />
           <p className={hint}>Said before this slide, with the topic&apos;s name on a small title card.</p>
@@ -87,30 +56,30 @@ export function SlideInspector({ slide, update, warnings, onPickBackground, topi
             <input type="checkbox" checked={!!slide.intro?.off} onChange={(e) => update({ intro: { ...slide.intro, off: e.target.checked || undefined } })} />
             No introduction for this topic
           </label>
-        </div>
+          </div>
+        </Card>
       )}
-      <Background slide={slide} fallback="#ffffff" onPick={onPickBackground} update={update} />
       {onBank && (
-        <Group title={`Class questions${slide.topic?.trim() ? ` in “${slide.topic.trim()}”` : ''}`}>
+        <Card tone="shows" icon="raised-hand" title="Class questions" data-card="bank">
           <BankSection bank={bank} topic={slide.topic?.trim() ?? ''} pending={bankPending ?? []} onBank={onBank} slides={slides} />
-        </Group>
+        </Card>
       )}
     </div>
   );
 }
 
-/** The cover's settings: what it is, its background, and back to the one made from the lesson's details */
-export function CoverInspector({ cover, own, published, update, onPickBackground, onReset }: {
-  cover: Slide; own: boolean; published: boolean;
-  update: (patch: Partial<Slide>) => void; onPickBackground: () => void; onReset: () => void;
+/** The cover: what it is, and back to the one made from the lesson's details */
+export function CoverInspector({ own, published, onReset }: {
+  own: boolean; published: boolean; onReset: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-4" data-cover-inspector>
+    <div data-cover-inspector>
+    <Card tone="shows" icon="book" title="The cover">
       <p className="text-sm text-slate-700">What people see first when they open the lesson (above its Start button), and the picture on its card on the Presentations page.
         {published ? ' Changes show there when you publish.' : ' The lesson shows on the Presentations page once it’s published.'}</p>
       <p className="text-xs text-slate-600">Click a box to change it, or add text and pictures with the buttons above. {own ? '' : 'This one is made from the lesson’s name, its one line and its first picture, until you change it.'}</p>
-      <Background slide={cover} fallback="#0f172a" onPick={onPickBackground} update={update} />
       {own && <button className={`${small} self-start`} onClick={onReset}>Start again from the lesson’s details</button>}
+    </Card>
     </div>
   );
 }

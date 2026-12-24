@@ -3,14 +3,17 @@
 import Icon from '@/components/Icon';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { IMAGE_DRAG_TYPE } from './EditCanvas';
+import { segment, segments } from './ui';
 
 type Img = { url: string; description: string; credit?: string; creditUrl?: string };
 /** A free picture found outside (lib/canvas/openPictures.ts), before it's in the library */
 type Found = { source: string; id: string; title: string; thumb: string; page: string; author: string; license: string };
 
-// Images already in Supabase, with search. Click to add to the slide, drag to
-// place it where you drop it. Upload runs the normal image pipeline, which
-// writes a description automatically.
+/*
+ * The pictures, in a tray along the bottom of the canvas: this lesson's (with search), free ones from outside, or an
+ * upload (which gets its description written). Click one to add it to the slide, or drag it to where it goes.
+ * (Was: a tab in the side panel, whose pictures ran off sideways.)
+ */
 export default function ImageLibrary({
   onAdd,
   mode = 'add',
@@ -18,8 +21,11 @@ export default function ImageLibrary({
   lesson,
   kb,
   onSuggestPlaces,
+  onClose,
 }: {
   onAdd: (img: Img) => void;
+  /** Put the tray away */
+  onClose: () => void;
   /** "Suggest where they go": the AI looks at every slide again for a picture from the library (on the next save) */
   onSuggestPlaces?: () => void;
   /** The knowledge base an upload goes in (the lesson's own; not given: the blue catfish lesson's) */
@@ -127,104 +133,73 @@ export default function ImageLibrary({
     }
   };
 
+  const tabs = [['mine', 'This lesson'], ...(lesson ? [['free', 'Find free'] as const] : []), ['upload', 'Upload']] as const;
+  const field = 'h-9 min-w-0 px-2.5 rounded-md border border-slate-400 bg-white text-sm text-slate-900 outline-none focus:border-cyan-700 focus:ring-1 focus:ring-cyan-700';
+  const [row, setRow] = useState({ at: 0, of: 0 });   // which row of pictures is showing (for "Row 1 of 4")
+  // One line under the pictures: what's happening, or what to do
+  const note = tab === 'free' ? freeStatus ?? 'From Wikimedia Commons and Openverse: free to use, with credit. One you click is copied into this lesson and added to the slide, and its credit shows on it.'
+    : finding || findNote ? findNote : status ? `${status}${!images.length && lesson && status.startsWith('No images') ? ' Try Find free, or Upload.' : ''}` : null;
   return (
-    <div className="flex flex-col gap-3 h-full" data-images-panel>
-      {/* Three places a picture comes from, one at a time (was: all of them stacked in one long panel) */}
-      <div className="flex rounded-md border border-slate-400 overflow-hidden text-xs font-semibold shadow-sm" role="tablist" aria-label="Where the picture comes from">
-        {([['mine', 'This lesson’s'], ...(lesson ? [['free', 'Find free'] as const] : []), ['upload', 'Upload']] as const).map(([id, name], n) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} data-images-tab={id}
-            className={`flex-1 py-2 ${n ? 'border-l border-slate-400' : ''} ${tab === id ? 'bg-slate-900 text-white' : 'bg-white text-slate-800 hover:bg-slate-100'}`}>{name}</button>
-        ))}
+    <div className="shrink-0 border-t-[3px] border-cyan-700 bg-[#eef3f7] flex flex-col gap-2 px-3 pt-2 pb-1.5" data-images-panel>
+      <div className="flex flex-wrap items-center gap-2">
+        <button onClick={onClose} className="h-9 pr-1 flex items-center gap-1.5 text-sm font-bold text-cyan-800 hover:text-cyan-950" aria-expanded title="Put the pictures away" data-pictures-tab><Icon name="image" size={17} /> Pictures <Icon name="chevron-down" size={14} /></button>
+        <div className={segments} role="tablist" aria-label="Where the picture comes from">
+          {tabs.map(([id, name]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} data-images-tab={id} className={segment(tab === id)}>{name}</button>)}
+        </div>
+        {tab === 'mine' && (
+          <>
+            <form onSubmit={(e) => { e.preventDefault(); load(q.trim()); }} className="flex-1 min-w-32 max-w-56">
+              <input type="search" value={q} onChange={(e) => { setQ(e.target.value); if (!e.target.value && q) load(''); }} placeholder="Search…" aria-label="Search this lesson’s pictures (Enter)" title="Type what it shows, then press Enter" className={`${field} w-full`} />
+            </form>
+            {lesson && slide && mode === 'add' && (
+              <button onClick={() => void findForSlide()} disabled={finding || !slide.words.trim()} data-find-for-slide
+                className="h-9 px-3 rounded-md border border-violet-400 bg-white hover:bg-violet-50 text-violet-800 text-sm font-semibold disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap"
+                title="The AI looks at what this slide teaches and adds one picture that fits: from this lesson’s pictures, or a free one with its credit">
+                {finding ? <span className="w-3.5 h-3.5 rounded-full border-2 border-violet-200 border-t-violet-700 animate-spin" aria-hidden /> : <Icon name="sparkle" size={15} />}
+                {finding ? 'Finding a picture…' : 'Find one for this slide'}
+              </button>
+            )}
+          </>
+        )}
+        {tab === 'free' && (
+          <>
+            <form onSubmit={(e) => { e.preventDefault(); void searchFree(); }} className="flex-1 min-w-40 max-w-72 flex gap-1">
+              <input value={freeQ} onChange={(e) => setFreeQ(e.target.value)} placeholder="What it shows: a river…" aria-label="Find free pictures" className={`${field} flex-1`} />
+              <button className="h-9 px-3 rounded-md bg-cyan-700 hover:bg-cyan-800 text-white text-sm font-semibold">Find</button>
+            </form>
+            <select value={freeKind} onChange={(e) => setFreeKind(e.target.value as typeof freeKind)} className={field} aria-label="What kind of picture" data-free-kind>
+              <option value="">Any kind</option><option value="photo">Photos</option><option value="drawing">Drawings</option>
+            </select>
+          </>
+        )}
+        {tab !== 'upload' && row.of > 1 && <span className="ml-auto text-sm text-slate-700 whitespace-nowrap tabular-nums" data-row-count>Row <b>{row.at}</b> of {row.of}</span>}
       </div>
-      {mode === 'activity' && <p className="text-xs font-semibold text-slate-900 bg-cyan-50 border border-cyan-300 rounded-md px-2 py-1.5" data-pick-for-activity>Click a picture to use it in the hands-on box.</p>}
-      {mode === 'background' && <p className="text-xs font-semibold text-slate-900 bg-slate-100 border border-slate-300 rounded-md px-2 py-1.5">Click a picture to use it as this slide’s background.</p>}
+      {mode !== 'add' && (
+        <p className="text-sm font-semibold text-[#134e5e] bg-[#d5e6ef] rounded-md px-2.5 py-1" data-pick-for={mode}>
+          {mode === 'activity' ? 'Click a picture to use it in the hands-on box.' : 'Click a picture to use it as this slide’s background.'}
+        </p>
+      )}
 
       {tab === 'mine' && (
-        <>
-          {lesson && slide && mode === 'add' && (
-            <div className="flex flex-col gap-1">
-              <button onClick={() => void findForSlide()} disabled={finding || !slide.words.trim()} data-find-for-slide
-                className="px-3 py-2 rounded-md bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold disabled:opacity-50 flex items-center justify-center gap-2"
-                title="The AI looks at what this slide teaches and adds one picture that fits: from this lesson’s pictures, or a free one with its credit">
-                {finding ? <span className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin" aria-hidden /> : <Icon name="sparkle" size={15} />}
-                {finding ? 'Finding a picture…' : 'Find a picture for this slide'}
-              </button>
-              {findNote && <p className="text-xs text-slate-600" role="status">{findNote}</p>}
-            </div>
-          )}
-          <form onSubmit={(e) => { e.preventDefault(); load(q.trim()); }} className="flex gap-1">
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search this lesson’s pictures…" aria-label="Search this lesson’s pictures" className="w-full min-w-0 px-2 py-1.5 rounded-md border border-slate-400 text-sm text-slate-900 outline-none focus:border-slate-400 focus:ring-1 focus:ring-cyan-600" />
-            <button className="px-3 py-1.5 rounded-md bg-slate-900 hover:bg-slate-700 text-white text-sm font-semibold">Search</button>
-          </form>
-          <p className="text-xs text-slate-500 -mt-1">Click a picture to add it to the slide, or drag it where you want it.</p>
-          {onSuggestPlaces && mode === 'add' && images.length > 0 && (
-            <button onClick={onSuggestPlaces} data-suggest-places title="The AI looks at every slide again and suggests pictures from this library for the ones they fit. You say yes or no to each, in the Check tab."
-              className="px-2 py-1.5 rounded-md border border-violet-400 bg-violet-50 hover:bg-violet-100 text-xs font-semibold text-violet-900 text-left">
-              Suggest where these pictures go
-              <span className="block font-normal text-violet-800/80">The AI checks every slide when you save. You pick which to keep.</span>
-            </button>
-          )}
-          {status && <p className="text-xs text-slate-600">{status}{!images.length && lesson && status.startsWith('No images') ? ' Try Find free, or Upload.' : ''}</p>}
-      {/* Each picture whole, at its own shape (was: cropped to squares to save space); two columns, like a wall of photos */}
-      <div className="columns-2 gap-2 overflow-y-auto pr-1" data-image-library>
-        {images.map((img) => (
-          <button
-            key={img.url}
-            draggable={mode === 'add'}
-            onDragStart={(e) => e.dataTransfer.setData(IMAGE_DRAG_TYPE, JSON.stringify(img))}
-            onClick={() => onAdd(img)}
-            title={img.description}
-            className="group relative block w-full mb-2 break-inside-avoid rounded-md overflow-hidden bg-slate-100 border border-slate-200 hover:border-slate-900"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={img.url} alt={img.description} loading="lazy" className="block w-full h-auto" />
-            <span className="absolute inset-x-0 bottom-0 p-1 bg-black/60 text-xs leading-tight text-white text-left line-clamp-3 opacity-0 group-hover:opacity-100">
-              {img.description}{img.credit ? ` (${img.credit})` : ''}
-            </span>
-          </button>
-        ))}
-      </div>
-        </>
+        <PictureRows key="mine" onRow={setRow} items={images.map((img) => ({
+          key: img.url, src: img.url, alt: img.description, title: `${img.description}${img.credit ? ` (${img.credit})` : ''}`, onClick: () => onAdd(img),
+          onDragStart: mode === 'add' ? (e) => e.dataTransfer.setData(IMAGE_DRAG_TYPE, JSON.stringify(img)) : undefined,
+        }))} />
       )}
-
       {tab === 'free' && lesson && (
-        <div className="flex flex-col gap-2" data-free-pictures>
-          <p className="text-xs text-slate-600 leading-snug">From Wikimedia Commons and Openverse: free to use with credit. A picture you pick is copied into this lesson’s library and added to the slide. Its credit shows on the slide and on the sources page.</p>
-          <form onSubmit={(e) => { e.preventDefault(); void searchFree(); }} className="flex gap-1">
-                <input value={freeQ} onChange={(e) => setFreeQ(e.target.value)} placeholder="What it shows: pizza slices…" aria-label="Find free pictures"
-                  className="flex-1 min-w-0 px-2 py-1.5 rounded-md border border-slate-400 text-sm text-slate-900 outline-none focus:border-cyan-500" />
-                <button className="px-2 py-1.5 rounded-md bg-slate-900 hover:bg-slate-700 text-white text-sm font-semibold">Find</button>
-              </form>
-              <div className="flex rounded-md border border-slate-300 overflow-hidden text-xs font-semibold" role="group" aria-label="What kind of picture" data-free-kind>
-                {([['', 'Any'], ['photo', 'Photos'], ['drawing', 'Drawings']] as const).map(([id, name], n) => (
-                  <button key={id} type="button" aria-pressed={freeKind === id} onClick={() => setFreeKind(id)}
-                    className={`flex-1 py-1.5 ${n ? 'border-l border-slate-300' : ''} ${freeKind === id ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 hover:bg-slate-100'}`}>{name}</button>
-                ))}
-              </div>
-              {freeStatus && <p className="text-xs text-slate-500">{freeStatus}</p>}
-              {found && found.length > 0 && (
-                <div className="grid grid-cols-2 gap-1.5 overflow-y-auto">
-                  {found.map((p) => (
-                    <button key={`${p.source}|${p.id}`} disabled={!!adding} onClick={() => void addFree(p)} title={`${p.title}\n${p.author || 'Unknown author'} · ${p.license}`}
-                      className={`relative aspect-square rounded overflow-hidden border bg-slate-100 ${adding === p.id ? 'border-cyan-500 opacity-60' : 'border-slate-200 hover:border-slate-900'}`}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={p.thumb} alt={p.title} loading="lazy" className="w-full h-full object-cover" />
-                      <span className="absolute left-0 bottom-0 px-1 bg-black/65 text-xs text-white">{p.license}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
+        <div data-free-pictures>
+          <PictureRows key="free" onRow={setRow} items={(found ?? []).map((p) => ({
+            key: `${p.source}|${p.id}`, src: p.thumb, alt: p.title, title: `${p.title}\n${p.author || 'Unknown author'} · ${p.license}`, tag: p.license, busy: adding === p.id, disabled: !!adding, onClick: () => void addFree(p),
+          }))} />
         </div>
       )}
-
       {tab === 'upload' && (
-        <div className="flex flex-col gap-2">
-          <button onClick={() => fileRef.current?.click()} className="px-3 py-6 rounded-lg border-2 border-dashed border-slate-400 text-sm font-semibold text-slate-800 hover:bg-slate-50 hover:border-slate-400" data-upload>
+        <div className="h-[116px] flex gap-3">
+          <button onClick={() => fileRef.current?.click()} className="flex-1 max-w-xl rounded-lg border-2 border-dashed border-slate-500 bg-white text-sm font-semibold text-slate-900 hover:border-cyan-700" data-upload>
             Choose a picture to upload
-            <span className="block text-xs font-normal text-slate-500 mt-1">JPG, PNG, WebP or GIF, up to 10 MB. The AI writes its description.</span>
+            <span className="block text-xs font-normal text-slate-600 mt-1">JPG, PNG, WebP or GIF, up to 10 MB. The AI writes its description.</span>
           </button>
           <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ''; }} />
-          {status && <p className="text-xs text-slate-600">{status}</p>}
           {/* (the blue catfish lesson's own authored deck: a one-time import) */}
           {(!lesson || /^blue-catfish/.test(lesson)) && (
       <button
@@ -241,12 +216,94 @@ export default function ImageLibrary({
             setStatus(`Couldn't add them: ${e instanceof Error ? e.message : String(e)}`);
           }
         }}
-        className="px-2 py-1 rounded-md text-xs text-slate-600 hover:bg-slate-50 border border-slate-200"
+        className="self-start px-2.5 py-1.5 rounded-md text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-400"
         title="One-time import of the authored slide images"
       >
         ＋ Add the PDF deck slides to the library
       </button>
           )}
+        </div>
+      )}
+
+      <p className="text-xs text-slate-600 min-h-4 leading-4 truncate" role="status" title={note ?? undefined} data-pictures-note>
+        {note ?? (tab === 'upload' ? null : mode !== 'add' ? null : <>Click a picture to add it to the slide, or drag it where you want it.
+          {onSuggestPlaces && images.length > 0 && <> <button onClick={onSuggestPlaces} data-suggest-places className="font-semibold text-violet-800 underline hover:text-violet-950"
+            title="The AI looks at every slide again when you save, and suggests pictures from this library for the ones they fit. You say yes or no to each, in Review.">Suggest where these pictures go</button></>}</>)}
+      </p>
+    </div>
+  );
+}
+
+type Tile = { key: string; src: string; alt: string; title: string; tag?: string; busy?: boolean; disabled?: boolean; onClick: () => void; onDragStart?: (e: React.DragEvent) => void };
+const TALL = 116, GAP = 8, USUAL = 1.45;   // a row's height, the room between two pictures, and how wide a picture usually is for its height
+
+/**
+ * Pictures in rows as wide as the room there is, one row showing at a time: roll the mouse wheel (or press the arrows)
+ * for the next. How many go in a row depends only on the room, so none changes row while they load.
+ */
+function PictureRows({ items, onRow }: { items: Tile[]; onRow: (r: { at: number; of: number }) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [perRow, setPerRow] = useState(5);
+  const [first, setFirst] = useState(0);   // the picture that starts the row showing
+  const [shape, setShape] = useState<Record<string, number>>({});   // each picture's width for its height, once it has loaded
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => { if (el.clientWidth) setPerRow(Math.max(2, Math.round((el.clientWidth + GAP) / (TALL * USUAL + GAP)))); });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const rows = Math.max(1, Math.ceil(items.length / perRow));
+  const at = Math.min(rows - 1, Math.floor(first / perRow));
+  const go = useCallback((by: number) => setFirst(Math.max(0, Math.min(rows - 1, at + by)) * perRow), [rows, at, perRow]);
+  useEffect(() => { onRow({ at: at + 1, of: items.length ? rows : 0 }); }, [onRow, at, rows, items.length]);
+  // The first picture changed (a search, an upload): from the start again
+  const start = items[0]?.key;
+  useEffect(() => { setFirst(0); }, [start]);
+  // The wheel: a row for each notch (a trackpad's slide sends dozens of small ones: a row for each stretch of it)
+  const wheel = useRef({ sum: 0, until: 0 });
+  useEffect(() => {
+    const el = box.current?.parentElement;
+    if (!el) return;
+    const roll = (e: WheelEvent) => {
+      if (e.ctrlKey) return;   // (zooming the page)
+      e.preventDefault();
+      const w = wheel.current;
+      if (e.timeStamp < w.until) return;
+      const by = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      if (Math.sign(by) !== Math.sign(w.sum)) w.sum = 0;
+      w.sum += by * (e.deltaMode ? 40 : 1);
+      if (Math.abs(w.sum) < 40) return;
+      w.until = e.timeStamp + (Math.abs(by) >= 100 || e.deltaMode ? 140 : 420);
+      go(w.sum > 0 ? 1 : -1);
+      w.sum = 0;
+    };
+    el.addEventListener('wheel', roll, { passive: false });
+    return () => el.removeEventListener('wheel', roll);
+  }, [go]);
+  const shown = items.slice(at * perRow, (at + 1) * perRow);
+  const arrow = 'flex-1 w-9 rounded-md border border-slate-400 bg-white hover:border-cyan-700 hover:text-cyan-800 text-slate-800 flex items-center justify-center disabled:opacity-35 disabled:pointer-events-none';
+  return (
+    <div className="flex gap-2" style={{ height: TALL }} data-image-library>
+      <div ref={box} className="flex-1 min-w-0 flex overflow-hidden" style={{ gap: GAP }}>
+        {shown.map((t) => {
+          const wide = TALL * Math.min(2.4, Math.max(0.6, shape[t.key] ?? USUAL));
+          return (
+            <button key={t.key} draggable={!!t.onDragStart} onDragStart={t.onDragStart} onClick={t.onClick} disabled={t.disabled} title={t.title} data-picture
+              className={`group relative h-full min-w-0 rounded-md overflow-hidden bg-white border hover:border-cyan-700 hover:ring-2 hover:ring-cyan-700 ${t.busy ? 'border-cyan-700 opacity-60' : 'border-slate-300'}`}
+              style={{ flex: `${wide} 1 ${wide}px`, maxWidth: wide * 1.2 }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={t.src} alt={t.alt} draggable={false} className="block w-full h-full object-cover"
+                onLoad={(e) => { const im = e.currentTarget; if (im.naturalHeight) { const r = im.naturalWidth / im.naturalHeight; setShape((was) => (was[t.key] === r ? was : { ...was, [t.key]: r })); } }} />
+              {t.tag && <span className="absolute left-0 bottom-0 px-1 bg-black/70 text-xs text-white">{t.tag}</span>}
+            </button>
+          );
+        })}
+      </div>
+      {rows > 1 && (
+        <div className="flex flex-col gap-1.5">
+          <button className={arrow} disabled={at === 0} onClick={() => go(-1)} aria-label="The row before" title="The row before (or roll the wheel up)"><Icon name="chevron-down" size={18} className="rotate-180" /></button>
+          <button className={arrow} disabled={at >= rows - 1} onClick={() => go(1)} aria-label="The next row" title="The next row (or roll the wheel down)"><Icon name="chevron-down" size={18} /></button>
         </div>
       )}
     </div>

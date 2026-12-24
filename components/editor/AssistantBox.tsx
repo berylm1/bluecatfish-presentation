@@ -66,19 +66,19 @@ export default function AssistantBox({ lesson, onShow, onAddImage, onAddText }: 
   const addedOnce = (key: string, run: () => void) => { run(); setAdded((s) => new Set(s).add(key)); };
 
   return (
-    <div className="relative w-72 max-[1220px]:w-52 max-[1100px]:w-40 max-[960px]:hidden" ref={box} data-help="helper">
+    <div className="relative w-full max-w-[660px] max-[700px]:hidden" ref={box} data-help="helper">
       <form onSubmit={(e) => { e.preventDefault(); ask(); }}
-        className="group flex items-center gap-1.5 w-full h-9 pl-2.5 pr-1 rounded-md border border-slate-300 bg-slate-50 text-slate-900 focus-within:bg-white focus-within:border-violet-500">
-        <Icon name="sparkle" size={15} className="text-violet-600" />
+        className="flex items-center gap-2 w-full h-[38px] pl-3 pr-1 rounded-lg border border-slate-500 bg-slate-800 text-white focus-within:border-violet-400 focus-within:bg-slate-950">
+        <Icon name="sparkle" size={15} className="text-violet-300 shrink-0" />
         <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={300} onFocus={() => (reply || error) && setOpen(true)}
-          placeholder="Ask: where is…, find a picture…" aria-label="Ask the editor helper"
-          className="flex-1 min-w-0 bg-transparent text-sm outline-none text-ellipsis placeholder:text-slate-500" />
-        <button className="px-2.5 h-7 rounded bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold disabled:opacity-50" disabled={busy || !q.trim()}>
+          placeholder="Ask anything: “where do I change the teacher?”, “find a picture of a river”" aria-label="Ask the editor helper"
+          className="flex-1 min-w-0 bg-transparent text-sm outline-none text-ellipsis placeholder:text-slate-300" />
+        <button className="px-3.5 h-[30px] rounded-md bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold disabled:bg-violet-700 disabled:text-violet-100" disabled={busy || !q.trim()}>
           {busy ? '…' : 'Ask'}
         </button>
       </form>
       {open && (
-        <div className="absolute right-0 top-full mt-1 z-[60] w-[30rem] max-w-[90vw] max-h-[70vh] overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-2xl p-3 text-sm" role="dialog" aria-label="The helper's answer" data-assistant-panel style={{ color: '#1e293b' }}>
+        <div className="absolute left-1/2 -translate-x-1/2 top-full mt-1 z-[60] w-full min-w-[30rem] max-w-[90vw] max-h-[70vh] overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-2xl p-3 text-sm" role="dialog" aria-label="The helper's answer" data-assistant-panel style={{ color: '#1e293b' }}>
           <div className="flex items-start gap-2 mb-2">
             <p className="flex-1 text-xs text-slate-500">You asked: <span className="text-slate-800">{asked}</span></p>
             <button className="text-slate-400 hover:text-slate-700" onClick={() => setOpen(false)} aria-label="Close">✕</button>
@@ -93,7 +93,7 @@ export default function AssistantBox({ lesson, onShow, onAddImage, onAddText }: 
           )}
           {reply?.kind === 'other' && <p className="text-slate-700">{reply.answer}</p>}
           {reply?.kind === 'images' && (
-            reply.images.length === 0 ? <p className="text-slate-600">No pictures in the library match “{reply.query}”. Upload one in the Pictures tab.</p> : (
+            reply.images.length === 0 ? <p className="text-slate-600">No pictures in the library match “{reply.query}”. Upload one in Pictures, under the slide.</p> : (
               <div className="flex flex-col gap-2">
                 <p className="text-xs font-semibold text-slate-600">The closest picture to “{reply.query}”:</p>
                 <ImageChoice img={reply.images[0]} big done={added.has(reply.images[0].url)} onAdd={() => addedOnce(reply.images[0].url, () => onAddImage(reply.images[0]))} />

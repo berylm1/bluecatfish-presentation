@@ -48,7 +48,7 @@ function TeacherPicture({ lesson, name, value, onPick }: { lesson: string; name:
   return (
     <div data-teacher-picture>
       <div className="flex items-center gap-2">
-        <span className="w-11 h-11 rounded-full bg-slate-900 text-white font-bold flex items-center justify-center overflow-hidden shrink-0">
+        <span className="w-11 h-11 rounded-full bg-cyan-700 text-white font-bold flex items-center justify-center overflow-hidden shrink-0">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {value ? <img src={value} alt="" className="w-full h-full object-cover" /> : initials}
         </span>

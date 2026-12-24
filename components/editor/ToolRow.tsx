@@ -1,22 +1,25 @@
 'use client';
 
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useState } from 'react';
 import Icon from '@/components/Icon';
 import type { SlideElement } from '@/lib/canvas/types';
 import Menu, { MenuHeading, MenuItem } from './Menu';
 import { ACTIVITY_GROUPS, SHAPES, VISUAL_GROUPS, activityTemplate, shapeTemplate, visualTemplate } from './templates';
-import { tool, toolIcon } from './ui';
+import { segment, segments, tool, toolIcon } from './ui';
 import type { Layer } from './useEditorDeck';
 
+/** A button that opens something on the right: filled while it's open */
+const opens = (on: boolean) => `${tool} ${on ? '!bg-cyan-700 !text-white' : ''}`;
+
 /*
- * The slide's own toolbar, the whole width of the editor: fold the slide list, add to the slide, have the AI rewrite it,
- * the slide or its helper; then the helper box ("where is…"), which slide this is, and fold the side panel.
+ * The slide's own toolbar, over the slide and the side panel: add to the slide, have the AI rewrite it, the slide or its
+ * helper, then what opens on the right: this slide's words, and the review.
  */
-export default function ToolRow({ leftOpen, rightOpen, onSide, onText, onPicture, onAdd, onHandsOn, handsOnBusy, onRewrite, rewriteBusy, rewriteText, setRewriteText,
-  layer, onLayer, helperState, onMorph, onAiHelper, onNoHelper, slideNumber, slideCount, topic, helper }: {
+export default function ToolRow({ leftOpen, onLeft, onText, onPicture, onAdd, onHandsOn, handsOnBusy, onRewrite, rewriteBusy, rewriteText, setRewriteText,
+  layer, onLayer, helperState, onMorph, onAiHelper, onNoHelper, open, onSlide, onReview, toReview }: {
   leftOpen: boolean;
-  rightOpen: boolean;
-  onSide: (side: 'left' | 'right') => void;
+  /** Fold the slide list, or bring it back */
+  onLeft: () => void;
   onText: () => void;
   onPicture: () => void;
   onAdd: (el: SlideElement) => void;
@@ -34,20 +37,21 @@ export default function ToolRow({ leftOpen, rightOpen, onSide, onText, onPicture
   onMorph: () => void;
   onAiHelper: () => void;
   onNoHelper: () => void;
-  slideNumber: number;
-  slideCount: number;
-  topic?: string;
-  /** The "ask the helper" box */
-  helper: ReactNode;
+  /** What's open on the right, of the two that open from here */
+  open: 'slide' | 'review' | null;
+  onSlide: () => void;
+  onReview: () => void;
+  /** How many things there are to look at */
+  toReview: number;
 }) {
   return (
-    <div className="shrink-0 bg-white border-b border-slate-300 flex flex-wrap items-center gap-1 px-3 py-1" data-canvas-toolbar>
-      <button className={`${toolIcon} ${leftOpen ? '' : 'bg-slate-200'}`} onClick={() => onSide('left')} title={leftOpen ? 'Hide the slide list' : 'Show the slide list'} aria-label="Slide list" aria-pressed={leftOpen}><Icon name="panel-left" size={18} /></button>
+    <div className="relative z-[35] shrink-0 bg-white border-b border-slate-300 flex flex-wrap items-center gap-1 px-2 min-h-[50px]" data-canvas-toolbar>
+      <button className={`${toolIcon} ${leftOpen ? '' : 'bg-slate-200'}`} onClick={onLeft} title={leftOpen ? 'Hide the slide list' : 'Show the slide list'} aria-label="Slide list" aria-pressed={leftOpen}><Icon name="panel-left" size={18} /></button>
       <span className="w-px h-6 bg-slate-300 mx-1 hidden sm:block" />
       <div className="flex flex-wrap items-center gap-0.5" role="group" aria-label="Add to this slide" data-add-group>
         <button data-help="add-text" className={tool} onClick={onText} title="Add a text box"><Icon name="text" size={16} /> <span className="hidden min-[900px]:inline">Text</span></button>
         <button data-help="add-image" className={tool} onClick={onPicture} title="Add a picture"><Icon name="image" size={16} /> <span className="hidden min-[900px]:inline">Picture</span></button>
-        <Menu help="add-chart" className={tool} title="A chart, a diagram or a shape" label={<><Icon name="chart" size={16} /> <span className="hidden min-[900px]:inline">Chart</span> <Icon name="chevron-down" size={13} /></>} width="w-[32rem]">
+        <Menu help="add-chart" className={tool} title="A chart, a diagram or a shape" label={<><Icon name="chart" size={16} /> <span className="hidden min-[900px]:inline">Chart</span> <Icon name="chevron-down" size={13} className="max-[1200px]:hidden" /></>} width="w-[32rem]">
           {(close) => (
             <div className="grid grid-cols-2 gap-x-2" data-chart-menu>
               {/* charts and diagrams on the left; math and the shapes on the right */}
@@ -65,7 +69,7 @@ export default function ToolRow({ leftOpen, rightOpen, onSide, onText, onPicture
             </div>
           )}
         </Menu>
-        {layer !== 'cover' && <Menu help="hands-on" className={tool} label={handsOnBusy ? 'Making a hands-on slide…' : <><Icon name="hands-on-activity" size={16} /> <span className="hidden min-[900px]:inline">Hands-on</span> <Icon name="chevron-down" size={13} /></>} disabled={!!handsOnBusy} width="w-72">
+        {layer !== 'cover' && <Menu help="hands-on" className={tool} label={handsOnBusy ? 'Making a hands-on slide…' : <><Icon name="hands-on-activity" size={16} /> <span className="hidden min-[900px]:inline">Hands-on</span> <Icon name="chevron-down" size={13} className="max-[1200px]:hidden" /></>} disabled={!!handsOnBusy} width="w-72">
           {(close) => (
             <>
               <MenuItem onClick={() => { close(); onHandsOn(); }} hint="The AI makes a hands-on slide from what this slide teaches"><span className="text-violet-700"><Icon name="sparkle" size={14} /> Hands-on slide from this slide</span></MenuItem>
@@ -79,12 +83,10 @@ export default function ToolRow({ leftOpen, rightOpen, onSide, onText, onPicture
           )}
         </Menu>}
       </div>
-      <span className="w-px h-6 bg-slate-300 mx-1 hidden sm:block" />
+      {layer !== 'cover' && <span className="w-px h-6 bg-slate-300 mx-1 hidden sm:block" />}
       {/* The AI writes this slide again, as asked (violet: the AI's) */}
-      {layer === 'cover' ? (
-        <span className="text-sm text-slate-700 truncate min-w-0 flex-1" data-cover-note><b>Cover</b><span className="hidden min-[900px]:inline">: what people see first, and the lesson’s card on the Presentations page</span></span>
-      ) : <Menu help="rewrite" className={`${tool} !text-violet-800 hover:!bg-violet-50`} disabled={rewriteBusy} width="w-80" title="The AI writes this slide again, the way you ask"
-        label={rewriteBusy ? <><span className="w-3.5 h-3.5 rounded-full border-2 border-violet-200 border-t-violet-700 animate-spin" aria-hidden /> Rewriting…</> : <><Icon name="sparkle" size={16} /> <span className="hidden min-[900px]:inline">Rewrite</span> <Icon name="chevron-down" size={13} /></>}>
+      {layer !== 'cover' && <Menu help="rewrite" className={`${tool} !text-violet-800 hover:!bg-violet-50`} disabled={rewriteBusy} width="w-80" title="The AI writes this slide again, the way you ask"
+        label={rewriteBusy ? <><span className="w-3.5 h-3.5 rounded-full border-2 border-violet-200 border-t-violet-700 animate-spin" aria-hidden /> Rewriting…</> : <><Icon name="sparkle" size={16} /> <span className="hidden min-[900px]:inline">Rewrite</span> <Icon name="chevron-down" size={13} className="max-[1200px]:hidden" /></>}>
         {(close) => (
           <div data-rewrite-menu className="flex flex-col">
             <MenuHeading>Rewrite this slide</MenuHeading>
@@ -106,11 +108,11 @@ export default function ToolRow({ leftOpen, rightOpen, onSide, onText, onPicture
       </Menu>}
       <div className="flex-1" />
       {layer !== 'cover' && <>
-      <div data-help="layers" className="inline-flex shrink-0 rounded-md border border-slate-300 overflow-hidden text-xs whitespace-nowrap" role="tablist" aria-label="Which version">
+      <div data-help="layers" className={segments} role="tablist" aria-label="Which version">
         <button role="tab" aria-selected={layer === 'main'} onClick={() => onLayer('main')}
-          className={`px-3 py-1.5 ${layer === 'main' ? 'bg-slate-900 text-white font-semibold' : 'bg-white hover:bg-slate-100 text-slate-700'}`} title="The slide as learners first see it">Main</button>
+          className={segment(layer === 'main')} title="The slide as learners first see it">Main</button>
         <button role="tab" aria-selected={layer === 'helper'} onClick={() => onLayer('helper')}
-          className={`px-3 py-1.5 border-l border-slate-300 ${layer === 'helper' ? 'bg-slate-900 text-white font-semibold' : 'bg-white hover:bg-slate-100 text-slate-700'}`}
+          className={segment(layer === 'helper')}
           title={`What this slide turns into when a learner says they're lost${helperState === 'ai' ? ' (drafted by the AI)' : helperState === 'none' ? ' (none yet)' : helperState === 'off' ? ' (switched off for this slide)' : ''}`}>
           Helper{(helperState === 'none' || helperState === 'off') && <span aria-hidden className="inline-block w-1.5 h-1.5 ml-1.5 rounded-full border border-current opacity-70 align-middle" />}
         </button>
@@ -127,10 +129,12 @@ export default function ToolRow({ leftOpen, rightOpen, onSide, onText, onPicture
       )}
       </>}
       <div className="flex-1" />
-      {helper}
-      {layer !== 'cover' && <span className="text-sm text-slate-600 whitespace-nowrap tabular-nums px-1" title={topic}><span className="hidden min-[1100px]:inline">Slide </span>{slideNumber} of {slideCount}</span>}
-      <span className="w-px h-6 bg-slate-300 mx-1 hidden sm:block" />
-      <button className={`${toolIcon} ${rightOpen ? '' : 'bg-slate-200'}`} onClick={() => onSide('right')} title={rightOpen ? 'Hide the side panel' : 'Show the side panel'} aria-label="Side panel" aria-pressed={rightOpen}><Icon name="panel-right" size={18} /></button>
+      <button className={opens(open === 'slide')} aria-pressed={open === 'slide'} onClick={onSlide} data-help="slide-settings"
+        title={layer === 'cover' ? 'What the cover is' : 'The topic’s introduction, the class questions, and anything to look at on this slide'}><Icon name="folder" size={16} /> <span className="hidden min-[900px]:inline">{layer === 'cover' ? 'Cover' : 'This slide'}</span></button>
+      <button className={opens(open === 'review')} aria-pressed={open === 'review'} onClick={onReview} data-help="tab-check" aria-label={toReview ? `Review, ${toReview} to look at` : 'Review'}
+        title="Everything to look at before publishing: facts, pictures, repeats, the idea map"><Icon name="checklist" size={16} /> <span className="hidden min-[900px]:inline">Review</span>
+        {toReview > 0 && <span className="min-w-5 h-5 px-1.5 rounded-full bg-amber-400 text-xs font-bold text-slate-950 leading-5 text-center" aria-hidden>{toReview > 99 ? '99+' : toReview}</span>}
+      </button>
     </div>
   );
 }
@@ -152,7 +156,7 @@ function ShapePicker({ onAdd }: { onAdd: (el: SlideElement) => void }) {
           onKeyDown={(e) => { if (e.key === 'Enter') onAdd(shapeTemplate('angle', deg)); }}
           className="w-16 rounded border border-slate-300 px-1.5 py-0.5 text-sm" aria-label="Degrees" />
         <span className="text-slate-500">°</span>
-        <button role="menuitem" onClick={() => onAdd(shapeTemplate('angle', deg))} className="ml-auto rounded-md bg-slate-900 text-white px-2 py-0.5 text-xs hover:bg-slate-700">Add</button>
+        <button role="menuitem" onClick={() => onAdd(shapeTemplate('angle', deg))} className="ml-auto rounded-md bg-cyan-700 text-white px-2 py-0.5 text-xs hover:bg-slate-700">Add</button>
       </div>
     </div>
   );

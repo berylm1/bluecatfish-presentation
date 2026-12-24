@@ -17,8 +17,8 @@ import MoreMenu from '@/components/editor/MoreMenu';
 import PdfDialog from '@/components/editor/PdfDialog';
 import ReviewList, { type PublishCheck } from '@/components/editor/ReviewList';
 import { LESSON_PARTS, type LessonPart } from '@/components/editor/lessonParts';
-import { btn, primary } from '@/components/editor/ui';
-import { boxName, partFor, type BoxPart } from '@/lib/canvas/boxParts';
+import { btn, primary, toolIcon } from '@/components/editor/ui';
+import { boxName } from '@/lib/canvas/boxParts';
 import { useEditorDeck, blankDeck, blankSlide, cloneSlide, newId, elementsOf, helperView, layerElements, type Layer } from '@/components/editor/useEditorDeck';
 import SlideCanvas from '@/components/canvas/SlideCanvas';
 import { answersToLookAt, claimKey, factBasis, lessonBasis, slideWarnings, slidesToFactCheck, type Warning } from '@/lib/canvas/checks';
@@ -53,7 +53,7 @@ import SlideGrid from '@/components/editor/SlideGrid';
 import CopyLesson from '@/components/editor/CopyLesson';
 import ShareLesson from '@/components/editor/ShareLesson';
 import OpeningScreen from '@/components/editor/OpeningScreen';
-import Icon, { type IconName } from '@/components/Icon';
+import Icon from '@/components/Icon';
 
 /*
  * Slide editor (docs/customization-plan.md, step 3). Password-protected by the
@@ -230,27 +230,43 @@ function Editor({
   // (the lesson being edited: which recorded clips are in its teacher's voice, lib/canvas/aiFields.ts audioKey)
   enterProfile(profileOf(deck));
   setMathText(usesMath(profileOf(deck)));   // (a math lesson: fractions shown stacked)
-  type Panel = 'props' | 'images' | 'background' | 'activity-picture' | 'repeats' | 'check' | 'ideas' | 'lesson';
-  const [panel, setPanelRaw] = useState<Panel>('props');
-  const [lessonPart, setLessonPart] = useState<LessonPart>('basics');   // which of the lesson's settings (the top bar's buttons)
-  const [boxPart, setBoxPart] = useState<BoxPart>('shows');             // which of the selected box's settings (the row above the slide)
-  // The side panels fold away, so the slide can have the room (remembered in this browser)
+  // What's on the right: the selected box's words, this slide's, a part of the lesson's settings, or the review. It starts
+  // shut, so there's just the slide; clicking a box, or a button at the top, opens it
+  type Panel = 'box' | 'slide' | 'repeats' | 'check' | 'ideas' | 'lesson';
+  const [panel, setPanelRaw] = useState<Panel>('box');
+  const [lessonPart, setLessonPart] = useState<LessonPart>('basics');   // which of the lesson's settings (the top bar's menu)
+  const [rightOpen, setRightOpen] = useState(false);
+  const setPanel = useCallback((p: Panel) => { setPanelRaw(p); setRightOpen(true); }, []);
+  // (nothing selected any more: its words have nothing to show)
+  if (panel === 'box' && rightOpen && !element) setRightOpen(false);
+  // A box clicked: its words open once the click is over, and it isn't the first of two (the slide gets narrower as they
+  // open, and would slide out from under the second)
+  const opening = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(opening.current), []);
+  const pick = (id: string | null) => {
+    clearTimeout(opening.current);
+    ed.setSelected(id);
+    if (!id && panel === 'slide') setRightOpen(false);   // (a click on nothing: just the slide again)
+  };
+  const clickedBox = () => {
+    if (rightOpen) setPanel('box');
+    else opening.current = setTimeout(() => setPanel('box'), 240);
+  };
+  // The pictures, along the bottom: put away until asked for. For the slide, its background, or a hands-on box's picture
+  const [tray, setTray] = useState<'add' | 'background' | 'activity' | null>(null);
+  const [trayUsed, setTrayUsed] = useState(false);   // (once opened it's kept, so a search is still there when it comes back)
+  const openTray = (t: 'add' | 'background' | 'activity') => { setTray(t); setTrayUsed(true); };
+  const trayMode = tray === 'activity' && element?.type !== 'activity' ? 'add' : tray ?? 'add';
+  // The slide list folds away, so the slide can have the room (remembered in this browser)
   const [leftOpen, setLeftOpen] = useState(true);
-  const [rightOpen, setRightOpen] = useState(true);
   useEffect(() => {
-    // (nothing remembered yet: on a small window the panels start folded, so the slide has room)
+    // (nothing remembered yet: on a small window it starts folded)
     try {
-      const l = localStorage.getItem('editor:left'), r = localStorage.getItem('editor:right');
+      const l = localStorage.getItem('editor:left');
       setLeftOpen(l ? l !== '0' : window.innerWidth >= 760);
-      setRightOpen(r ? r !== '0' : window.innerWidth >= 1000);
     } catch { /* fine */ }
   }, []);
-  const toggleSide = (side: 'left' | 'right') => {
-    const set = side === 'left' ? setLeftOpen : setRightOpen;
-    set((v) => { try { localStorage.setItem(`editor:${side}`, v ? '0' : '1'); } catch { /* fine */ } return !v; });
-  };
-  // (asking for a panel opens the side it's in)
-  const setPanel = useCallback((p: Panel) => { setPanelRaw(p); setRightOpen(true); }, []);
+  const toggleLeft = () => setLeftOpen((v) => { try { localStorage.setItem('editor:left', v ? '0' : '1'); } catch { /* fine */ } return !v; });
   const [shareOpen, setShareOpen] = useState(false);   // "Share with learners…": the link and its QR code
   const [gridOpen, setGridOpen] = useState(false);   // every slide at once (components/editor/SlideGrid.tsx)
   // The slide is drawn as big as the room it has (was: a fixed share of the window's height)
@@ -259,7 +275,8 @@ function Editor({
   useEffect(() => {
     const el = stage.current;
     if (!el) return;
-    const measure = () => { const r = el.getBoundingClientRect(); setFitW(Math.max(240, Math.floor(Math.min(r.width, (r.height * 16) / 9)))); };
+    const room = 36;   // (some of the grey showing all round it)
+    const measure = () => setFitW(Math.max(240, Math.floor(Math.min(el.clientWidth - room, ((el.clientHeight - room) * 16) / 9))));
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     measure();
@@ -411,6 +428,7 @@ function Editor({
     : allWarnings[slideIdx] ?? [], [ed.layer, overflow, slide, allWarnings, slideIdx]);
   const warnIds = useMemo(() => new Set(slideWarns.filter((w) => w.level === 'warn' && w.elementId).map((w) => w.elementId!)), [slideWarns]);
   const order = useMemo(() => speakingOrder(slide), [slide]);
+  const spokenAt = element && !element.silent ? order.findIndex((e) => e.id === element.id) + 1 || null : null;   // (1 = first)
 
   /* ------------------------------------------------------------ saving */
 
@@ -562,9 +580,8 @@ function Editor({
   const inReview = panel === 'check' || panel === 'repeats' || panel === 'ideas';
   // What the side panel is showing, by name
   const panelTitle = panel === 'lesson' ? LESSON_PARTS.find((x) => x.id === lessonPart)!.title
-    : inReview ? 'Review' : panel === 'background' ? 'Pick a background' : panel === 'activity-picture' ? 'Pick its picture' : panel === 'images' ? 'Pictures'
-      : element ? boxName(element) : ed.layer === 'cover' ? 'Cover' : 'This slide';
-  // (the Review tab's list: worked out while it's open)
+    : inReview ? 'Review' : panel === 'box' && element ? boxName(element) : ed.layer === 'cover' ? 'Cover' : 'This slide';
+  // (the review's list: worked out while it's open)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const review = useMemo(() => (inReview && rightOpen ? checkLesson() : null), [inReview, rightOpen, deck, allWarnings]);
   const publish = async () => {
@@ -751,15 +768,15 @@ function Editor({
     ed.setSlideIdx(to);
   };
 
-  const addElement = (el: SlideElement) => {
+  const putElement = (el: SlideElement) => {
     ed.change((d) => { layerElements(d, slideIdx, ed.layer).push(el); });
     ed.setSelected(el.id);
-    setPanel('props');
   };
+  const addElement = (el: SlideElement) => { putElement(el); setPanel('box'); };
   const addText = () => addElement({ id: newId('el'), type: 'text', x: 30, y: 40, w: 40, h: 16, text: 'New text', style: 'body', color: '#0f172a' });
   const addImage = (img: { url: string; description: string; credit?: string; creditUrl?: string }, cx = 50, cy = 50) => {
     const w = 30, h = 36;
-    addElement({
+    putElement({   // (the right side stays as it was: opening it would move the pictures under the next click)
       id: newId('el'), type: 'image', src: img.url, alt: img.description || undefined, fit: 'contain',
       ...(img.credit ? { credit: img.credit, creditUrl: img.creditUrl } : {}),   // (a free picture from outside: who made it)
       w, h, x: Math.min(100 - w, Math.max(0, cx - w / 2)), y: Math.min(100 - h, Math.max(0, cy - h / 2)),
@@ -817,7 +834,7 @@ function Editor({
       ed.setLayer('main');
       ed.setSlideIdx(at);
       ed.setSelected(made.elements.find((e) => e.type === 'activity')?.id ?? null);
-      flash('Hands-on slide added after this one: try it in the preview, and change anything on the right.', 'ok');
+      flash('Hands-on slide added after this one: try it in the preview, and click it to change it.', 'ok');
     } catch (e) {
       flash(`Couldn't make a hands-on slide: ${e instanceof Error ? e.message : String(e)}`, 'error');
     } finally {
@@ -850,8 +867,8 @@ function Editor({
     ed.change((d) => { applyRepeatFix(d, s, 'person'); }, `repeat:${s.slideId}:${s.elId}`);
     return true;
   };
-  // The Check tab's results live with the lesson (deck.checks): kept through undo, saved with the lesson
-  const [factRun, setFactRun] = useState(0);   // bumped: the Check tab checks the changed slides (Publish)
+  // The review's results live with the lesson (deck.checks): kept through undo, saved with the lesson
+  const [factRun, setFactRun] = useState(0);   // bumped: the review checks the changed slides (Publish)
   const recordFacts = (slideId: string, fact: NonNullable<DeckChecks['facts']>[string]) =>
     ed.annotate((d) => {
       // (results for slides that have since been deleted go)
@@ -911,7 +928,7 @@ function Editor({
     setSplitAsk(null);
     flash(`Split into “${first}” and “${second}” (Ctrl+Z undoes it)`);
   };
-  // The Check tab's count: open / facts on up-to-date checks, and pictures without a description
+  // The review's count: open / facts on up-to-date checks, and pictures without a description
   const checkBadge = useMemo(() => {
     const fine = new Set(calmDeck.checks?.factsOk ?? []);
     let n = picturesWithoutDescription(calmDeck).length + openMoves(calmDeck).length + openPictureIdeas(calmDeck).length;
@@ -921,7 +938,7 @@ function Editor({
     }
     return n;
   }, [calmDeck]);
-  // Story order (the Check tab): make suggested moves (one undo step), or skip one
+  // Story order (the review): make suggested moves (one undo step), or skip one
   const makeMoves = (moves: OrderMove[]) => {
     let made = 0;
     const theirs: string[] = [];
@@ -936,7 +953,7 @@ function Editor({
     flash(`${made === 1 ? 'Moved' : `Made ${made} moves`} (Ctrl+Z undoes it).${theirs.length ? ` Check your words on “${theirs.join('”, “')}”: they may not fit the new order.` : ''}`, theirs.length ? 'warn' : 'ok');
   };
   const skipMove = (m: OrderMove) => ed.change((d) => { d.checks = { ...d.checks, orderSkips: [...(d.checks?.orderSkips ?? []), moveKey(m)].slice(-200) }; });
-  // Pictures to add (the Check tab): the slide laid out with them, if it's still as it was checked (one undo step), or skip them
+  // Pictures to add (the review): the slide laid out with them, if it's still as it was checked (one undo step), or skip them
   const addPictures = (slideId: string) => {
     let added = 0;
     ed.change((d) => {
@@ -953,16 +970,29 @@ function Editor({
     if (c) d.checks = { ...d.checks, pictureSkips: [...(d.checks?.pictureSkips ?? []), pictureSkipKey(slideId, c.from)].slice(-300) };
   });
 
-  // Pictures with no description (the chip in the top row, More ▾): the Check tab's Describe all, started from here
+  // Pictures with no description (the chip in the top row, More ▾): the review's Describe all, started from here
   const missingDescriptions = useMemo(() => picturesWithoutDescription(calmDeck).length, [calmDeck]);
   const [describeRun, setDescribeRun] = useState(0);
   const describeAllPictures = () => { setPanel('check'); setDescribeRun((n) => n + 1); };
-  /** The helper's "Show me": that part of the page, scrolled to and flashing (a right-panel tab is opened too) */
+  const openSlidePanel = () => { clearTimeout(opening.current); ed.setSelected(null); setPanel('slide'); };
+  // Say a box first, second…: the slide's boxes are numbered in the new order, one undo step. (null: by its place again)
+  const speakAt = (n: number | null) => {
+    if (!element) return;
+    if (n === null) { ed.updateElement(element.id, { queue: undefined, silent: undefined }); return; }
+    const ids = order.map((e) => e.id).filter((id) => id !== element.id);
+    ids.splice(n - 1, 0, element.id);
+    ed.change((d) => { for (const e of layerElements(d, slideIdx, ed.layer)) { const at = ids.indexOf(e.id); if (at >= 0) e.queue = at + 1; } });
+  };
+  /** The helper's "Show me": that part of the page, scrolled to and flashing (opened first, if it's shut) */
   const showPart = (where: string) => {
-    if (where === 'tab-edit' || where === 'box-settings') setPanel('props');
-    else if (where === 'slide-settings') { ed.setSelected(null); setPanel('props'); }
-    else if (where === 'tab-images' || where === 'tab-repeats' || where === 'tab-check' || where === 'tab-ideas') setPanel(where.slice(4) as 'images' | 'repeats' | 'check' | 'ideas');
-    else if (where === 'lesson-settings') setPanel('lesson');
+    if (where === 'box-words' || where === 'box-settings') {
+      // (nothing selected: the slide's first box with words, to have something to show)
+      if (!element) ed.setSelected((slide.elements.find((e) => !e.silent) ?? slide.elements[0])?.id ?? null);
+      setPanel('box');
+    }
+    else if (where === 'slide-settings') openSlidePanel();
+    else if (where === 'pictures') openTray('add');
+    else if (where === 'tab-repeats' || where === 'tab-check' || where === 'tab-ideas') setPanel(where.slice(4) as 'repeats' | 'check' | 'ideas');
     else if (where === 'slide-list' || where === 'new-slide' || where === 'overview') setLeftOpen(true);
     else if (where === 'describe-all' && !missingDescriptions) setPanel('check');
     setTimeout(() => {
@@ -1006,7 +1036,7 @@ function Editor({
   const duplicateElement = useCallback(() => {
     if (!element) return;
     const copy = { ...structuredClone(element), id: newId('el'), x: Math.min(100 - element.w, element.x + 2), y: Math.min(100 - element.h, element.y + 2) };
-    addElement(copy);
+    putElement(copy);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [element]);
 
@@ -1086,7 +1116,7 @@ function Editor({
 
   return (
     <div className="flex flex-col h-screen bg-slate-100 text-slate-900">
-      {/* Row 1: the lesson, saving and publishing, then its settings, then everything else (⋯) */}
+      {/* The whole lesson: which one, its settings, the Ask box, saving and publishing, everything else (⋯) */}
       <TopBar
         lessonId={lessonId} lessons={lessons} onLesson={(id) => (id === '__new' ? onNewLesson() : confirmSwitch(id))}
         status={<AiStatus lessonId={lessonId} ai={ai} todo={todo} todoHere={todoHere} missingDescriptions={missingDescriptions} onDescribeAll={describeAllPictures} onSave={() => save()} />}
@@ -1094,7 +1124,9 @@ function Editor({
         saveState={saveState}
         onSave={() => save()} onPreview={preview} slideNumber={slideIdx + 1} onPublish={publish}
         part={panel === 'lesson' && rightOpen ? lessonPart : null}
-        onPart={(p) => { if (panel === 'lesson' && rightOpen && lessonPart === p) setPanel('props'); else { setLessonPart(p); setPanel('lesson'); } }}
+        onPart={(p) => { setLessonPart(p); setPanel('lesson'); }}
+        ask={<AssistantBox lesson={lessonId} onShow={showPart} onAddImage={(img) => { addImage(img); flash('Added the picture to this slide (Ctrl+Z undoes it)'); }}
+          onAddText={(text) => { addElement({ id: newId('el'), type: 'text', x: 8, y: 68, w: 84, h: 20, text, style: 'body', color: '#0f172a' }); flash('Added the sentence as a text box (Ctrl+Z undoes it)'); }} />}
         more={<MoreMenu lessonId={lessonId} lessons={lessons} editorName={editorName} dirty={ed.dirty} published={!!live} closed={!!deck.closed} heat={!!heat} heatLoading={heatLoading} pdfProgress={pdfProgress} autosave={autosave}
           on={{
             share: () => setShareOpen(true), stats: toggleHeat, pdf: () => setPdfAsk(true), saved: () => setSavedOpen(true), reopen: reopenLesson, takeDown: () => setTakeDown({ busy: false }),
@@ -1103,33 +1135,21 @@ function Editor({
       />
 
       {notice && (
-        <div className={`px-4 py-1.5 text-sm flex justify-between ${notice.tone === 'error' ? 'bg-red-100 text-red-800' : notice.tone === 'warn' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900'}`}>
+        <div className={`shrink-0 px-4 py-1.5 text-sm flex justify-between ${notice.tone === 'error' ? 'bg-red-100 text-red-800' : notice.tone === 'warn' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900'}`}>
           <span>{notice.text}</span>
           <button onClick={() => setNotice(null)} aria-label="Dismiss">✕</button>
         </div>
       )}
 
-      {/* Row 2: what to put on the slide. Row 3: the selected box's settings */}
-      <ToolRow
-        leftOpen={leftOpen} rightOpen={rightOpen} onSide={toggleSide} onText={addText} onPicture={() => setPanel('images')} onAdd={addElement}
-        onHandsOn={aiHandsOn} handsOnBusy={handsOnBusy} onRewrite={(ask) => { void rewrite(ask); }} rewriteBusy={rewriteBusy} rewriteText={rewriteText} setRewriteText={setRewriteText}
-        layer={ed.layer} onLayer={switchLayer} helperState={helperState} onMorph={() => setMorphPreview(false)} onAiHelper={aiHelper} onNoHelper={noHelper}
-        slideNumber={slideIdx + 1} slideCount={deck.slides.length} topic={main?.topic || undefined}
-        helper={<AssistantBox lesson={lessonId} onShow={showPart} onAddImage={(img) => { addImage(img); flash('Added the picture to this slide (Ctrl+Z undoes it)'); }}
-          onAddText={(text) => { addElement({ id: newId('el'), type: 'text', x: 8, y: 68, w: 84, h: 20, text, style: 'body', color: '#0f172a' }); flash('Added the sentence as a text box (Ctrl+Z undoes it)'); }} />}
-      />
-      <BoxRow element={element} cover={ed.layer === 'cover'} open={panel === 'props' && rightOpen ? (element ? partFor(element, boxPart) : 'slide') : null}
-        onSlide={() => { ed.setSelected(null); setPanel('props'); }} onPart={(p) => { setBoxPart(p); setPanel('props'); }} />
-
       <div className="flex flex-1 min-h-0">
         {/* slides */}
-        <aside data-help="slide-list" className={`w-56 shrink-0 p-2 border-r border-slate-300 bg-slate-50 min-h-0 ${leftOpen ? '' : 'hidden'}`}>
+        <aside data-help="slide-list" className={`w-56 shrink-0 border-r border-slate-300 bg-slate-50 min-h-0 ${leftOpen ? '' : 'hidden'}`}>
           <SlideList
             onOverview={() => setGridOpen(true)}
             onSplitTopic={askSplit}
             slides={deck.slides}
             current={ed.layer === 'cover' ? -1 : slideIdx}
-            cover={{ slide: coverOf(deck), open: ed.layer === 'cover', own: !!deck.cover, onOpen: () => { switchLayer('cover'); setPanel('props'); } }}
+            cover={{ slide: coverOf(deck), open: ed.layer === 'cover', own: !!deck.cover, onOpen: () => switchLayer('cover') }}
             warnCounts={allWarnings.map((w) => w.filter((x) => x.level === 'warn').length)}
             heat={heat ?? undefined}
             onOpen={(i) => { ed.setSlideIdx(i); ed.setSelected(null); }}
@@ -1140,9 +1160,25 @@ function Editor({
           />
         </aside>
 
+        {/* Everything beside the list: what to put on the slide, the quick settings, then the slide and what's on its right */}
+        <div className="flex-1 min-w-0 flex flex-col">
+        <ToolRow
+          leftOpen={leftOpen} onLeft={toggleLeft} onText={addText} onPicture={() => (tray === 'add' ? setTray(null) : openTray('add'))} onAdd={addElement}
+          onHandsOn={aiHandsOn} handsOnBusy={handsOnBusy} onRewrite={(ask) => { void rewrite(ask); }} rewriteBusy={rewriteBusy} rewriteText={rewriteText} setRewriteText={setRewriteText}
+          layer={ed.layer} onLayer={switchLayer} helperState={helperState} onMorph={() => setMorphPreview(false)} onAiHelper={aiHelper} onNoHelper={noHelper}
+          open={!rightOpen ? null : inReview ? 'review' : panel === 'slide' ? 'slide' : null} toReview={checkBadge}
+          onSlide={() => (rightOpen && panel === 'slide' ? setRightOpen(false) : openSlidePanel())} onReview={() => (rightOpen && inReview ? setRightOpen(false) : setPanel('check'))}
+        />
+        <BoxRow
+          element={element} order={spokenAt} speaking={order.length} update={(patch) => element && ed.updateElement(element.id, patch)} onSpeakAt={speakAt}
+          onCopy={duplicateElement} onDelete={deleteElement} onLayer={layer} placing={placingMark} onPlacePointer={setPlacingMark}
+          slide={slide} cover={ed.layer === 'cover'} slideNumber={slideIdx + 1} slideCount={deck.slides.length} updateSlide={(p) => ed.updateSlide(p)} onPickBackground={() => openTray('background')}
+        />
+        <div className="flex flex-1 min-h-0">
+
         {/* canvas */}
-        <main className="flex-1 min-w-0 flex flex-col" onPointerDown={() => ed.setSelected(null)}>
-          <div ref={stage} className="flex-1 min-h-0 flex items-center justify-center p-4 overflow-hidden" data-stage>
+        <main className="relative z-0 flex-1 min-w-0 flex flex-col bg-[#dde4ec]" onPointerDown={() => pick(null)}>
+          <div ref={stage} className="flex-1 min-h-0 flex items-center justify-center overflow-hidden" data-stage>
           {ed.layer === 'helper' && (helperState === 'none' || helperState === 'off') ? (
             <div className="w-full max-w-2xl aspect-video rounded-xl border-2 border-dashed border-violet-300 bg-violet-50/60 flex flex-col items-center justify-center gap-3 p-6 text-center text-sm text-slate-700" onPointerDown={(e) => e.stopPropagation()}>
               <p className="max-w-md">
@@ -1159,18 +1195,16 @@ function Editor({
               <p className="text-xs text-slate-500 max-w-md">Copied boxes morph from the box they were copied from: move them, resize them, change their words or pictures. New boxes fade in.</p>
             </div>
           ) : (
-          <div data-help="canvas" className="w-full flex justify-center" onPointerDown={(e) => e.stopPropagation()}>
+          <div data-help="canvas">
             <EditCanvas
               width={fitW ? `${fitW}px` : undefined}
-              onDuplicate={duplicateElement}
-              onDelete={deleteElement}
-              onLayer={layer}
               slide={slide}
               selected={ed.selected}
-              onSelect={ed.setSelected}
+              onSelect={pick}
+              onClickBox={clickedBox}
               onChange={(id, patch, group) => ed.updateElement(id, patch, group)}
               onDropImage={(img, x, y) => addImage(img, x, y)}
-              onEditText={() => { setBoxPart('shows'); setPanel('props'); setTimeout(() => document.getElementById('inspector-text')?.focus(), 0); }}
+              onEditText={() => { clearTimeout(opening.current); setPanel('box'); setTimeout(() => document.getElementById('inspector-text')?.focus(), 0); }}
               warnIds={warnIds}
               placing={placingMark !== null && element ? { elId: element.id, index: placingMark } : null}
               onPlace={(x, y) => {
@@ -1198,6 +1232,42 @@ function Editor({
             <div className="fixed inset-0 z-50 bg-slate-950/70 flex flex-col items-center justify-center gap-3 p-6" onPointerDown={(e) => { e.stopPropagation(); setMorphPreview(null); }} role="dialog" aria-label="Morph preview">
               <SlideCanvas slide={morphPreview ? helperView(main) : main} morph width="min(80vw, calc(75vh * 16 / 9))" />
               <p className="text-sm text-white/80">{morphPreview ? 'Helper (when lost)' : 'Main slide'} · loops until you click</p>
+            </div>
+          )}
+          {/* The pictures: a tab to click, and the tray it brings up */}
+          {trayUsed && (
+            <div className={tray ? 'shrink-0' : 'hidden'} onPointerDown={(e) => e.stopPropagation()} data-help="pictures">
+              <ImageLibrary
+                slide={{ words: slide.elements.map((e) => [shownWords(e), e.say].filter(Boolean).join(': ')).filter(Boolean).join('\n'), topic: slide.topic,
+                  has: slide.elements.flatMap((e) => (e.type === 'image' ? [e.src] : [])) }}
+                lesson={deck.lessonId}
+                kb={profileOf(deck).knowledgeBases[0]}
+                onClose={() => setTray(null)}
+                onSuggestPlaces={() => {
+                  // (every slide's picture check is forgotten: the next save looks at them all again, with the library as it is now)
+                  ed.change((d) => { d.checks = { ...d.checks, pictures: {} }; });
+                  flash('Press Save: the AI looks at every slide for pictures from the library. Its suggestions come up in Review.');
+                }}
+                mode={trayMode}
+                onAdd={(img) => {
+                  if (trayMode === 'activity') {
+                    // the selected hands-on box's picture (explore, slider)
+                    if (element) ed.updateElement(element.id, { src: img.url, alt: img.description || undefined } as Partial<SlideElement>);
+                    setTray(null);
+                  } else if (trayMode === 'background') {
+                    ed.updateSlide({ background: { ...slide.background, image: img.url } });
+                    setTray(null);
+                  } else {
+                    addImage(img);
+                  }
+                }}
+              />
+            </div>
+          )}
+          {!tray && (
+            <div className="shrink-0 flex justify-center" onPointerDown={(e) => e.stopPropagation()}>
+              <button onClick={() => openTray('add')} aria-expanded={false} data-pictures-tab data-help={trayUsed ? undefined : 'pictures'} title="Bring up the pictures"
+                className="h-9 px-5 rounded-t-lg bg-cyan-700 hover:bg-cyan-800 text-white text-sm font-semibold flex items-center gap-2"><Icon name="image" size={16} /> Pictures <Icon name="chevron-down" size={14} className="rotate-180" /></button>
             </div>
           )}
           {/* What learners see now, against this draft (was: a line in the top row); the keys, a hover away */}
@@ -1228,44 +1298,28 @@ function Editor({
           </div>
         </main>
 
-        {/* properties / images */}
-        <aside className={`w-[22rem] shrink-0 border-l border-slate-300 bg-white flex flex-col min-h-0 ${rightOpen ? '' : 'hidden'}`}>
-          {/* Its three views, as pictures (their names on hover), then what's showing, by name */}
-          <div className="flex items-center gap-2 pl-4 pr-2 h-12 shrink-0 border-b border-slate-300" data-panel-title>
+        {/* on the right: what was clicked, by name, with a way to put it away */}
+        <aside className={`relative z-0 w-[22rem] shrink-0 border-l border-slate-300 bg-[#e9eef4] flex flex-col min-h-0 ${rightOpen ? '' : 'hidden'}`} data-help="box-words" data-right-side>
+          <div className="flex items-center gap-2 pl-4 pr-2 h-11 shrink-0" data-panel-title>
             <h2 className="flex-1 min-w-0 truncate text-base font-bold text-slate-900">{panelTitle}</h2>
-            <div className="flex gap-0.5" role="tablist" aria-label="Side panel">
-              {([
-                ['props', 'pencil', 'Edit', 'the selected box, or the slide'],
-                ['images', 'image', 'Pictures', 'your library, free pictures and uploads'],
-                ['check', 'checklist', 'Review', 'everything to look at before publishing: facts, pictures, repeats, the idea map'],
-              ] as [Panel, IconName, string, string][]).map(([id, icon, name, about]) => {
-                const on = panel === id || (id === 'images' && (panel === 'background' || panel === 'activity-picture')) || (id === 'check' && inReview);
-                const badge = id === 'check' ? checkBadge : 0;
-                return (
-                  <button key={id} data-help={`tab-${id === 'props' ? 'edit' : id}`} role="tab" aria-selected={on} title={`${name}: ${about}`} aria-label={badge ? `${name}, ${badge} to look at` : name} onClick={() => setPanel(id)}
-                    className={`relative w-9 h-9 rounded-md flex items-center justify-center ${on ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
-                    <Icon name={icon} size={18} />
-                    {badge > 0 && <span className="absolute -top-0.5 -right-1 min-w-4 px-1 rounded-full bg-amber-400 text-[11px] font-bold text-slate-900 leading-4 text-center" aria-hidden>{badge > 99 ? '99+' : badge}</span>}
-                  </button>
-                );
-              })}
-            </div>
+            <button className={toolIcon + ' hover:!bg-slate-300'} onClick={() => setRightOpen(false)} title="Close the right side" aria-label="Close the right side"><Icon name="close" size={16} /></button>
           </div>
-          <div className="flex-1 min-h-0 overflow-y-auto p-4">
+          <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-4">
+            <div className={panel === 'box' || panel === 'slide' ? 'hidden' : 'rounded-xl bg-white border border-slate-300 shadow-sm p-3.5'}>
             {/* Review: the list of what to look at, then the three checks it's made of */}
             {inReview && (
               <div className="mb-3 flex flex-col gap-2" data-review>
                 {review && <ReviewList check={review} longDashes={longDashes} todoHere={todoHere} on={{
-                  warnings: () => { const i = allWarnings.findIndex((w) => w.some((x) => x.level === 'warn')); if (i >= 0) goToRepeat(i); setPanel('props'); },
+                  warnings: () => { const i = allWarnings.findIndex((w) => w.some((x) => x.level === 'warn')); if (i >= 0) goToRepeat(i); setPanel('slide'); },
                   describe: describeAllPictures,
-                  answers: () => { const is = (e: SlideElement) => e.type === 'activity' && answerState(e) === 'flagged'; const i = deck.slides.findIndex((sl) => sl.elements.some(is)); if (i >= 0) { goToRepeat(i, deck.slides[i].elements.find(is)?.id); setPanel('props'); } },
+                  answers: () => { const is = (e: SlideElement) => e.type === 'activity' && answerState(e) === 'flagged'; const i = deck.slides.findIndex((sl) => sl.elements.some(is)); if (i >= 0) { goToRepeat(i, deck.slides[i].elements.find(is)?.id); setPanel('box'); } },
                   facts: () => setPanel('check'), checkFacts: () => { setPanel('check'); setFactRun((n) => n + 1); }, order: () => setPanel('check'),
                   repeats: () => setPanel('repeats'), checkRepeats: () => { setPanel('repeats'); setRepeatRun((n) => n + 1); }, dashes: removeLongDashes, save: () => save(),
                 }} />}
                 <div className="flex rounded-md border border-slate-300 overflow-hidden text-xs font-semibold" role="tablist" aria-label="Which check">
                   {([['check', 'Facts', 'tab-facts'], ['repeats', 'Repeats', 'tab-repeats'], ['ideas', 'Idea map', 'tab-ideas']] as [Panel, string, string][]).map(([id, name, help], i) => (
                     <button key={id} role="tab" aria-selected={panel === id} data-help={help} onClick={() => setPanel(id)}
-                      className={`flex-1 py-1.5 ${i ? 'border-l border-slate-300' : ''} ${panel === id ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 hover:bg-slate-100'}`}>{name}</button>
+                      className={`flex-1 py-1.5 ${i ? 'border-l border-slate-300' : ''} ${panel === id ? 'bg-cyan-700 text-white' : 'bg-white text-slate-700 hover:bg-slate-100'}`}>{name}</button>
                   ))}
                 </div>
               </div>
@@ -1298,29 +1352,26 @@ function Editor({
                 onRecap={(text) => ed.change((d) => { d.recap = text || undefined; d.recapByAI = undefined; }, 'deck:recap')}
                 onQuiz={(change) => ed.change((d) => { d.quiz = change(d.quiz ? structuredClone(d.quiz) : undefined); })} />
             )}
-            {panel === 'repeats' || panel === 'check' || panel === 'ideas' || panel === 'lesson' ? null : panel === 'props' ? (
-              element ? (
+            </div>
+            {panel === 'box' && element && (
                 <ElementInspector
                   el={element}
-                  part={partFor(element, boxPart)}
-                  order={element.silent ? null : order.findIndex((e) => e.id === element.id) + 1 || null}
+                  order={spokenAt}
                   update={(patch) => ed.updateElement(element.id, patch)}
                   warnings={slideWarns.filter((w) => w.elementId === element.id)}
                   placing={placingMark}
                   onPlacePointer={setPlacingMark}
                   about={{ lessonTitle: deck.title, topic: slide.topic }}
-                  onPickPicture={() => setPanel('activity-picture')}
+                  onPickPicture={() => openTray('activity')}
                 />
-              ) : ed.layer === 'cover' ? (
-                <CoverInspector cover={slide} own={!!deck.cover} published={!!live}
-                  update={(p) => ed.updateSlide(p)} onPickBackground={() => setPanel('background')}
-                  onReset={() => { ed.change((d) => { d.cover = undefined; }); ed.setSelected(null); }} />
+            )}
+            {panel === 'slide' && (ed.layer === 'cover' ? (
+                <CoverInspector own={!!deck.cover} published={!!live} onReset={() => { ed.change((d) => { d.cover = undefined; }); ed.setSelected(null); }} />
               ) : (
                 <SlideInspector
                   slide={slide}
                   update={(p) => ed.updateSlide(p)}
                   warnings={slideWarns}
-                  onPickBackground={() => setPanel('background')}
                   topicStart={ed.layer !== 'helper' && startsTopic(deck.slides, slideIdx)}
                   bank={deck.bank}
                   bankPending={needsBank(deck)}
@@ -1337,35 +1388,11 @@ function Editor({
                     });
                   }}
                 />
-              )
-            ) : (
-              <ImageLibrary
-                slide={{ words: slide.elements.map((e) => [shownWords(e), e.say].filter(Boolean).join(': ')).filter(Boolean).join('\n'), topic: slide.topic,
-                  has: slide.elements.flatMap((e) => (e.type === 'image' ? [e.src] : [])) }}
-                lesson={deck.lessonId}
-                kb={profileOf(deck).knowledgeBases[0]}
-                onSuggestPlaces={() => {
-                  // (every slide's picture check is forgotten: the next save looks at them all again, with the library as it is now)
-                  ed.change((d) => { d.checks = { ...d.checks, pictures: {} }; });
-                  flash('Press Save: the AI looks at every slide for pictures from the library. Its suggestions come up in the Review tab.');
-                }}
-                mode={panel === 'background' ? 'background' : panel === 'activity-picture' ? 'activity' : 'add'}
-                onAdd={(img) => {
-                  if (panel === 'activity-picture') {
-                    // the selected hands-on box's picture (explore, slider), then back to its settings
-                    if (element?.type === 'activity') ed.updateElement(element.id, { src: img.url, alt: img.description || undefined } as Partial<SlideElement>);
-                    setPanel('props');
-                  } else if (panel === 'background') {
-                    ed.updateSlide({ background: { ...slide.background, image: img.url } });
-                    setPanel('props');
-                  } else {
-                    addImage(img);
-                  }
-                }}
-              />
-            )}
+            ))}
           </div>
         </aside>
+        </div>
+        </div>
       </div>
 
       {shareOpen && <ShareLesson lessonId={lessonId} title={deck.title} published={!!live} onClose={() => setShareOpen(false)} />}
@@ -1396,6 +1423,7 @@ function Editor({
           const i = deck.slides.findIndex((sl) => [...sl.elements, ...(sl.helper?.elements ?? [])].some(is));
           if (i < 0) return;
           const sl = deck.slides[i];
+          setPanel('box');
           const onMain = sl.elements.find(is);
           if (onMain) return goToRepeat(i, onMain.id);
           ed.setSlideIdx(i);

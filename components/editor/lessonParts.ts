@@ -1,8 +1,8 @@
 import type { IconName } from '@/components/Icon';
 
 /*
- * The lesson's settings, in six parts. Each is a button in the editor's top bar (TopBar.tsx) that opens it in the side
- * panel (LessonPanel.tsx). (Was: one "Lesson settings" button, and the six as folding parts inside it.)
+ * The lesson's settings, in six parts. Each is a choice in the top bar's "Lesson settings" menu (TopBar.tsx) that
+ * opens it in the side panel (LessonPanel.tsx).
  */
 export type LessonPart = 'basics' | 'who' | 'made' | 'teacher' | 'ending' | 'sources';
 export const LESSON_PARTS: { id: LessonPart; icon: IconName; name: string; title: string; about: string }[] = [

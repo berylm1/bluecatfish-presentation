@@ -1,44 +1,237 @@
 'use client';
 
-import Icon, { type IconName } from '@/components/Icon';
-import { BOX_PARTS, boxName, partsOf, type BoxPart } from '@/lib/canvas/boxParts';
-import type { SlideElement } from '@/lib/canvas/types';
+import type { ReactNode } from 'react';
+import Icon from '@/components/Icon';
+import { colorAt } from '@/components/canvas/palette';
+import { ACTIVITY_KINDS, CHART_KINDS, DIAGRAM_KINDS, boxName, nth } from '@/lib/canvas/boxParts';
+import type { Slide, SlideElement, TextStyle } from '@/lib/canvas/types';
+import { AiBadge } from './AiBadge';
+import { ColorsField, LaserMarks, colorParts } from './BoxFields';
+import Menu from './Menu';
+import { quick } from './ui';
 
 /*
- * The row under the toolbar: the selected box's settings. Each opens in the side panel. Grey until a box is selected;
- * then only the ones that box has (a silent picture has no speaking order). "This slide" is the slide's own settings.
+ * The settings row above the slide: the selected box's quick settings, changed right here (what kind it is, its
+ * colours, when it's spoken, where the laser points, where it sits). Words that are typed are in the side panel
+ * (Inspector.tsx). With nothing selected: the slide's own. Always the same height, so the slide never jumps.
+ * (Was: buttons here that opened each setting in the side panel, one part at a time.)
  */
-const PARTS: Record<BoxPart, { icon: IconName; name: string; short: string }> = {
-  shows: { icon: 'pencil', name: 'What it shows', short: 'Shows' },
-  says: { icon: 'speaker', name: 'What the professor says', short: 'Says' },
-  order: { icon: 'pointer', name: 'Speaking order and pointing', short: 'Order' },
-  place: { icon: 'ruler', name: 'Size and position', short: 'Size' },
-};
-const tab = 'h-8 px-3 rounded-md text-sm flex items-center gap-1.5 whitespace-nowrap';
-const look = (on: boolean) => (on ? 'bg-slate-900 text-white font-semibold' : 'font-medium text-slate-800 hover:bg-slate-200');
+const Group = ({ title, help, children }: { title: ReactNode; help?: string; children: ReactNode }) => (
+  <div className="h-[82px] shrink-0 px-3.5 @max-[1100px]:px-2.5 flex flex-col justify-center gap-1.5 border-r border-[#b3ccd8]" title={help}>
+    <span className="text-[13px] leading-none font-bold text-[#134e5e] whitespace-nowrap">{title}</span>
+    <div className="flex items-center gap-1.5 h-9">{children}</div>
+  </div>
+);
 
-export default function BoxRow({ element, cover, open, onSlide, onPart }: {
+/** The teal block the row starts with: what these settings are for */
+const Name = ({ children, sub }: { children: ReactNode; sub: string }) => (
+  <div className="h-[82px] shrink-0 w-32 px-4 @max-[1100px]:w-28 @max-[960px]:w-24 @max-[1100px]:px-3 flex flex-col justify-center bg-cyan-700 text-white" data-box-name>
+    <span className="text-[15px] leading-tight font-bold">{children}</span>
+    <span className="text-sm text-cyan-50">{sub}</span>
+  </div>
+);
+
+function Num({ name, value, onChange, min = 0, max = 100 }: { name: string; value: number; onChange: (v: number) => void; min?: number; max?: number }) {
+  return (
+    <label className={`${quick} !px-2 cursor-text`} title={`${name}, in % of the slide. Dragging the box or its corners does the same`}>
+      <span className="font-normal text-slate-700">{name}</span>
+      <input type="number" step={0.5} min={min} max={max} value={Math.round(value * 10) / 10} aria-label={name} className="bare-number w-9 bg-transparent text-right font-bold outline-none tabular-nums"
+        onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) onChange(Math.min(max, Math.max(min, v))); }} />
+    </label>
+  );
+}
+const segs = 'flex rounded-md border border-[#8fb0be] overflow-hidden bg-white divide-x divide-[#b3ccd8]';
+const seg = (on: boolean) => `h-[34px] px-2.5 @max-[960px]:px-1.5 text-sm ${on ? 'bg-cyan-700 text-white' : 'text-slate-800 hover:bg-slate-100'}`;
+/** Left, centre or right, drawn as its lines of words */
+const Lines = ({ to }: { to: 'left' | 'center' | 'right' }) => (
+  <svg width="16" height="14" viewBox="0 0 16 14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+    {[14, 8, 12].map((w, i) => { const x = to === 'left' ? 1 : to === 'right' ? 15 - w : 8 - w / 2; return <line key={i} x1={x} x2={x + w} y1={2 + i * 5} y2={2 + i * 5} />; })}
+  </svg>
+);
+
+type Update = (patch: Partial<SlideElement>) => void;
+
+export default function BoxRow({ element, order, speaking, update, onSpeakAt, onCopy, onDelete, onLayer, placing, onPlacePointer, slide, cover, slideNumber, slideCount, updateSlide, onPickBackground }: {
   element: SlideElement | null;
+  /** When the box is spoken (1 = first), or null: silent, or it has no words yet */
+  order: number | null;
+  /** How many boxes on this slide are spoken */
+  speaking: number;
+  update: Update;
+  /** Say it first, second… (null: by where it is on the slide) */
+  onSpeakAt: (n: number | null) => void;
+  onCopy: () => void;
+  onDelete: () => void;
+  onLayer: (dir: 1 | -1) => void;
+  placing: number | null;
+  onPlacePointer: (index: number | null) => void;
+  slide: Slide;
   /** The cover is being edited */
   cover: boolean;
-  /** What the side panel shows now (null: something else, or it's folded) */
-  open: BoxPart | 'slide' | null;
-  onSlide: () => void;
-  onPart: (p: BoxPart) => void;
+  slideNumber: number;
+  slideCount: number;
+  updateSlide: (patch: Partial<Slide>) => void;
+  onPickBackground: () => void;
 }) {
-  const parts = element ? partsOf(element) : BOX_PARTS;
   return (
-    <div className="shrink-0 bg-slate-50 border-b border-slate-300 flex flex-wrap items-center gap-1 px-3 py-1" role="toolbar" aria-label="Settings of the selected box" data-box-row>
-      <button className={`${tab} ${look(open === 'slide')}`} aria-pressed={open === 'slide'} onClick={onSlide} data-help="slide-settings"><Icon name="folder" size={15} /> {cover ? 'Cover' : 'This slide'}</button>
-      <span className="w-px h-5 bg-slate-300 mx-1" aria-hidden />
-      <span data-help="box-settings" className={`w-32 text-sm ${element ? 'font-semibold text-slate-900' : 'text-slate-500'}`} data-box-name>{element ? boxName(element) : 'Nothing selected'}</span>
-      {BOX_PARTS.filter((p) => parts.includes(p)).map((p) => (
-        <button key={p} disabled={!element} aria-pressed={open === p} onClick={() => onPart(p)} title={element ? PARTS[p].name : 'Click a box on the slide first'} data-box-part={p}
-          className={`${tab} ${element ? look(open === p) : 'font-medium text-slate-400 cursor-not-allowed'}`}>
-          <Icon name={PARTS[p].icon} size={15} /> <span className="max-[1160px]:hidden">{PARTS[p].name}</span><span className="min-[1161px]:hidden">{PARTS[p].short}</span>
-        </button>
-      ))}
-      {!element && <span className="text-xs text-slate-500 ml-2 max-lg:hidden">Click a box on the slide to change it</span>}
+    <div className="relative z-30 shrink-0 @container bg-[#d5e6ef] border-b border-[#a9c4d1]" role="toolbar" aria-label={element ? 'Settings of the selected box' : 'Settings of the slide'} data-box-row>
+      <div className="flex flex-wrap min-h-[82px]" data-help={element ? 'box-settings' : undefined}>
+        {element ? <BoxSettings {...{ element, order, speaking, update, onSpeakAt, onCopy, onDelete, onLayer, placing, onPlacePointer }} />
+          : <SlideSettings {...{ slide, cover, slideNumber, slideCount, updateSlide, onPickBackground }} />}
+      </div>
     </div>
+  );
+}
+
+function BoxSettings({ element: el, order, speaking, update, onSpeakAt, onCopy, onDelete, onLayer, placing, onPlacePointer }: {
+  element: SlideElement; order: number | null; speaking: number; update: Update; onSpeakAt: (n: number | null) => void;
+  onCopy: () => void; onDelete: () => void; onLayer: (dir: 1 | -1) => void; placing: number | null; onPlacePointer: (index: number | null) => void;
+}) {
+  const kinds = el.type === 'chart' ? CHART_KINDS : el.type === 'diagram' ? DIAGRAM_KINDS : el.type === 'activity' ? ACTIVITY_KINDS : null;
+  const { names, parts } = colorParts(el);
+  const spots = el.pointers?.length ?? 0;
+  const place = (
+    <>
+      <Num name="Left" value={el.x} max={100 - el.w} onChange={(x) => update({ x })} />
+      <Num name="Top" value={el.y} max={100 - el.h} onChange={(y) => update({ y })} />
+      <Num name="Wide" value={el.w} min={3} max={100 - el.x} onChange={(w) => update({ w })} />
+      <Num name="Tall" value={el.h} min={3} max={100 - el.y} onChange={(h) => update({ h })} />
+    </>
+  );
+  return (
+    <>
+      <Name sub="selected">{boxName(el)}</Name>
+
+      {kinds && (
+        <Group title="Kind">
+          <select className={`${quick} w-52 @max-[1100px]:w-40`} value={('kind' in el ? el.kind : undefined) ?? 'bar'} aria-label="Kind" title={kinds.find(([k]) => k === ('kind' in el ? el.kind : 'bar'))?.[2]}
+            onChange={(e) => update({ kind: el.type === 'chart' && e.target.value === 'bar' ? undefined : e.target.value } as Partial<SlideElement>)}>
+            {kinds.map(([k, name, about]) => <option key={k} value={k}>{name}: {about}</option>)}
+          </select>
+        </Group>
+      )}
+      {el.type === 'text' && (
+        <>
+          <Group title="Style">
+            <select className={`${quick} @max-[960px]:w-24`} value={el.style} aria-label="Style" onChange={(e) => update({ style: e.target.value as TextStyle })}>
+              <option value="title">Title</option>
+              <option value="body">Body</option>
+              <option value="caption">Caption</option>
+              <option value="bigNumber">Big number</option>
+            </select>
+            <div className={segs} role="group" aria-label="Bold and alignment">
+              <button aria-pressed={!!el.bold} aria-label="Bold" title="Bold" className={`${seg(!!el.bold)} font-extrabold`} onClick={() => update({ bold: !el.bold || undefined })}>B</button>
+              {(['left', 'center', 'right'] as const).map((a) => (
+                <button key={a} aria-pressed={(el.align ?? 'left') === a} aria-label={`Align ${a}`} title={`Align ${a}`} className={seg((el.align ?? 'left') === a)} onClick={() => update({ align: a })}><Lines to={a} /></button>
+              ))}
+            </div>
+          </Group>
+          <Group title="Colour"><input type="color" className="swatch" aria-label="Colour of the words" value={el.color ?? '#0f172a'} onChange={(e) => update({ color: e.target.value })} /></Group>
+        </>
+      )}
+      {el.type === 'image' && (
+        <Group title="Fit">
+          <select className={quick} value={el.fit ?? 'contain'} aria-label="Fit" onChange={(e) => update({ fit: e.target.value as 'cover' | 'contain' })}>
+            <option value="contain">Whole picture</option>
+            <option value="cover">Fill the box</option>
+          </select>
+          <Menu className={quick} width="w-72" title="Zoom in on a part of the picture" label={<><Icon name="crop" size={15} /> {(el.zoom ?? 1).toFixed(1)}×</>}>
+            {() => <Zoom el={el} update={update} />}
+          </Menu>
+        </Group>
+      )}
+      {names.length > 0 && (
+        <Group title="Colours">
+          {names.length <= 3 ? <ColorsField bare el={el as { colors?: string[] }} names={names} parts={parts} update={update} /> : (
+            <Menu className={quick} width="w-80" title="A colour for each part" label={<>{names.slice(0, 3).map((n, i) => <Dot key={i} el={el} i={i} part={parts[i]} />)} {names.length} parts</>}>
+              {() => <div className="p-2"><ColorsField el={el as { colors?: string[] }} names={names} parts={parts} update={update} /></div>}
+            </Menu>
+          )}
+        </Group>
+      )}
+
+      <Group title="Speaks" help="When the professor talks about this box">
+        <select className={`${quick} w-32 @max-[960px]:w-28`} aria-label="Speaking order" value={el.silent ? 'silent' : typeof el.queue === 'number' && order ? String(order) : 'auto'}
+          onChange={(e) => (e.target.value === 'silent' ? update({ silent: true }) : onSpeakAt(e.target.value === 'auto' ? null : Number(e.target.value)))}>
+          <option value="auto">{order && typeof el.queue !== 'number' ? `${nth(order)} of ${speaking}` : 'By its place'}</option>
+          {!el.silent && order && Array.from({ length: speaking }, (_, i) => i + 1).filter((n) => n !== order || typeof el.queue === 'number').map((n) => <option key={n} value={n}>{nth(n)} of {speaking}</option>)}
+          <option value="silent">Silent</option>
+        </select>
+      </Group>
+      {/* (a hands-on box has its own spots to place; a silent one is never pointed at) */}
+      {el.type !== 'activity' && !el.silent && (
+        <Group title={<>Laser pointer <AiBadge short show={el.pointersByAI} /></>}>
+          <Menu className={quick} width="w-96" title="A red dot points at a spot when the professor says a phrase" label={<><Icon name="pointer" size={15} /> {spots > 0 && spots} <span className="@max-[960px]:hidden">{spots ? `spot${spots === 1 ? '' : 's'}` : 'Add a spot'}</span></>}>
+            {() => <div className="p-2"><LaserMarks el={el} update={update} placing={placing} onPlace={onPlacePointer} /></div>}
+          </Menu>
+        </Group>
+      )}
+      <Group title="Size and position">
+        <div className="hidden @min-[1290px]:flex gap-1.5">{place}</div>
+        <div className="@min-[1290px]:hidden">
+          <Menu className={quick} width="w-60" title="Size and position" label={<><Icon name="ruler" size={15} /> {Math.round(el.w)} × {Math.round(el.h)}</>}>
+            {() => <div className="p-2 grid grid-cols-2 gap-1.5">{place}</div>}
+          </Menu>
+        </div>
+      </Group>
+      <span className="flex-1" />
+      <div className="h-[82px] shrink-0 px-3.5 @max-[1100px]:px-2.5 flex flex-col justify-center gap-1.5" data-box-actions>
+        <span className="text-[13px] leading-none font-bold text-[#134e5e]">Box</span>
+        <div className="flex items-center gap-1">
+          <button className={`${quick} w-9 !px-0`} onClick={onCopy} title="Copy this box (Ctrl+D)" aria-label="Duplicate"><Icon name="copy" size={16} /></button>
+          <button className={`${quick} w-9 !px-0 @max-[960px]:hidden`} onClick={() => onLayer(1)} title="In front of the box over it" aria-label="Bring forward"><Icon name="layer-up" size={16} /></button>
+          <button className={`${quick} w-9 !px-0 @max-[960px]:hidden`} onClick={() => onLayer(-1)} title="Behind the box under it" aria-label="Send backward"><Icon name="layer-down" size={16} /></button>
+          <button className={`${quick} w-9 !px-0 hover:!bg-red-50 hover:!text-red-700 hover:!border-red-400`} onClick={onDelete} title="Delete this box (Del)" aria-label="Delete"><Icon name="trash" size={16} /></button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+const Dot = ({ el, i, part }: { el: SlideElement; i: number; part?: string }) => <span className="w-4 h-4 rounded" style={{ background: colorAt(el as { colors?: string[] }, i, part) }} aria-hidden />;
+
+/** Crop: zoom in on a part of the picture, and which part stays in view */
+function Zoom({ el, update }: { el: Extract<SlideElement, { type: 'image' }>; update: Update }) {
+  return (
+    <div className="p-2 flex flex-col gap-2" data-crop>
+      <span className="text-sm font-semibold text-slate-800">Zoom in on a part</span>
+      <div className="flex items-center gap-2">
+        <input type="range" min={1} max={4} step={0.05} value={el.zoom ?? 1} aria-label="Zoom" className="flex-1 accent-cyan-700"
+          onChange={(e) => update({ zoom: Number(e.target.value) > 1.01 ? Number(e.target.value) : undefined } as Partial<SlideElement>)} />
+        <span className="w-10 text-xs text-slate-700 tabular-nums text-right">{(el.zoom ?? 1).toFixed(1)}×</span>
+      </div>
+      {((el.zoom ?? 1) > 1 || el.fit === 'cover') && (['x', 'y'] as const).map((k) => (
+        <label key={k} className="text-xs text-slate-700">{k === 'x' ? 'Left ↔ right' : 'Top ↕ bottom'}
+          <input type="range" min={0} max={100} step={1} value={el.focus?.[k] ?? 50} aria-label={k === 'x' ? 'Which part, left to right' : 'Which part, top to bottom'} className="w-full accent-cyan-700"
+            onChange={(e) => update({ focus: { x: el.focus?.x ?? 50, y: el.focus?.y ?? 50, [k]: Number(e.target.value) } } as Partial<SlideElement>)} />
+        </label>
+      ))}
+      {(el.zoom || el.focus) && <button className="self-start text-xs underline text-slate-700" onClick={() => update({ zoom: undefined, focus: undefined } as Partial<SlideElement>)}>Show the whole picture again</button>}
+      <p className="text-xs text-slate-500">Laser-pointer spots move with the picture.</p>
+    </div>
+  );
+}
+
+function SlideSettings({ slide, cover, slideNumber, slideCount, updateSlide, onPickBackground }: {
+  slide: Slide; cover: boolean; slideNumber: number; slideCount: number; updateSlide: (patch: Partial<Slide>) => void; onPickBackground: () => void;
+}) {
+  const fallback = cover ? '#0f172a' : '#ffffff';
+  const color = /^#[0-9a-f]{6}$/i.test(slide.background?.color ?? '') ? slide.background!.color! : fallback;
+  return (
+    <>
+      <Name sub={cover ? 'seen first' : `of ${slideCount}`}>{cover ? 'Cover' : `Slide ${slideNumber}`}</Name>
+      {!cover && (
+        <Group title={<>Topic <AiBadge short show={slide.topicByAI} /></>} help="Only you see this. Slides in a row with the same topic are one topic (“next topic”, “go to”).">
+          <input id="slide-topic" className={`${quick} w-64 !justify-start`} value={slide.topic ?? ''} aria-label="Topic" placeholder="Blank: the AI names it"
+            onChange={(e) => updateSlide({ topic: e.target.value || undefined, topicByAI: undefined })} />
+        </Group>
+      )}
+      <Group title="Background">
+        <input type="color" aria-label="Background colour" className="swatch" value={color} onChange={(e) => updateSlide({ background: { ...slide.background, color: e.target.value } })} />
+        <button className={quick} onClick={onPickBackground}><Icon name="image" size={15} /> {slide.background?.image ? 'Change the picture' : 'Use a picture'}</button>
+        {slide.background?.image && <button className={quick} onClick={() => updateSlide({ background: { ...slide.background, image: undefined } })}>Remove it</button>}
+      </Group>
+      <span className="self-center px-4 text-sm text-[#134e5e]">Click a box on the slide to change it.</span>
+    </>
   );
 }

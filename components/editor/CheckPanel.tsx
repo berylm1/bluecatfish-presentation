@@ -221,7 +221,7 @@ function CheckPanel({ deck, slideIndex, lessonTitle, active, runSignal = 0, desc
         <h3 className="font-bold text-slate-900">Check slide {slideIndex + 1}</h3>
         <p className="text-xs text-slate-500 mt-1">Checks this slide&apos;s facts (what it shows and what the professor says) against the knowledge base, and shows where each one came from.</p>
       </div>
-      <button className="w-full px-3 py-2 rounded-md bg-slate-900 hover:bg-slate-700 text-white font-semibold disabled:opacity-50" onClick={check} disabled={busy}>
+      <button className="w-full px-3 py-2 rounded-md bg-cyan-700 hover:bg-cyan-800 text-white font-semibold disabled:opacity-50" onClick={check} disabled={busy}>
         {busy ? 'Checking…' : result ? (stale ? 'Check again (it changed)' : 'Check again') : 'Check this slide'}
       </button>
       {error?.slideId === slide.id && <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-2 py-1.5">{error.message}</p>}

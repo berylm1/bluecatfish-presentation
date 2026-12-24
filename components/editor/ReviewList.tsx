@@ -2,7 +2,7 @@
 
 import Icon from '@/components/Icon';
 
-/** What's left to look at in a lesson (the Review tab's list, and what Publish asks about) */
+/** What's left to look at in a lesson (the Review list, and what Publish asks about) */
 export type PublishCheck = {
   warnings: number;
   repeats: number;                 // the free word match
