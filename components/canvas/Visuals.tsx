@@ -234,7 +234,10 @@ function Cycle({ el }: { el: DiagramElement }) {
 /** A line with dated events, labels taking turns above and below. */
 function Timeline({ el }: { el: DiagramElement }) {
   const n = el.items.length;
-  const x = (i: number) => (n === 1 ? 50 : 8 + (i / (n - 1)) * 84);
+  // Each label is `wide` percent, centred on its dot, so the first and last dots stand half a label in from the edges.
+  // (Was: the dots from 8% to 92%, so the first and last labels stuck out of the box)
+  const wide = Math.min(30, 90 / n);
+  const x = (i: number) => (n === 1 ? 50 : wide / 2 + (i / (n - 1)) * (100 - wide));
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
       <div aria-hidden style={{ position: 'absolute', left: '4%', right: '4%', top: '50%', height: '0.7cqh', marginTop: '-0.35cqh', background: '#94a3b8', borderRadius: '1cqh',
@@ -245,7 +248,8 @@ function Timeline({ el }: { el: DiagramElement }) {
           <div key={i}>
             <span aria-hidden style={{ position: 'absolute', left: `${x(i)}%`, top: '50%', width: '2.6cqh', height: '2.6cqh', margin: '-1.3cqh 0 0 -1.3cqh', borderRadius: '50%',
               background: colorAt(el, i, it.color), border: '0.5cqh solid #fff', boxShadow: '0 0 0 0.3cqh #94a3b8', animation: pop(i, 400) }} />
-            <div style={{ position: 'absolute', left: `${x(i)}%`, [up ? 'bottom' : 'top']: '57%', transform: 'translateX(-50%)', width: `${Math.min(30, 90 / n)}%`,
+            {/* (placed by its left edge, not a transform: the pop-in's own transform replaced it, so it came in half a label to the right) */}
+            <div style={{ position: 'absolute', left: `${x(i) - wide / 2}%`, [up ? 'bottom' : 'top']: '57%', width: `${wide}%`,
               textAlign: 'center', animation: pop(i, 500) }}>
               <div style={{ fontSize: '4.4cqh', fontWeight: 900, color: colorAt(el, i, it.color), lineHeight: 1.1 }}>{typeset(it.label)}</div>
               {it.detail && <div style={{ fontSize: '3cqh', color: SOFT, lineHeight: 1.2, marginTop: '0.4cqh' }}>{typeset(it.detail)}</div>}

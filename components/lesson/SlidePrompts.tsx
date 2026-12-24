@@ -12,7 +12,7 @@ import type { LessonParts } from '@/components/lesson/useLesson';
  * The short questions and buttons that come up over the slide: back to the lesson, how did that section go, see it a
  * different way, anything else, the professor's check-in, your turn (hands-on), and who has a question.
  */
-export default function SlidePrompts({ now, play, more, answers, classTalk, section, mic, check, hands }: Pick<LessonParts, 'now' | 'play' | 'more' | 'answers' | 'classTalk' | 'section' | 'mic' | 'check' | 'hands'>) {
+export default function SlidePrompts({ now, play, more, answers, classTalk, section, mic, check, hands, layout }: Pick<LessonParts, 'now' | 'play' | 'more' | 'answers' | 'classTalk' | 'section' | 'mic' | 'check' | 'hands' | 'layout'>) {
   const { yourTurn, classmateSaying } = now;
   const { variant, selfCheck } = play;
   const { moreOffer, moreChips, askAnother, endMore } = more;
@@ -22,6 +22,7 @@ export default function SlidePrompts({ now, play, more, answers, classTalk, sect
   const { micStatus, talk, askingHelp } = mic;
   const { answerCheckInButton } = check;
   const { skipActivity } = hands;
+  const { sideDock } = layout;
   return (
     <>
       {variant && !MORPH_HELPERS && <VariantOverlay variant={variant} onDone={closeVariant} />}
@@ -97,8 +98,8 @@ export default function SlidePrompts({ now, play, more, answers, classTalk, sect
       )}
       {/* Under the slide, in the gap above the buttons (was: on the slide's top-left, over its title) */}
       {yourTurn && !variant && !selfCheck && (
-        <div className="absolute top-full left-1/2 -translate-x-1/2 mt-1 z-20 flex items-center gap-2 pl-4 pr-1 py-1 rounded-full bg-cyan-950/90 border border-cyan-300/30 text-white text-sm shadow-lg whitespace-nowrap
-          [@media(max-height:500px)]:fixed [@media(max-height:500px)]:top-2 [@media(max-height:500px)]:right-2 [@media(max-height:500px)]:left-auto [@media(max-height:500px)]:translate-x-0 [@media(max-height:500px)]:mt-0${sideDock ? ' [@media(max-height:500px)]:!left-2 [@media(max-height:500px)]:!right-auto' : ''}" role="status" data-your-turn>
+        <div className={`absolute top-full left-1/2 -translate-x-1/2 mt-1 z-20 flex items-center gap-2 pl-4 pr-1 py-1 rounded-full bg-cyan-950/90 border border-cyan-300/30 text-white text-sm shadow-lg whitespace-nowrap
+          [@media(max-height:500px)]:fixed [@media(max-height:500px)]:top-2 [@media(max-height:500px)]:right-2 [@media(max-height:500px)]:left-auto [@media(max-height:500px)]:translate-x-0 [@media(max-height:500px)]:mt-0${sideDock ? ' [@media(max-height:500px)]:!left-2 [@media(max-height:500px)]:!right-auto' : ''}`} role="status" data-your-turn>
           <span><Icon name="hands-on-activity" /> {t('Your turn: try it on the slide')}</span>
           <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={skipActivity} data-skip>{t('Skip')}</button>
         </div>

@@ -16,6 +16,21 @@ const agesOf = (s: string): [number, number] => {
 };
 /** Words for searching, any alphabet, accents ignored */
 const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+const plain = (s: string) => fold(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/**
+ * A card says each thing once: the name is on its cover; the line and the teacher are under it, where they're big enough to
+ * read. So the cover on a card goes without those two (when it has them: people edit covers), and what's left is centred
+ * in their place. (Was: the name and the line on the cover, in tiny letters, and both again right under it, cut short)
+ */
+function cardCover(c: Card): Card['cover'] {
+  const below = [plain(c.pitch), plain(`A lesson with ${c.teacher}`)].filter(Boolean);
+  const kept = c.cover.elements.filter((e) => !(e.type === 'text' && below.includes(plain(e.text))));
+  if (!kept.length || kept.length === c.cover.elements.length) return c.cover;
+  const down = (100 - Math.min(...kept.map((e) => e.y)) - Math.max(...kept.map((e) => e.y + e.h))) / 2;
+  return { ...c.cover, elements: kept.map((e) => ({ ...e, y: e.y + down })) };
+}
+const nameOnCover = (c: Card) => plain(c.cover.elements.map((e) => (e.type === 'text' ? e.text : '')).join(' ')).includes(plain(c.title));
 
 // The home page: every published lesson, as a card with its cover on it (lib/canvas/cover.ts, made in the editor).
 // A card opens the lesson's start page (app/start). (Was: the blue catfish lesson's start page; that's now /start.)
@@ -116,13 +131,14 @@ export default function Presentations({ initial }: { initial: Card[] | null }) {
               <li key={c.id} className={cardWidth}>
                 <Link href={c.id === 'blue-catfish' ? '/start' : `/start?lesson=${encodeURIComponent(c.id)}`} data-card={c.id}
                   className="group h-full flex flex-col rounded-3xl overflow-hidden bg-white/[0.06] ring-1 ring-white/10 shadow-[0_12px_40px_rgba(2,6,23,0.45)] transition duration-200 hover:-translate-y-1 hover:ring-cyan-300/60 hover:bg-white/[0.09] hover:shadow-[0_20px_60px_rgba(8,145,178,0.25)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">
-                  {/* the lesson's cover, as made in the editor */}
+                  {/* the lesson's cover, as made in the editor (cardCover) */}
                   <div className="pointer-events-none border-b border-white/10 [&_*]:![animation:none]" aria-hidden>
-                    <SlideCanvas slide={c.cover} width="100%" shadow={false} />
+                    <SlideCanvas slide={cardCover(c)} width="100%" shadow={false} />
                   </div>
                   <div className="flex-1 flex flex-col gap-2 p-5">
-                    <h2 className="text-xl md:text-2xl font-bold leading-tight">{c.title}</h2>
-                    {c.pitch && <p className="text-sm text-slate-300 leading-snug line-clamp-2">{c.pitch}</p>}
+                    {/* (on the cover: here for screen readers, or when an edited cover doesn't have it) */}
+                    <h2 className={nameOnCover(c) ? 'sr-only' : 'text-xl md:text-2xl font-bold leading-tight'}>{c.title}</h2>
+                    {c.pitch && <p className="text-[15px] text-slate-200 leading-snug line-clamp-4">{c.pitch}</p>}
                     <div className="mt-auto pt-3 flex flex-wrap items-center gap-1.5 text-xs text-slate-300">
                       {c.subject && <span className="rounded-full bg-white/10 px-2.5 py-1 capitalize">{c.subject}</span>}
                       <span className="rounded-full bg-white/10 px-2.5 py-1">Ages {c.ages}</span>

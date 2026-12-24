@@ -9,9 +9,10 @@ import type { LessonParts } from '@/components/lesson/useLesson';
 import type React from 'react';
 
 /**
- * The Options button and its menu: voice speed, volume, the on/off switches, and the keyboard.
+ * The Options button and its menu: the guide, voice speed, volume, the on/off switches, and the keyboard.
+ * onGuide: opens the guide (absent: no guide in the menu)
  */
-export default function OptionsMenu({ lesson, screen, speech, layout }: Pick<LessonParts, 'lesson' | 'screen' | 'speech' | 'layout'>) {
+export default function OptionsMenu({ lesson, screen, speech, layout, onGuide }: Pick<LessonParts, 'lesson' | 'screen' | 'speech' | 'layout'> & { onGuide?: () => void }) {
   const { isStatic, study } = lesson;
   const {
     optionsRef, optionsOpen, setOptionsRoom, setOptionsOpen, interruptOn, cameraOn, classmateOn, soundsOn, chatOpen, voiceSpeed, optionsRoom,
@@ -30,6 +31,18 @@ export default function OptionsMenu({ lesson, screen, speech, layout }: Pick<Les
       </button>
       {optionsOpen && (
         <div className="absolute bottom-full mb-2 right-0 z-30 w-72 max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-xl bg-slate-900/95 border border-white/15 shadow-2xl p-2 flex flex-col gap-1 max-sm:fixed max-sm:inset-x-2 max-sm:bottom-2 max-sm:mb-0 max-sm:w-auto max-sm:max-h-[80dvh] [@media(max-height:500px)]:fixed [@media(max-height:500px)]:top-2 [@media(max-height:500px)]:bottom-2 [@media(max-height:500px)]:right-2 [@media(max-height:500px)]:mb-0 [@media(max-height:500px)]:max-h-none [@media(max-height:500px)]:z-50 max-sm:z-50" role="menu" data-options-menu style={optionsRoom ? { maxHeight: optionsRoom } : undefined}>
+          {/* What they can do (the page before the start, again) */}
+          {onGuide && (
+            <div className="pb-1 border-b border-white/10 mb-1"><button role="menuitem" onClick={() => { setOptionsOpen(false); onGuide(); }} data-open-guide
+              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-white/10 text-left">
+              <span className="text-lg"><Icon name="help" /></span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm font-medium">{t('Guide')}</span>
+                <span className="block text-[11px] text-white/55 leading-tight">{t('What you can do in the lesson')}</span>
+              </span>
+              <Icon name="chevron-right" size={12} className="opacity-60" />
+            </button></div>
+          )}
           {/* Voice speed: three steps, not a switch */}
           <div className="px-2.5 pt-1.5 pb-2 border-b border-white/10 mb-1">
             <span className="block text-sm font-medium" id="speed-label"><Icon name="speaker" /> {t('Voice speed')}</span>

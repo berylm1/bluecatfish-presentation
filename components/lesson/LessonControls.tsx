@@ -13,7 +13,7 @@ import OptionsMenu from '@/components/lesson/OptionsMenu';
  * (sideways with the chat docked: the buttons, named, in two rows of four under the slide)
  */
 export default function LessonControls(parts: LessonParts) {
-  const { deck, isStatic } = parts.lesson;
+  const { deck, isStatic, study } = parts.lesson;
   const { yourTurn } = parts.now;
   const { interruptOn, phonePortrait, cameraOn, setGuideOpen } = parts.screen;
   const { player, alwaysSimpler, typed, setTyped } = parts.play;
@@ -30,6 +30,7 @@ export default function LessonControls(parts: LessonParts) {
       <Icon name={icon} /><span className={label}> {name}</span>
     </button>
   );
+  const openGuide = () => { const wasPlaying = player.status === 'playing'; if (wasPlaying) player.pause(); setGuideOpen({ wasPlaying }); };
   return (
     <div className={sideDock ? 'grid grid-flow-col auto-cols-fr gap-1 [&>[role=group]]:contents'
       : 'flex flex-wrap items-center justify-center gap-2'} style={sideDock ? { width: 'calc(68vw - 0.75rem)', marginTop: '0.25rem' } : undefined} data-bubble-avoid>
@@ -105,13 +106,13 @@ export default function LessonControls(parts: LessonParts) {
           {mood && ` · ${mood === 'confused' ? 'puzzled' : mood === 'bored' ? 'quiet' : 'watching'}`}
         </span>
       )}
-      {/* What they can do (the page before the start, again) */}
-      <button className={btn} aria-label="What you can do" title="What you can do in the lesson"
-        onClick={() => { const wasPlaying = player.status === 'playing'; if (wasPlaying) player.pause(); setGuideOpen({ wasPlaying }); }}>
+      {/* What they can do (the page before the start, again): in Options. In the study it stays a button of its own, so
+          everyone in the study has the same lesson page */}
+      {study && <button className={btn} aria-label="What you can do" title="What you can do in the lesson" onClick={openGuide}>
         <Icon name="help" /><span className={label}> {t('Guide')}</span>
-      </button>
+      </button>}
       {/* The on/off switches, in one menu (was: five more buttons, so the controls took two rows) */}
-      <OptionsMenu {...parts} />
+      <OptionsMenu {...parts} onGuide={study ? undefined : openGuide} />
     </div>
   );
 }
