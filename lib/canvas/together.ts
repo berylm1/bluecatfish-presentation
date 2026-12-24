@@ -3,7 +3,7 @@ import { fitStatus } from './fitEstimate';
 
 /*
  * One slide that answers several questions at once: the learner's and the classmates' (the
- * question bank, app/presentation/page.tsx). Laid out here, at once, with no AI: each question gets
+ * question bank, components/lesson/hooks/useClassQuestions.ts). Laid out here, at once, with no AI: each question gets
  * an area with who asked it, a picture (or chart or diagram) and the short points from its answer
  * slide. The learner's question when the bank has no answer: a library picture and the professor's
  * live answer written in as it comes (setAreaText).

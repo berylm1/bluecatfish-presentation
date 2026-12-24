@@ -1,6 +1,6 @@
 # Blue Catfish project guide
 
-Last updated December 15, 2026. The original README for the first Blue Catfish version is kept at [`docs/README-original.md`](docs/README-original.md).
+Last updated December 24, 2026. The original README for the first Blue Catfish version is kept at [`docs/README-original.md`](docs/README-original.md).
 
 ## What the project is
 
@@ -34,14 +34,15 @@ Most work happens in four folders: `app/` (pages and API routes), `components/` 
 | Folder or file | What's in it |
 | --- | --- |
 | `app/page.tsx` | The Presentations home page: the list of published lessons (`components/home/`, `lib/canvas/publishedLessons.ts`) |
-| `app/presentation/` | The lesson a learner takes (one large page, about 4,200 lines) |
+| `app/presentation/` | The lesson a learner takes: loads the deck and lays out the page |
+| `components/lesson/`, `lib/lesson/` | How that lesson behaves, one file per part (see The learner side) |
 | `app/slideEditor/` | The editor teachers use to make and change lessons |
 | `app/study/`, `app/study2/`, `app/studyResults/`, `app/start/` | The thesis studies: the participant flow and the results pages |
 | `app/api/` | Server routes. `app/api/editor/*` are editor-only; the rest serve the lesson page |
 | `app/unlock/`, `app/login/` | The editor password page and Supabase sign-in |
 | `app/sources/`, `app/lessonReview/`, `app/lessonBackup/`, `app/instructor-view/` | A lesson's sources page and smaller admin pages |
 | `app/textIngest/`, `app/imageIngest/` | The knowledge-base upload pages (text, pictures) |
-| `components/canvas/` | The lesson page's parts: slide canvas, class chat, hands-on activities, quiz, visuals, voice and camera hooks |
+| `components/canvas/` | What draws and plays a slide: slide canvas, class chat, hands-on activities, quiz, visuals, voice |
 | `components/editor/` | The editor's parts: canvas, slide list, inspector, Lesson panel, new-lesson wizard, slide import, learner stats, image library |
 | `components/study/` | The study flow and results views |
 | `lib/canvas/` | Lesson logic: deck types, sanitizing, storage, the save-time AI pipeline, profiles, AI helpers, quiz, pictures, import |
@@ -98,19 +99,43 @@ Save can run several times before Publish; learners get the AI-made deck only wh
 
 ## The learner side
 
-Learners open a lesson at `/presentation?lesson=<id>`. The page is `app/presentation/page.tsx`, built from the parts in `components/canvas/`.
+Learners open a lesson at `/presentation?lesson=<id>`. `app/presentation/page.tsx` loads the lesson and lays out the page. How the lesson behaves is split into parts, one file each:
+
+- `components/lesson/useLesson.ts` puts the parts together. Start there: it lists them in order, with what each one uses.
+- `components/lesson/hooks/` has the parts. Each file starts with what it's for, and says which part every name it uses comes from.
+- `components/lesson/*.tsx` are the pieces of the screen (the start screen, the controls, the Options menu, the end screen and so on).
+- `lib/lesson/` has the plain helpers: ready-made lines, timings, the ending, saved progress.
+- `components/canvas/` has what draws and plays a slide. The editor uses these too.
+
+| Something's wrong with… | Look in `components/lesson/` |
+| --- | --- |
+| The start screen, Start, Continue, Start over | `StartScreen.tsx`, `hooks/useStartLesson.ts`, `hooks/useProgress.ts` |
+| Back, Next, Pause, the keyboard | `LessonControls.tsx`, `hooks/useMoves.ts`, `hooks/usePlayback.ts` |
+| Typing or saying something, Hold to ask | `hooks/useAsking.ts` |
+| The professor's answer, "Show another way" | `hooks/useAnswers.ts`; "Anything else?" is `hooks/useAnythingElse.ts` |
+| Questions answered from the question bank, or several at once | `hooks/useQuestionBank.ts`, `hooks/useClassQuestions.ts` |
+| When Maya, Finn or Leo speak up, and what they ask | `hooks/useClassmates.ts` |
+| Finn's mix-ups and the class discussion at a topic's end | `hooks/useTopicEnd.ts`, `AnswerCards.tsx`, `DiscussionRoom.tsx` |
+| Explain it to Finn | `hooks/useExplainToFinn.ts`, `AnswerCards.tsx` |
+| Hands-on boxes in a lesson | `hooks/useHandsOn.ts` (the boxes themselves: `components/canvas/Activity.tsx`) |
+| "That part seems tricky", the camera | `hooks/useCheckIns.ts`, `hooks/useCamera.ts`, `hooks/useConfusion.ts` |
+| The Options menu | `OptionsMenu.tsx`, `hooks/useLessonSettings.ts` |
+| The quiz, the ending, the end screen | `hooks/useLessonEnd.ts`, `EndScreen.tsx`, `lib/lesson/ending.ts` |
+| Where things sit on a phone or a wide screen | `hooks/useLessonLayout.tsx` |
+
+What the learner sees, and what's behind it (files without a folder are in `components/canvas/`):
 
 | What the learner sees | Where it lives |
 | --- | --- |
 | Slides that draw themselves in while the teacher talks | `SlideCanvas.tsx`, `useDeckPlayer.ts`, `useCues.ts`; visuals in `Visuals.tsx`, `MathVisuals.tsx`, `MoreVisuals.tsx` |
 | The class chat: the teacher, the learner and three AI classmates (Maya, Finn, Leo) | `ClassChat.tsx`; `app/api/classmate`, `app/api/conversational/respond` |
-| Asking a question by typing or speaking | `useVoiceInput.ts`, `app/api/transcribe`; matched to the question bank first (`app/api/bank/match`), else answered live |
+| Asking a question by typing or speaking | `useListener.ts`, `app/api/transcribe`; matched to the question bank first (`app/api/bank/match`), else answered live |
 | Hands-on boxes: sort, order, cards, hotspots, slider, type the answer, fill the blank, match | `Activity.tsx`; drafted by `lib/canvas/activityDraft.ts` |
 | "Show another way" and "Simpler words" | Helper slides and `plain` text made at save time; `app/api/tutor/*` for live help |
-| Explain it to Finn, guiding questions, own-language answers, simpler words that stick, worked examples | In the page, with `app/api/classmate`, `app/api/tutor/guide` and `lib/canvas/stuck.ts`; switched in `lib/settings.ts` and per lesson |
+| Explain it to Finn, guiding questions, own-language answers, simpler words that stick, worked examples | In the lesson's parts, with `app/api/classmate`, `app/api/tutor/guide` and `lib/canvas/stuck.ts`; switched in `lib/settings.ts` and per lesson |
 | End-of-lesson quiz, then the end screen with a badge and "3 things to tell your family" | `Quiz.tsx`; quiz questions made at save time (`lib/canvas/quiz.ts`) |
-| Options: voice speed, larger text, high contrast, camera hand-raise | The page's Options menu; `components/hooks/` |
-| Continue where you left off | Kept in the browser's storage by the lesson page (`progressKey` in `app/presentation/page.tsx`) |
+| Options: voice speed, larger text, high contrast, camera hand-raise | `components/lesson/OptionsMenu.tsx`; the camera in `components/hooks/` |
+| Continue where you left off | Kept in the browser's storage by the lesson page (`lib/lesson/progress.ts`) |
 
 What learners do (questions, answers, confusion signals, quiz results) is sent to `app/api/signals` and stored in Supabase. That feeds the confusion meter (`lib/confusion.ts`) and the editor's learner stats.
 
@@ -137,13 +162,13 @@ Save runs the fill-the-gaps pass (see How a lesson works) and shows how much is 
 
 ## API routes
 
-Every route is a `route.ts` under `app/api/`, and most start with a comment saying what it takes and returns. The editor-only routes are listed in `PROTECTED_APIS` in `lib/editorAuth.ts`: everything under `editor/` and `study/results/`, plus `image-Ingest`, `embed`, `write-mp3`, `reanimate`, `instructor` and `chat`. The rest are public, and the ones that call the AI are rate-limited (`lib/rateLimits.ts`).
+Every route is a `route.ts` under `app/api/`, and most start with a comment saying what it takes and returns. The editor-only routes are listed in `PROTECTED_APIS` in `lib/editorAuth.ts`: everything under `editor/` and `study/results/`, plus `image-Ingest`, `embed`, `instructor` and `chat`. The rest are public, and the ones that call the AI are rate-limited (`lib/rateLimits.ts`).
 
 | Area | Routes | What they do |
 | --- | --- | --- |
 | Lessons for learners | `lessons`, `deck`, `deck/info`, `deck/search`, `cues` | The published lesson list, a lesson's live deck (or the AI-made one), the home page's lesson card, "go to" search, the fixed spoken cues |
 | The professor | `conversational/respond`, `bank/match`, `bank/picture`, `tutor/compose`, `tutor/board`, `tutor/guide`, `tutor/practice`, `tutor/variant` | Answers from the knowledge base, ready-made answers from the question bank, a slide or drawing made for a question, guiding questions, hints, helper versions |
-| Classmates and voice | `classmate`, `tts`, `transcribe`, `write-mp3` | Maya, Finn and Leo's questions and Explain it to Finn; speech in each speaker's voice; speech to text; stored audio |
+| Classmates and voice | `classmate`, `tts`, `transcribe` | Maya, Finn and Leo's questions and Explain it to Finn; speech in each speaker's voice; speech to text |
 | Learner data | `signals/events`, `signals/state`, `log-error` | Learner events, each learner's running state, errors from the browser |
 | Study | `study`, `study/results/*`, `instructor/overview` | Study sign-up and data, the researcher's results pages and checks |
 | Editor | `editor/*` (34 routes) | Saving, preparing and publishing decks; making lessons; pictures; checks; learner stats; locks and versions |

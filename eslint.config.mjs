@@ -14,5 +14,10 @@ export default defineConfig([
       'react-hooks/preserve-manual-memoization': 'warn',
     },
   },
+  {
+    // The lesson's parts share refs through `now` (components/lesson/useLesson.ts): setting one is what they're for
+    files: ['components/lesson/**'],
+    rules: { 'react-hooks/immutability': 'off' },
+  },
   globalIgnores(['.next/**', 'out/**', 'build/**', 'next-env.d.ts', 'public/**', 'node_modules/**']),
 ]);

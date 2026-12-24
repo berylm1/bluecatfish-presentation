@@ -17,7 +17,7 @@ const ITEMS: { icon: IconName; title: UiString; text: UiString; mates?: boolean 
   { icon: 'hands-on-activity', title: 'Hands-on activities', text: 'Sort, drag, flip and try things yourself. Stuck? The professor helps.' },
   { icon: 'classmates', title: 'Your classmates Maya, Finn and Leo', text: 'They ask questions too, and you can ask them: “Maya, why is that?” Finn sometimes gets things wrong: see if you can catch him!', mates: true },
   { icon: 'back', title: 'Back, Pause and Next', text: 'Back starts the part again (twice: the part before). Next works once a part has played.' },
-  // ("After each part: you may be asked how it went": the section check is hidden, SELF_CHECK in app/presentation/page.tsx)
+  // ("After each part: you may be asked how it went": the section check is hidden, SELF_CHECK in lib/settings.ts)
 ];
 /** The static lesson (static vs adaptive): it plays like a video */
 const STATIC_ITEMS: typeof ITEMS = [

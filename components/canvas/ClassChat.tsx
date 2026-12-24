@@ -16,7 +16,7 @@ import { THINKING_AFTER_MS } from '@/lib/settings';
  * answers, the professor's replies, the classmates' questions and mix-ups, each with who said it.
  * The slides' narration is folded, one entry per slide (the line being said now is shown, the rest
  * opens with a click), so it doesn't drown out the back-and-forth. Replaces the top-right
- * transcript (Transcript.tsx). The page keeps the entries (app/presentation/page.tsx).
+ * transcript (Transcript.tsx). The page keeps the entries (components/lesson/hooks/useChatLog.ts).
  */
 
 export type Speaker = 'professor' | 'you' | ClassmateId;

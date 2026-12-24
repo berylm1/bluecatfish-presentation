@@ -37,7 +37,7 @@ async function all(query: () => any): Promise<any[]> {
 }
 const minutes = (from?: string | null, to?: string | null) => (from && to ? Math.round((Date.parse(to) - Date.parse(from)) / 6000) / 10 : null);
 
-// The lesson's own decisions worth counting (tutor_decision events, app/presentation/page.tsx)
+// The lesson's own decisions worth counting (tutor_decision events, components/lesson/hooks)
 const ACTIONS = ['activity_done', 'activity_done_early', 'activity_wrong', 'activity_skip', 'activity_hint', 'activity_help',
   'activity_finn', 'activity_finn_caught', 'classmate_mistake_answer', 'helper', 'plain', 'bank_answer', 'bank_together'];
 

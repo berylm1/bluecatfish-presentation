@@ -5,7 +5,7 @@ import type { Concept, Deck, DeckConcepts } from './types';
  * each one builds on. Small and kept in the lesson, like the question bank: no graph database.
  *
  * What goes by it:
- *   - the classmates: a question is asked only once its idea's slide has played (app/presentation/page.tsx)
+ *   - the classmates: a question is asked only once its idea's slide has played (components/lesson/hooks/useClassmates.ts)
  *   - the professor's answers: told which ideas have been taught so far, and what the one in question builds on
  *   - the results page: quiz scores per idea (the study's quiz questions are tagged too)
  * The pure helpers are here (the browser uses them); drafting it with the AI is in conceptsDraft.ts (server only).

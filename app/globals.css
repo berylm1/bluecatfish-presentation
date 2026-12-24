@@ -133,7 +133,7 @@ body {
 @keyframes shine-round { to { --shine-angle: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .shine-edge::before { animation: none; background: rgba(252, 211, 77, 0.6); } }
 
-/* The lesson's "High contrast" option (app/presentation/page.tsx): a black page, full-strength words and edges, and a
+/* The lesson's "High contrast" option (components/lesson/OptionsMenu.tsx): a black page, full-strength words and edges, and a
    clear ring on whatever the keyboard is on. Only while a learner has it switched on. */
 .lesson-hc main { background: #000 !important; }
 /* (on the dark page: the faded words at full strength) */

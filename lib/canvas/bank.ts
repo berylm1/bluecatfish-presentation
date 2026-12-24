@@ -17,7 +17,7 @@ import { CLASSMATES_ON_SCREEN } from '@/lib/settings';
  * slides changed (a person's edited question is kept).
  *
  * In the lesson: a learner's question close to one plays its answer slide at once, and the
- * classmates ask the related ones (app/presentation/page.tsx, /api/bank/match). At a topic's end
+ * classmates ask the related ones (components/lesson/hooks/useQuestionBank.ts, /api/bank/match). At a topic's end
  * a classmate can ask one too.
  */
 
