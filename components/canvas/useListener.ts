@@ -1,15 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
-import type { MicLevel } from '@/components/hooks/useVoiceInput';
 import { learnerHeaders } from '@/lib/learnerSession';
 
 /*
  * The canvas page's microphone: barge-in detection and recording on ONE open
  * stream, with echo cancellation (so the professor's voice isn't recorded).
  *
- * Why not the shared useVoiceInput: it detects speech on one stream, then
- * opens a second one to record. Everything said while it decides and while
+ * One stream for both: the older hook detected speech on one stream, then
+ * opened a second one to record. Everything said while it decides and while
  * the new mic opens is lost, so the first words got cut off. Here the last
  * PREROLL seconds of sound are always kept, and when speech starts they
  * become the start of the recording.
@@ -31,6 +30,8 @@ const OUT_RATE = 16000;         // what's sent to speech-to-text
 
 const NOISE = /^(?:thank you|thanks|thanks for watching|thank you for watching|you|bye|okay|ok|hmm+|uh+|um+|so|yeah|oh|ah|music|\[.*\]|\(.*\))[.!?]*$/i;
 
+/** The mic's level now, and the level that counts as speech (for the on-screen meter: read by polling, so it never redraws the page) */
+export type MicLevel = { level: number; threshold: number };
 export type ListenStatus = 'off' | 'idle' | 'listening' | 'processing';
 
 function encodeWav(chunks: Float32Array[], inRate: number): Blob {

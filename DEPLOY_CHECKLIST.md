@@ -31,7 +31,7 @@ is not picking up this repo.
 
 Production needs these set (they exist in Vercel if the site is currently serving):
 
-- `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (server-side; slidesv2, audio, ingest)
+- `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (server-side: lessons, audio, pictures)
 - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (middleware auth)
 - `OPENAI_API_KEY` (embeddings until Phase 4)
 - `OPENCLAW_GATEWAY_URL`, `OPENCLAW_GATEWAY_TOKEN` (tutor LLM → Minisforum bridge)
@@ -39,8 +39,7 @@ Production needs these set (they exist in Vercel if the site is currently servin
 
 ### 3. Post-deploy verification checklist
 
-- [ ] `/presentationv2` loads the six sections
-- [ ] Section images play the Manim animations (video, looping)
+- [ ] The home page shows the published lessons, and one opens and starts
 - [ ] Start lesson → narration auto-advances through steps
 - [ ] Header shows the 🎙 Interrupt toggle — enable it
 - [ ] Speak over the narration → it stops, mic opens, question transcribed
@@ -62,7 +61,7 @@ git clone https://github.com/berylm1/bluecatfish-presentation
 cd bluecatfish-presentation
 cp .env.example .env.local   # fill real values (ask repo owner)
 npm install
-npm run dev                  # http://localhost:3000/presentationv2
+npm run dev                  # http://localhost:3000
 ```
 
 Voice interruption needs the OpenClaw bluecatfish agent locally (see INTEGRATION.md)

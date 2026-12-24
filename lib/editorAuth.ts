@@ -20,8 +20,6 @@ export const PROTECTED_APIS = [
   '/api/editor',        // deck save / publish / upload (step 3)
   '/api/image-Ingest',  // /imageIngest uploads
   '/api/embed',         // /textIngest adds to the knowledge base
-  '/api/write-mp3',     // writes audio into storage
-  '/api/reanimate',     // starts a (paid) Manim render
   '/api/instructor',    // learner data for /instructor-view (was readable by anyone)
   '/api/chat',          // relay to the OpenClaw agent; no page uses it now, and it was open to anyone
   '/api/study/results', // the study's answers (/studyResults); /api/study itself is open (people taking part)

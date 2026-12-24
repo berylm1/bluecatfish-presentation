@@ -1,5 +1,8 @@
 # Self-Hosted Stack Plan
 
+> Written for the first lesson page (`presentationv2`, since removed: it's in the repo's history). The hooks and routes it
+> names now serve `app/presentation`; `useVoiceInput` became `components/canvas/useListener.ts`.
+
 Goal: take the Blue Catfish voice tutor fully self-hosted, per Baradziej and Pal (2026), "Exploring OpenClaw's potential for adaptive, self-hosted educational AI" (Frontiers in Education 11:1859178). The paper's thesis is that an educational AI that runs inside the institution's network keeps student data under institutional control (FERPA, GDPR) and lets instructors make pedagogical decisions a vendor would not allow.
 
 ## Current state after the LLM swap

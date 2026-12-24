@@ -7,7 +7,7 @@ import type { Deck } from '@/lib/canvas/types';
 
 /*
  * Learner tracking for the canvas page, into the same Supabase events and
- * learner_state tables /presentationv2 uses (so the instructor view sees both).
+ * learner_state tables (the instructor view reads them).
  * "section" = the topic, "step" = the slide within that topic; each event's
  * value also names the lesson, the slide and (when there is one) the element.
  */

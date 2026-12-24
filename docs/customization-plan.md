@@ -1,5 +1,8 @@
 # Customizable slides: how it works
 
+> The plan the slide editor was built from. The old lesson page it mentions (`/presentationv2`, `/api/slidesv2`) has
+> since been removed: it's in the repo's history, before the commit "Leftovers out".
+
 Hand-made slides, built in an editor, with the AI as a fallback. The lesson
 page is **`/presentation`** (the home page's Start button). The old page,
 `/presentationv2`, stays in the code as a backup behind the "Classic version"

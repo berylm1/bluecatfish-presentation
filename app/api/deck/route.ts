@@ -8,7 +8,7 @@ import { publicProfile } from '@/lib/canvas/lessonProfiles';
 export const dynamic = 'force-dynamic';
 
 // Public: GET ?lesson= → the published (live) deck; with none, the AI-made
-// canvas deck; with neither, null (the presentation then uses the old AI lesson).
+// canvas deck; with neither, null (the lesson page says it isn't published yet).
 export async function GET(req: Request) {
   const limited = await rateLimit(req, 'deck');
   if (limited) return limited;

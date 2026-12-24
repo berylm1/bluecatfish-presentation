@@ -1,10 +1,9 @@
 import type { Deck, Slide, SlideElement } from './types';
 import { fingerprint, sayBasis } from './aiFields';
 
-// Turns the current AI lesson (the /api/slidesv2 sections that /presentationv2
-// plays) into canvas slides. Until AI decks are generated in the canvas format
-// (step 5), this is the "AI deck": what the presentation plays when nothing is
-// published, and what "Start from AI" copies into the editor.
+// Turns a lesson version from before the slide editor (the first two formats, some still kept in Redis) into slides:
+// what "Start from AI" in the editor copies into the draft. (The page that played them, /presentationv2, and what
+// wrote them, /api/slidesv2, are in the repo's history: before the commit that says "Leftovers out".)
 
 type LegacyStep = Record<string, any> & { type: string };
 type LegacySection = { title: string; steps: LegacyStep[]; image?: string; imageDescription?: string; recap?: string };
@@ -111,12 +110,4 @@ export function deckFromAnyVersion(raw: unknown, lessonId: string, title: string
     steps: [{ type: 'overview', bullets: s.bullets, narration: spokenFrom(s) }],
   }));
   return deckFromLegacy(sections, lessonId, title);
-}
-
-/** The AI lesson as a canvas deck (from the Redis cache; generated first if needed, which can take minutes). */
-export async function loadLegacyDeck(lessonId: string, title: string): Promise<Deck> {
-  const res = await fetch('/api/slidesv2', { method: 'POST' });
-  const data = await res.json();
-  if (data.error || !Array.isArray(data.sections)) throw new Error(data.error || 'The AI lesson could not be loaded');
-  return deckFromLegacy(data.sections, lessonId, title);
 }

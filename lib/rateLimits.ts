@@ -47,8 +47,6 @@ export const LIMITS = {
   // Starting the study (a new row each time): a household or a dorm shares an address, a script doesn't get far
   studyJoin: { perSession: 5, perAddress: 30, windowSec: 3600, perDay: 1000, label: 'new study sign-ups' },
   slides: { perSession: 15, perAddress: 300, windowSec: 60, perDay: 5000, label: 'slide lookups' },
-  // Making the whole /presentationv2 lesson (only when it isn't cached yet): many paid calls
-  lesson: { perSession: 2, perAddress: 4, windowSec: 3600, perDay: 20, label: 'lesson builds' },
   cues: { perSession: 10, perAddress: 300, windowSec: 60, label: 'requests' },
   // The editor's ✨ helper (/api/editor/assistant): limited for editors too (editorsToo), per editor
   assistant: { perSession: 12, perAddress: 30, windowSec: 60, perDay: 600, label: 'helper questions' },

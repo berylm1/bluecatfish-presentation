@@ -23,7 +23,6 @@ The site is one Next.js app on Vercel; lessons live in Redis (fast copy) and Sup
 | Supabase (Postgres + storage) | Lasting copy of lessons and their history, learner events, study data, knowledge bases (searchable text and pictures), slide audio and pictures | `SUPABASE_URL`, keys; `supabase/migrations/` |
 | OpenAI | Chat models for narration, answers, classmates, checks; `text-embedding-3-small` for search; `gpt-4o-mini-tts` for voices | `OPENAI_API_KEY`; models in `lib/canvas/ai.ts` |
 | Wikimedia Commons, Openverse | Free, credited pictures for lessons | `lib/canvas/openPictures.ts` |
-| Railway (optional) | A small Python service that renders Manim animations | `railway/`, `MANIM_RENDER_URL` |
 | GitHub Actions | Type check, lint and unit tests on every pull request; a whole-lesson run on each preview | `.github/workflows/` |
 
 Editors sign in with a password from `EDITOR_PASSWORDS`; that gate is in `lib/editorAuth.ts` and `proxy.ts`.
@@ -41,7 +40,7 @@ Most work happens in four folders: `app/` (pages and API routes), `components/` 
 | `app/api/` | Server routes. `app/api/editor/*` are editor-only; the rest serve the lesson page |
 | `app/unlock/`, `app/login/` | The editor password page and Supabase sign-in |
 | `app/sources/`, `app/lessonReview/`, `app/lessonBackup/`, `app/instructor-view/` | A lesson's sources page and smaller admin pages |
-| `app/presentationv2/`, `app/textIngest/`, `app/imageIngest/` | The older lesson page and the original knowledge-base upload pages |
+| `app/textIngest/`, `app/imageIngest/` | The knowledge-base upload pages (text, pictures) |
 | `components/canvas/` | The lesson page's parts: slide canvas, class chat, hands-on activities, quiz, visuals, voice and camera hooks |
 | `components/editor/` | The editor's parts: canvas, slide list, inspector, Lesson panel, new-lesson wizard, slide import, learner stats, image library |
 | `components/study/` | The study flow and results views |
@@ -55,7 +54,7 @@ Most work happens in four folders: `app/` (pages and API routes), `components/` 
 | `tests/` | Unit tests (vitest) and a sample PowerPoint in `tests/fixtures/` |
 | `scripts/` | `lesson-run.mjs` plays published lessons end to end in a browser; `preview-check.mjs` checks a preview site |
 | `public/` | Pictures, avatars, badges, QR codes, the sample deck |
-| `railway/` | The optional Manim animation service (Python) |
+| `railway/` | A Python service that rendered animations for the first version of the lesson. The site no longer calls it |
 | `openclaw/` | A skill file describing Professor Marine for the OpenClaw agent gateway (optional) |
 | `docs/`, `DEPLOY_CHECKLIST.md`, `INTEGRATION.md` | Older notes. `docs/README-original.md` is the README from the first Blue Catfish version |
 
@@ -148,7 +147,7 @@ Every route is a `route.ts` under `app/api/`, and most start with a comment sayi
 | Learner data | `signals/events`, `signals/state`, `log-error` | Learner events, each learner's running state, errors from the browser |
 | Study | `study`, `study/results/*`, `instructor/overview` | Study sign-up and data, the researcher's results pages and checks |
 | Editor | `editor/*` (34 routes) | Saving, preparing and publishing decks; making lessons; pictures; checks; learner stats; locks and versions |
-| Setup and other | `health`, `embed`, `image-Ingest`, `auth/callback`, `animations`, `reanimate`, `slidesv2/*`, `chat` | A setup check (open `/api/health`), embeddings, picture upload, sign-in, Manim animations, the older v2 lesson, the OpenClaw chat bridge |
+| Setup and other | `health`, `embed`, `image-Ingest`, `auth/callback`, `chat` | A setup check (open `/api/health`), embeddings, picture upload, sign-in, the OpenClaw chat bridge |
 
 ## Settings, feature switches and Blue Catfish
 

@@ -128,8 +128,8 @@ const GO_TO = new RegExp(
   String.raw`(?:\s+(?:please|now|then|thanks|thank you))*\s*\??$`,
 );
 
-// Short acknowledgements, pre-recorded by /api/slidesv2/audio under these keys
-// so the reply plays instantly, before the deck moves.
+// Short acknowledgements, pre-recorded under these keys (/api/cues) so the reply
+// plays instantly, before the deck moves.
 export const COMMAND_ACK_TEXT = {
   cmd_nextSlide: 'Skipping ahead.',
   cmd_prevSlide: 'Going back.',
@@ -211,13 +211,6 @@ export interface SearchableSection {
   quiz?: { question: string; explanation: string }[];
 }
 
-export interface SlideDoc {
-  section: number;
-  step: number;
-  title: string;
-  text: string;
-}
-
 export type DeckTarget = { section: number; step: number };
 
 const STOP = new Set(
@@ -237,48 +230,6 @@ export function tokens(text: string): string[] {
     .filter((w) => !STOP.has(w) && (w.length > 2 || /\d/.test(w)))
     .map(stem)
     .filter(Boolean);
-}
-
-// A few everyday words a young learner might use for what the slides call something else.
-const SYNONYMS: Record<string, string[]> = {
-  eat: ['food', 'nutrition', 'diet', 'cook', 'recipe', 'meal', 'dinner', 'menu', 'seafood'],
-  food: ['eat', 'nutrition', 'diet', 'cook', 'meal', 'dinner'],
-  cook: ['eat', 'recipe', 'food', 'dinner'],
-  help: ['action', 'fish', 'harvest', 'catch', 'volunteer'],
-  stop: ['control', 'manage', 'harvest', 'remove'],
-  invasive: ['invader', 'invasion', 'spread', 'introduc'],
-  problem: ['impact', 'threat', 'harm', 'damage'],
-  harm: ['impact', 'threat', 'damage', 'prey'],
-  size: ['big', 'weigh', 'pound', 'length', 'grow'],
-  big: ['size', 'weigh', 'pound', 'grow', 'large'],
-  catch: ['fish', 'harvest', 'angler', 'commercial'],
-};
-
-/** Flattens every slide into searchable text. Step -1 means "the section in general". */
-export function buildSlideDocs(sections: SearchableSection[]): SlideDoc[] {
-  const docs: SlideDoc[] = [];
-  sections.forEach((sec, i) => {
-    sec.steps.forEach((step, s) => {
-      const parts: string[] = [];
-      for (const key of ['heading', 'leftTitle', 'rightTitle', 'text', 'narration', 'simple', 'context', 'value', 'label', 'question', 'answer', 'statement', 'feedback']) {
-        const v = step[key];
-        if (typeof v === 'string') parts.push(v);
-      }
-      for (const list of [step.bullets, step.left, step.right]) {
-        if (Array.isArray(list)) parts.push(...(list as unknown[]).filter((b): b is string => typeof b === 'string'));
-      }
-      if (Array.isArray(step.options)) parts.push(...(step.options as unknown[]).filter((o): o is string => typeof o === 'string'));
-      if (Array.isArray(step.stats)) {
-        for (const st of step.stats as { value?: string; label?: string }[]) parts.push(`${st.value ?? ''} ${st.label ?? ''}`);
-      }
-      docs.push({ section: i, step: s, title: sec.title, text: parts.join(' ') });
-    });
-    const extra = [sec.recap, sec.remediation, ...(sec.quiz ?? []).flatMap((q) => [q.question, q.explanation])]
-      .filter(Boolean)
-      .join(' ');
-    if (extra) docs.push({ section: i, step: -1, title: sec.title, text: extra });
-  });
-  return docs;
 }
 
 const ORDINALS: Record<string, number> = {
@@ -311,51 +262,4 @@ export function findByPosition(query: string, sections: SearchableSection[]): De
     if (n) return { section: -1, step: n - 1 };   // -1 = current section, resolved by the caller
   }
   return null;
-}
-
-/**
- * Keyword search over the slides. Title hits count double; the best single
- * slide wins. Returns null when too little of the query is covered, so the
- * caller can fall back to semantic search or say it isn't in the lesson.
- */
-export function findInPresentation(
-  query: string,
-  sections: SearchableSection[],
-  docs: SlideDoc[] = buildSlideDocs(sections),
-): (DeckTarget & { confident: boolean }) | null {
-  const pos = findByPosition(query, sections);
-  if (pos) return { ...pos, confident: true };
-
-  const qTokens = [...new Set(tokens(query))];
-  if (qTokens.length === 0) return null;
-
-  let best: { doc: SlideDoc; score: number; covered: number } | null = null;
-  for (const doc of docs) {
-    const body = new Set(tokens(doc.text));
-    const title = new Set(tokens(doc.title));
-    let score = 0;
-    let covered = 0;
-    for (const t of qTokens) {
-      const syn = SYNONYMS[t] ?? [];
-      const hit = (set: Set<string>) =>
-        set.has(t) || syn.some((w) => set.has(stem(w))) ||
-        // prefix match catches "invas" vs "invader" without a real stemmer
-        (t.length >= 5 && [...set].some((w) => w.length >= 5 && (w.startsWith(t) || t.startsWith(w))));
-      const inTitle = hit(title);
-      const inBody = hit(body);
-      if (inTitle || inBody) covered++;
-      score += (inTitle ? 2 : 0) + (inBody ? 1 : 0);
-    }
-    // Prefer the specific slide over the section-level extras on a tie
-    if (doc.step === -1) score -= 0.25;
-    if (!best || score > best.score) best = { doc, score, covered };
-  }
-
-  if (!best || best.covered === 0) return null;
-  const coverage = best.covered / qTokens.length;
-  return {
-    section: best.doc.section,
-    step: Math.max(0, best.doc.step),
-    confident: coverage >= 0.5,
-  };
 }

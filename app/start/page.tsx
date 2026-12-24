@@ -165,10 +165,6 @@ export default function Start() {
               <button onClick={() => setStep('start')} className="mt-5 text-sm text-slate-400 hover:text-white underline">{t('Back')}</button>
             </div>
           )}
-          {/* The classic version, hidden for now (the study's lesson is the canvas one):
-          <Link href="/presentationv2" className="mt-6 text-sm text-slate-400 hover:text-white underline">
-            Classic version (full AI lesson)
-          </Link> */}
         </div>
       </div>
       {/* For the editors (Kai, Beryl, Dr. Cao): the editor asks for the password (lib/editorAuth.ts), and

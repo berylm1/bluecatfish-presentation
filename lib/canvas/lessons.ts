@@ -4,9 +4,6 @@ export interface LessonInfo { id: string; title: string }
 /** The lesson the home page's Start button plays. */
 export const DEFAULT_LESSON: LessonInfo = { id: 'blue-catfish', title: 'Blue Catfish' };
 
-/** Lessons with an AI lesson to fall back on (AI decks for new lessons come in step 5). */
-export const HAS_AI_LESSON = new Set([DEFAULT_LESSON.id]);
-
 /**
  * A new lesson's id, from its name: lowercase words joined by dashes, not one already taken. Never one the site keeps
  * for the blue catfish lesson's own family (blue-catfish…, its study copies) or the sample: a lesson called

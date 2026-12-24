@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, type MutableRefObject } from 'react';
-import type { MicLevel } from '@/components/hooks/useVoiceInput';
+import type { MicLevel } from './useListener';
 
 /** Small live mic level bar with the barge-in threshold marked (reads a ref, so it never re-renders the page). */
 export default function MicMeter({ levelRef, listening }: { levelRef: MutableRefObject<MicLevel>; listening: boolean }) {

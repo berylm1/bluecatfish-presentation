@@ -23,8 +23,6 @@ const ENV_VARS = [
   'NEXT_PUBLIC_SUPABASE_ANON_KEY',
   'OPENAI_API_KEY',
   'REDIS_URL',
-  'MANIM_RENDER_URL',
-  'MANIM_RENDER_TOKEN',
   'OPENCLAW_GATEWAY_URL',
   'OPENCLAW_GATEWAY_TOKEN',
 ];
@@ -57,8 +55,6 @@ async function run(fn: () => Promise<Check>): Promise<Check> {
     return { ok: false, detail: e instanceof Error ? e.message : String(e) };
   }
 }
-
-const OPTIONAL = ['manim'];
 
 export async function GET(req: NextRequest) {
   const limited = await rateLimit(req, 'health');
@@ -94,7 +90,6 @@ export async function GET(req: NextRequest) {
     anonKey,
     openai,
     redis,
-    manim,
   ] = await Promise.all([
     run(async () => {
       if (!admin) return needAdmin;
@@ -132,13 +127,6 @@ export async function GET(req: NextRequest) {
       const ok = await checkRedisHealth();
       return { ok, detail: ok ? 'connected' : 'could not connect' };
     }),
-    run(async () => {
-      const raw = process.env.MANIM_RENDER_URL;
-      if (!raw) return { ok: false, detail: 'MANIM_RENDER_URL not set: no animations' };
-      const base = raw.startsWith('http') ? raw : `https://${raw}`;
-      const r = await fetch(`${base.replace(/\/$/, '')}/health`);
-      return { ok: r.ok, detail: r.ok ? 'render service is up' : `health check failed (HTTP ${r.status})` };
-    }),
   ]);
 
   const supabaseProject: Check =
@@ -171,11 +159,9 @@ export async function GET(req: NextRequest) {
     canvasDecks,
     openai,
     redis,
-    manim,
   };
 
-  // (not counted: what the site does without; the animation server isn't in use)
-  const ok = Object.entries(checks).every(([k, c]) => c.ok || OPTIONAL.includes(k));
+  const ok = Object.values(checks).every((c) => c.ok);
   if (!editor) return NextResponse.json({ ok, details: 'Unlock the editor (/unlock) to see the details.' }, { headers: { 'Cache-Control': 'no-store' } });
   return NextResponse.json(
     {

@@ -77,7 +77,7 @@ import { atLeast, ConfusionMeter, questionSignal, SIGNALS, snapshotPoints, type 
  * the old AI lesson converted (Blue Catfish only).
  * The learner can interrupt, ask questions, say they're lost (variant slides),
  * and with the camera on the professor notices confusion, looking away and a
- * raised hand. Learner events go to the same tables as /presentationv2.
+ * raised hand.
  */
 
 export default function CanvasPresentation() {
