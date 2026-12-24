@@ -55,9 +55,7 @@ Most work happens in four folders: `app/` (pages and API routes), `components/` 
 | `tests/` | Unit tests (vitest) and a sample PowerPoint in `tests/fixtures/` |
 | `scripts/` | `lesson-run.mjs` plays published lessons end to end in a browser; `preview-check.mjs` checks a preview site |
 | `public/` | Pictures, avatars, badges, QR codes, the sample deck |
-| `railway/` | A Python service that rendered animations for the first version of the lesson. The site no longer calls it |
-| `openclaw/` | A skill file describing Professor Marine for the OpenClaw agent gateway (optional) |
-| `docs/`, `DEPLOY_CHECKLIST.md`, `INTEGRATION.md` | Older notes. `docs/README-original.md` is the README from the first Blue Catfish version |
+| `docs/`, `DEPLOY_CHECKLIST.md` | Older notes. `docs/README-original.md` is the README from the first Blue Catfish version |
 
 ## How a lesson works
 
@@ -162,7 +160,7 @@ Save runs the fill-the-gaps pass (see How a lesson works) and shows how much is 
 
 ## API routes
 
-Every route is a `route.ts` under `app/api/`, and most start with a comment saying what it takes and returns. The editor-only routes are listed in `PROTECTED_APIS` in `lib/editorAuth.ts`: everything under `editor/` and `study/results/`, plus `image-Ingest`, `embed`, `instructor` and `chat`. The rest are public, and the ones that call the AI are rate-limited (`lib/rateLimits.ts`).
+Every route is a `route.ts` under `app/api/`, and most start with a comment saying what it takes and returns. The editor-only routes are listed in `PROTECTED_APIS` in `lib/editorAuth.ts`: everything under `editor/` and `study/results/`, plus `image-Ingest`, `embed` and `instructor`. The rest are public, and the ones that call the AI are rate-limited (`lib/rateLimits.ts`).
 
 | Area | Routes | What they do |
 | --- | --- | --- |
@@ -172,7 +170,7 @@ Every route is a `route.ts` under `app/api/`, and most start with a comment sayi
 | Learner data | `signals/events`, `signals/state`, `log-error` | Learner events, each learner's running state, errors from the browser |
 | Study | `study`, `study/results/*`, `instructor/overview` | Study sign-up and data, the researcher's results pages and checks |
 | Editor | `editor/*` (34 routes) | Saving, preparing and publishing decks; making lessons; pictures; checks; learner stats; locks and versions |
-| Setup and other | `health`, `embed`, `image-Ingest`, `auth/callback`, `chat` | A setup check (open `/api/health`), embeddings, picture upload, sign-in, the OpenClaw chat bridge |
+| Setup and other | `health`, `embed`, `image-Ingest`, `auth/callback` | A setup check (open `/api/health`), embeddings, picture upload, sign-in |
 
 ## Settings, feature switches and Blue Catfish
 

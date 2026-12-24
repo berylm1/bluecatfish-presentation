@@ -21,7 +21,6 @@ export const PROTECTED_APIS = [
   '/api/image-Ingest',  // /imageIngest uploads
   '/api/embed',         // /textIngest adds to the knowledge base
   '/api/instructor',    // learner data for /instructor-view (was readable by anyone)
-  '/api/chat',          // relay to the OpenClaw agent; no page uses it now, and it was open to anyone
   '/api/study/results', // the study's answers (/studyResults); /api/study itself is open (people taking part)
 ];
 // Open even under /api/editor: the unlock endpoint itself

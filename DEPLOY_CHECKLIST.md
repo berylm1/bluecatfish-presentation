@@ -34,7 +34,6 @@ Production needs these set (they exist in Vercel if the site is currently servin
 - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (server-side: lessons, audio, pictures)
 - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (middleware auth)
 - `OPENAI_API_KEY` (embeddings until Phase 4)
-- `OPENCLAW_GATEWAY_URL`, `OPENCLAW_GATEWAY_TOKEN` (tutor LLM → Minisforum bridge)
 - `REDIS_URL` (slides cache; optional — cache degrades gracefully if unreachable)
 
 ### 3. Post-deploy verification checklist
@@ -63,6 +62,3 @@ cp .env.example .env.local   # fill real values (ask repo owner)
 npm install
 npm run dev                  # http://localhost:3000
 ```
-
-Voice interruption needs the OpenClaw bluecatfish agent locally (see INTEGRATION.md)
-or `OPENCLAW_GATEWAY_URL` pointed at the homelab bridge.

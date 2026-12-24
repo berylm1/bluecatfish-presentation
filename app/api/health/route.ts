@@ -23,8 +23,6 @@ const ENV_VARS = [
   'NEXT_PUBLIC_SUPABASE_ANON_KEY',
   'OPENAI_API_KEY',
   'REDIS_URL',
-  'OPENCLAW_GATEWAY_URL',
-  'OPENCLAW_GATEWAY_TOKEN',
 ];
 
 // "https://abcd.supabase.co" → "abcd" (the project id; not a secret)
