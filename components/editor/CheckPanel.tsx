@@ -196,7 +196,7 @@ function CheckPanel({ deck, slideIndex, lessonTitle, active, runSignal = 0, desc
           if (!res.ok || !d.description) throw new Error(d.error || `failed (${res.status})`);
           out.push({ slideId: p.slideId, elId: p.elId, helper: p.helper, src: p.src, alt: d.description });
         } catch (e) {
-          failedWhy.push(`Slide ${p.slideIndex + 1}${p.helper ? ' (helper)' : ''}: ${e instanceof Error ? e.message : String(e)}`);
+          failedWhy.push(`Slide ${p.slideIndex + 1}${p.helper ? ' (extra help)' : ''}: ${e instanceof Error ? e.message : String(e)}`);
         }
         setDescribing((x) => x && { ...x, done: x.done + 1 });
       }
@@ -312,8 +312,8 @@ function CheckPanel({ deck, slideIndex, lessonTitle, active, runSignal = 0, desc
           {result.claims.length === 0
             ? 'No facts to check on this slide.'
             : openCounts.filter(([, n]) => n).map(([v, n]) => `${VERDICT[v].icon} ${n}`).join('   ') || '✓ All marked fine'}
-          {fineCount > 0 && <span className="text-slate-400"> · {fineCount} marked fine</span>}
-          {result.claims.length > 0 && <span className="text-slate-400"> · from {result.excerpts} excerpt{result.excerpts === 1 ? '' : 's'}</span>}
+          {fineCount > 0 && <span className="text-slate-500"> · {fineCount} marked fine</span>}
+          {result.claims.length > 0 && <span className="text-slate-500"> · from {result.excerpts} excerpt{result.excerpts === 1 ? '' : 's'}</span>}
         </p>
       )}
       <ul className="flex flex-col gap-2">

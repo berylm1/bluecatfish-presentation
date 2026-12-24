@@ -10,13 +10,15 @@ import Card from './Card';
 import GrowText from './GrowText';
 import { hint, small } from './ui';
 
-// The side panel's "This slide": what to look at on it, its topic's introduction, and its class questions; or, on the
+// The side panel's "Intro & questions": what to look at on it, its topic's introduction, and its class questions; or, on the
 // cover, what the cover is. (Its topic and background are quick settings: the row above the slide, BoxRow.tsx.)
 
-export function SlideInspector({ slide, update, warnings, topicStart, bank, bankPending, slides, onBank, onGrowMedia }: {
+export function SlideInspector({ slide, update, warnings, topicStart, introOn, bank, bankPending, slides, onBank, onGrowMedia }: {
   slide: Slide;
   /** The first slide of its topic: it has the topic's introduction */
   topicStart?: boolean;
+  /** The slide its topic starts on (1 = the first), when it isn't this one */
+  introOn?: number;
   update: (patch: Partial<Slide>) => void;
   warnings: Warning[];
   /** The question bank, the topics it still has to write (on save), and a change to it */
@@ -59,6 +61,7 @@ export function SlideInspector({ slide, update, warnings, topicStart, bank, bank
           </div>
         </Card>
       )}
+      {!topicStart && !!introOn && <p className="px-1 text-sm text-slate-700" data-intro-on>This topic’s introduction is on slide {introOn}, where the topic starts.</p>}
       {onBank && (
         <Card tone="shows" icon="raised-hand" title="Class questions" data-card="bank">
           <BankSection bank={bank} topic={slide.topic?.trim() ?? ''} pending={bankPending ?? []} onBank={onBank} slides={slides} />
@@ -110,11 +113,11 @@ function BankSection({ bank, topic, pending, onBank, slides = [] }: {
       </label>
       {!off && (
         <>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-slate-600 mt-1">
             The classmates ask these, and a learner who asks something close gets the answer slide at once. Written by the AI when you save
             ({total} in the lesson{pending.length ? `; ${pending.length} topic${pending.length === 1 ? '' : 's'} still to write` : ''}).
           </p>
-          {!topic ? <p className="text-xs text-slate-500 mt-1">This slide has no topic yet.</p> : (
+          {!topic ? <p className="text-xs text-slate-600 mt-1">This slide has no topic yet.</p> : (
             <details className="mt-1.5 rounded-md border border-slate-200" open={mine.length > 0 && mine.length <= 3}>
               <summary className="cursor-pointer px-2 py-1.5 text-xs font-semibold text-slate-700">
                 “{topic}”: {mine.length ? `${mine.length} question${mine.length === 1 ? '' : 's'}` : pending.includes(topic) ? 'written when you save' : 'none'}
@@ -128,11 +131,11 @@ function BankSection({ bank, topic, pending, onBank, slides = [] }: {
                         <span className="shrink-0 w-5 h-5 rounded-full text-white text-xs font-bold flex items-center justify-center" style={{ background: c.color }} title={`${c.name} asks it`}>{c.name[0]}</span>
                         <input className="flex-1 min-w-0 px-1.5 py-1 rounded border border-slate-200 text-xs" value={q.q} maxLength={200} aria-label="The question"
                           onChange={(e) => edit(q.id, (x) => ({ ...x, q: e.target.value, byAI: undefined }))} />
-                        <button className="shrink-0 text-slate-400 hover:text-red-600" title="Take this question out" aria-label="Take this question out"
+                        <button className="shrink-0 w-6 h-6 rounded text-slate-600 hover:bg-red-50 hover:text-red-700" title="Take this question out" aria-label="Take this question out"
                           onClick={() => edit(q.id, () => null)}>✕</button>
                       </div>
                       {topicSlides.length > 0 && (
-                        <label className="flex items-center gap-1.5 text-slate-500" title="The classmate asks it while this slide is up (or later in the topic)">
+                        <label className="flex items-center gap-1.5 text-slate-600" title="The classmate asks it while this slide is up (or later in the topic)">
                           Asked on
                           <select className="px-1 py-0.5 rounded border border-slate-200 text-xs" value={q.anchor ?? ''} aria-label="The slide it's asked on"
                             onChange={(e) => edit(q.id, (x) => ({ ...x, anchor: e.target.value || undefined }))}>
@@ -142,9 +145,9 @@ function BankSection({ bank, topic, pending, onBank, slides = [] }: {
                         </label>
                       )}
                       <details>
-                        <summary className="cursor-pointer text-slate-500">Answer slide {q.byAI ? '(AI)' : ''}</summary>
+                        <summary className="cursor-pointer text-slate-600">Answer slide {q.byAI ? '(AI)' : ''}</summary>
                         <div className="mt-1 rounded border border-slate-200 overflow-hidden pointer-events-none"><SlideCanvas slide={q.slide} width="100%" /></div>
-                        <p className="mt-1 text-slate-500">{q.slide.elements.map((e) => e.say?.trim()).filter(Boolean).join(' ')}</p>
+                        <p className="mt-1 text-slate-600">{q.slide.elements.map((e) => e.say?.trim()).filter(Boolean).join(' ')}</p>
                       </details>
                     </li>
                   );

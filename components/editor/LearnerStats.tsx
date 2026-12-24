@@ -22,7 +22,7 @@ function QuizIdeasRow({ data, slides, onGo }: { data: QuizIdeasData; slides: { i
   return (
     <div className="mt-1.5 pt-1.5 border-t border-slate-100" data-quiz-ideas>
       <span className="font-semibold text-slate-900">The quiz, {data.by === 'ideas' ? 'idea by idea' : 'topic by topic'}</span>
-      <span className="text-slate-400"> · what learners still got wrong at the end, weakest first ({data.answers} answers)</span>
+      <span className="text-slate-500"> · what learners still got wrong at the end, weakest first ({data.answers} answers)</span>
       {data.error && <p className="text-red-600">{data.error}</p>}
       {off}
       <ul className="mt-1 flex flex-col">
@@ -121,7 +121,7 @@ function MeterRow({ m, elements }: { m: NonNullable<SlideStats['meter']>; elemen
   return (
     <div className="mt-1.5 pt-1.5 border-t border-slate-100" data-meter-row>
       <span className="font-semibold text-slate-900">🧭 Where learners got stuck</span>
-      <span className="text-slate-400" title="The confusion meter's points: “I’m lost” 3, “simpler please” 2, a hands-on mistake 1… averaged over the learners"> · confusion points, average of {m.learners} · whole slide <b className="text-slate-700">{m.avgPoints}</b></span>
+      <span className="text-slate-500" title="The confusion meter's points: “I’m lost” 3, “simpler please” 2, a hands-on mistake 1… averaged over the learners"> · confusion points, average of {m.learners} · whole slide <b className="text-slate-700">{m.avgPoints}</b></span>
       {m.boxes.length ? (
         <ul className="mt-1 flex flex-col gap-0.5">
           {m.boxes.map((b) => (
@@ -161,7 +161,7 @@ function HandsOnOverview({ all, slides, current, onGo }: {
   return (
     <div className="mt-1.5 pt-1.5 border-t border-slate-100" data-handson-overview>
       <span className="font-semibold text-slate-900">Hands-on boxes in this lesson</span>
-      <span className="text-slate-400"> · most skipped or needing help first</span>
+      <span className="text-slate-500"> · most skipped or needing help first</span>
       <ul className="mt-1 flex flex-col">
         {boxes.slice(0, 6).map(({ i, s, h }) => {
           const pct = Math.round(trouble(h) * 100);
@@ -195,7 +195,7 @@ function TimeOverview({ all, slides, current, onGo }: { all: Record<string, Slid
   return (
     <div className="mt-1.5 pt-1.5 border-t border-slate-100" data-time-overview>
       <span className="font-semibold text-slate-900">Time on each slide</span>
-      <span className="text-slate-400"> · average seconds · about {Math.round(total / 60)} min for the whole lesson</span>
+      <span className="text-slate-500"> · average seconds · about {Math.round(total / 60)} min for the whole lesson</span>
       <div className="mt-1 flex items-end gap-0.5 h-12" role="list">
         {slides.map((s, i) => {
           const t = times[i];
@@ -207,7 +207,7 @@ function TimeOverview({ all, slides, current, onGo }: { all: Record<string, Slid
           );
         })}
       </div>
-      <div className="flex justify-between text-slate-400"><span>slide 1</span><span>slide {slides.length}</span></div>
+      <div className="flex justify-between text-slate-500"><span>slide 1</span><span>slide {slides.length}</span></div>
     </div>
   );
 }
@@ -248,7 +248,7 @@ function AskedRow({ asked, slides, current, onGo, onFix, onDismiss, fixing }: {
   return (
     <div className="mt-1.5 pt-1.5 border-t border-slate-100" data-asked>
       <span className="font-semibold text-slate-900">What learners asked</span>
-      <span className="text-slate-400"> · questions {asked.min} or more different learners asked, in their own words</span>
+      <span className="text-slate-500"> · questions {asked.min} or more different learners asked, in their own words</span>
       {asked.error && <p className="text-red-600">{asked.error}</p>}
       {!asked.error && !here.length && <p className="text-slate-500">Nothing on this slide yet.</p>}
       <ul className="mt-1 flex flex-col gap-1.5">
@@ -302,7 +302,7 @@ export function SlideStatsPanel({ stats, days, onClose, all, slides, current, on
       <div className="flex items-center gap-3 mb-1">
         <span className="font-semibold text-slate-900 mr-auto">Learners on this slide · last {days} days</span>
         {all && slides && <button className="underline text-slate-700 hover:text-slate-950" onClick={() => downloadCsv(all, slides, days)} data-stats-csv title="Every slide’s numbers as a file that opens in Excel, Numbers or Google Sheets">Download as a spreadsheet</button>}
-        <button className="text-slate-400 hover:text-slate-700" onClick={onClose} aria-label="Hide learner data">✕</button>
+        <button className="text-slate-500 hover:text-slate-700" onClick={onClose} aria-label="Hide learner data">✕</button>
       </div>
       {!stats || stats.learners === 0 ? (
         <p className="text-slate-500">No learner data for this slide yet. (A slide gets data once it&apos;s published and played.)</p>
@@ -310,7 +310,7 @@ export function SlideStatsPanel({ stats, days, onClose, all, slides, current, on
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           <span className="whitespace-nowrap">
             <b>{stats.struggled}</b> of <b>{stats.learners}</b> struggled ({Math.round(stats.share * 100)}%)
-            {stats.learners < MIN_LEARNERS && <span className="text-slate-400"> · too few to judge</span>}
+            {stats.learners < MIN_LEARNERS && <span className="text-slate-500"> · too few to judge</span>}
           </span>
           {row('😕 puzzled face', stats.puzzledFace, 'The camera saw a puzzled look')}
           {row('“I’m lost”', stats.lostClicks)}

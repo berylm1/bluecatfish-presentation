@@ -273,7 +273,7 @@ export async function exportDeckPdf(deck: Deck, opts: PdfOptions = DEFAULT_PDF, 
       items.forEach(part);
       if (helper.length) {
         room(40);
-        lines(`Slide ${i + 1} · helper (when a learner is lost)`, 9, 'italic', [100, 116, 139]);
+        lines(`Slide ${i + 1} · extra help (when a learner is lost)`, 9, 'italic', [100, 116, 139]);
         helper.forEach(part);
       }
       y += 4;
@@ -286,7 +286,7 @@ export async function exportDeckPdf(deck: Deck, opts: PdfOptions = DEFAULT_PDF, 
       // Its helper (what a learner who is lost sees instead), right after it
       const helper = opts.helpers && slide.helper && !slide.helper.off && slide.helper.elements.length
         ? { id: `${slide.id}~helper`, background: slide.background, elements: slide.helper.elements } : null;
-      if (helper) await page(helper, `Slide ${i + 1}  ·  helper: shown when a learner is lost`, pdfItems({ ...deck, slides: [helper] }, 0), false);
+      if (helper) await page(helper, `Slide ${i + 1}  ·  extra help: shown when a learner is lost`, pdfItems({ ...deck, slides: [helper] }, 0), false);
     }
   }
   // the deck's end-of-lesson recap, on its own page (a script: not in the handout)

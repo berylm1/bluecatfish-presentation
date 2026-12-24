@@ -24,7 +24,7 @@ const lbl = 'block text-sm font-medium text-slate-700 mt-4 mb-1';
 const hint = 'text-xs text-slate-500 mt-1';
 const primary = 'px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-700 text-white text-sm font-semibold disabled:opacity-50';
 const secondary = 'px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-sm';
-const tiny = 'px-1.5 text-slate-400 hover:text-slate-800 disabled:opacity-30';
+const tiny = 'px-1.5 text-slate-500 hover:text-slate-800 disabled:opacity-30';
 
 // The general groups under the two age boxes (any other range: type it in the boxes)
 const AGE_GROUPS: [string, string][] = [['AI picks', ''], ['Young children (5 to 7)', '5-7'], ['Children (8 to 12)', '8-12'], ['Teens (13 to 17)', '13-17'], ['Adults (18+)', '18-99'], ['Everyone', '6-99']];
@@ -195,7 +195,7 @@ export default function NewLessonWizard({ onClose, onCreated, onBlank }: {
             <p className="text-xs font-bold uppercase tracking-wider text-slate-900">New lesson · {{ what: '1 of 3: what to teach', who: '2 of 3: who it’s for', outline: '3 of 3: the outline', making: 'making it', slides: 'from your slides' }[step]}</p>
             <h2 className="text-xl font-bold mt-1">{{ what: 'What do you want to teach?', who: 'Who is it for?', outline: outline?.title || 'The outline', making: 'Making the lesson', slides: 'Start from your slides' }[step]}</h2>
           </div>
-          {step !== 'making' && <button className="text-slate-400 hover:text-slate-800 text-xl" aria-label="Close" onClick={onClose}>✕</button>}
+          {step !== 'making' && <button className="text-slate-500 hover:text-slate-800 text-xl" aria-label="Close" onClick={onClose}>✕</button>}
         </div>
 
         {step === 'what' && (
@@ -320,7 +320,7 @@ export default function NewLessonWizard({ onClose, onCreated, onBlank }: {
               {outline.sections.map((sec, i) => (
                 <li key={i} className="rounded-lg border border-slate-200 p-2.5" data-outline-section>
                   <div className="flex gap-1 items-center">
-                    <span className="text-xs font-bold text-slate-400 w-5">{i + 1}</span>
+                    <span className="text-xs font-bold text-slate-500 w-5">{i + 1}</span>
                     <input className={`${box} font-semibold`} value={sec.title} maxLength={80}
                       onChange={(e) => set('sections', outline.sections.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
                     <button className={tiny} title="Up" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
@@ -338,7 +338,7 @@ export default function NewLessonWizard({ onClose, onCreated, onBlank }: {
             <label className="mt-5 flex items-start gap-2 text-sm text-slate-700" data-free-pictures-choice>
               <input type="checkbox" className="mt-0.5" checked={freePictures} onChange={(e) => setFreePictures(e.target.checked)} />
               <span>Find free pictures for it
-                <span className="block text-xs text-slate-400">From Wikimedia Commons and Openverse, free to use with credit (shown on the slide and the sources page). The AI looks at each one and leaves out any that don’t fit or aren’t right for children. You can change them afterwards.</span>
+                <span className="block text-xs text-slate-500">From Wikimedia Commons and Openverse, free to use with credit (shown on the slide and the sources page). The AI looks at each one and leaves out any that don’t fit or aren’t right for children. You can change them afterwards.</span>
               </span>
             </label>
 
@@ -358,7 +358,7 @@ export default function NewLessonWizard({ onClose, onCreated, onBlank }: {
           <div className="py-8 flex flex-col items-center gap-4 text-center">
             <div className="w-10 h-10 rounded-full border-4 border-slate-300 border-t-slate-900 animate-spin" aria-hidden />
             <p className="text-sm text-slate-600 max-w-md">{busy}</p>
-            <p className="text-xs text-slate-400">Keep this tab open. The editor opens the lesson when it’s ready.</p>
+            <p className="text-xs text-slate-500">Keep this tab open. The editor opens the lesson when it’s ready.</p>
           </div>
         )}
 

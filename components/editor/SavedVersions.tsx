@@ -50,7 +50,7 @@ export default function SavedVersions({ lessonId, slideNumber, onReplace, onCopy
             <h2 id="saved-title" className="font-bold text-lg">Saved versions</h2>
             <p className="text-sm text-slate-600">Every publish is saved under the name you gave it. Open one to copy a slide from it, or to go back to it. Undo works until you save.</p>
           </div>
-          <button className="text-slate-400 hover:text-slate-700 text-lg" onClick={onClose} aria-label="Close">✕</button>
+          <button className="text-slate-500 hover:text-slate-700 text-lg" onClick={onClose} aria-label="Close">✕</button>
         </div>
         <div className="overflow-y-auto p-2">
           {error ? <p className="p-4 text-sm text-red-700">{error}</p>
@@ -63,7 +63,7 @@ export default function SavedVersions({ lessonId, slideNumber, onReplace, onCopy
                     <span className="font-semibold text-slate-900">{open?.v.slug === v.slug ? '▾' : '▸'} {v.name}</span>
                     <span className="block text-xs text-slate-500">{when(v.savedAt)}{v.by ? ` · ${v.by}` : ''} · {v.slides} slide{v.slides === 1 ? '' : 's'}</span>
                   </button>
-                  <button className="text-xs text-slate-400 hover:text-red-600" onClick={() => remove(v)} title="Delete this saved version">Delete</button>
+                  <button className="text-xs text-slate-500 hover:text-red-600" onClick={() => remove(v)} title="Delete this saved version">Delete</button>
                 </div>
                 {open?.v.slug === v.slug && (
                   <div className="border-t border-slate-200 p-3 bg-slate-50">

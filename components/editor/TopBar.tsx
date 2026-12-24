@@ -9,15 +9,20 @@ import { ghost, ghostIcon } from './ui';
 
 /*
  * The editor's top bar, about the whole lesson. On the left: which lesson, its settings (one menu of the six parts in
- * lessonParts.ts), undo. In the middle: the Ask box, the widest thing on it. On the right: what's left for the AI, save,
- * preview, publish, and the ⋯ menu. (Was: a button for each of the six settings, and the Ask box squeezed in the row below.)
+ * lessonParts.ts), undo. In the middle: the Ask box, the widest thing on it. On the right: the review (with the one count of
+ * what's left to look at), save, preview, publish, and the ⋯ menu. (Was: a button for each of the six settings, and the Ask box squeezed in the row below.)
  */
-export default function TopBar({ lessonId, lessons, onLesson, status, dirty, saving, saveState, canUndo, canRedo, onUndo, onRedo, onSave, onPreview, slideNumber, onPublish, part, onPart, ask, more }: {
+export default function TopBar({ lessonId, lessons, onLesson, status, dirty, saving, saveState, canUndo, canRedo, onUndo, onRedo, onSave, onPreview, slideNumber, onPublish, part, onPart, ask, more, reviewOpen, onReview, toReview }: {
   lessonId: string;
   lessons: LessonInfo[];
   /** Another lesson, or '__new' */
   onLesson: (id: string) => void;
+  /** The AI at work, or its problems (nothing the rest of the time) */
   status: ReactNode;
+  reviewOpen: boolean;
+  onReview: () => void;
+  /** How many things there are to look at before publishing: the only count there is */
+  toReview: number;
   dirty: boolean;
   saving: boolean;
   /** "Saved Dec 2 by …", "Unsaved changes…": on the Save button */
@@ -54,10 +59,14 @@ export default function TopBar({ lessonId, lessons, onLesson, status, dirty, sav
           </button>
         ))}
       </Menu>
-      <button data-help="undo" className={ghostIcon} onClick={onUndo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><Icon name="undo" size={18} /></button>
-      <button className={ghostIcon} onClick={onRedo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><Icon name="redo" size={18} /></button>
+      <button data-help="undo" className={ghostIcon} onClick={onUndo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><Icon name="undo" size={17} />Undo</button>
+      <button className={ghostIcon} onClick={onRedo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><Icon name="redo" size={17} />Redo</button>
       <div className="flex-1 min-w-0 flex justify-center px-2">{ask}</div>
       {status}
+      <button className={`${ghost} ${reviewOpen ? '!bg-white !text-slate-950' : ''}`} aria-pressed={reviewOpen} onClick={onReview} data-help="tab-check" aria-label={toReview ? `Review, ${toReview} to look at` : 'Review, nothing left to look at'}
+        title={toReview ? `${toReview} thing${toReview === 1 ? '' : 's'} to look at before publishing` : 'Nothing left to look at before publishing'}><Icon name="checklist" size={16} /> <span className="hidden min-[1060px]:inline">Review</span>
+        {toReview > 0 && <span className="min-w-5 h-5 px-1.5 rounded-full bg-[#f3e2b0] text-xs font-bold text-slate-950 leading-5 text-center" aria-hidden data-to-review>{toReview}</span>}
+      </button>
       <button data-help="save" onClick={onSave} disabled={saving} title={`${saveState} (Ctrl+S)`} aria-label="Save"
         className={dirty ? 'h-9 px-2.5 rounded-md text-sm font-bold bg-white hover:bg-slate-200 text-slate-950 disabled:opacity-60 flex items-center gap-1.5' : ghost}>
         <Icon name="save" size={16} /> <span className="hidden min-[900px]:inline">{saving ? 'Saving…' : 'Save'}</span>

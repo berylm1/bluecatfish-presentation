@@ -5,7 +5,7 @@ import Icon from '@/components/Icon';
 import type { SlideElement } from '@/lib/canvas/types';
 import Menu, { MenuHeading, MenuItem } from './Menu';
 import { ACTIVITY_GROUPS, SHAPES, VISUAL_GROUPS, activityTemplate, shapeTemplate, visualTemplate } from './templates';
-import { segment, segments, tool, toolIcon } from './ui';
+import { segment, segments, tool, toolUnder } from './ui';
 import type { Layer } from './useEditorDeck';
 
 /** A button that opens something on the right: filled while it's open */
@@ -13,10 +13,10 @@ const opens = (on: boolean) => `${tool} ${on ? '!bg-cyan-700 !text-white' : ''}`
 
 /*
  * The slide's own toolbar, over the slide and the side panel: add to the slide, have the AI rewrite it, the slide or its
- * helper, then what opens on the right: this slide's words, and the review.
+ * extra help (in the code: its helper), then what opens on the right: this slide's words.
  */
 export default function ToolRow({ leftOpen, onLeft, onText, onPicture, onAdd, onHandsOn, handsOnBusy, onRewrite, rewriteBusy, rewriteText, setRewriteText,
-  layer, onLayer, helperState, onMorph, onAiHelper, onNoHelper, open, onSlide, onReview, toReview }: {
+  layer, onLayer, helperState, onMorph, onAiHelper, onNoHelper, open, onSlide }: {
   leftOpen: boolean;
   /** Fold the slide list, or bring it back */
   onLeft: () => void;
@@ -33,20 +33,17 @@ export default function ToolRow({ leftOpen, onLeft, onText, onPicture, onAdd, on
   layer: Layer;
   onLayer: (l: Layer) => void;
   helperState: 'none' | 'off' | 'ai' | 'yours';
-  /** Play the slide turning into its helper */
+  /** Play the slide turning into its extra help */
   onMorph: () => void;
   onAiHelper: () => void;
   onNoHelper: () => void;
-  /** What's open on the right, of the two that open from here */
-  open: 'slide' | 'review' | null;
+  /** This slide's words are open on the right */
+  open: boolean;
   onSlide: () => void;
-  onReview: () => void;
-  /** How many things there are to look at */
-  toReview: number;
 }) {
   return (
     <div className="relative z-[35] shrink-0 bg-white border-b border-slate-300 flex flex-wrap items-center gap-1 px-2 min-h-[50px]" data-canvas-toolbar>
-      <button className={`${toolIcon} ${leftOpen ? '' : 'bg-slate-200'}`} onClick={onLeft} title={leftOpen ? 'Hide the slide list' : 'Show the slide list'} aria-label="Slide list" aria-pressed={leftOpen}><Icon name="panel-left" size={18} /></button>
+      <button className={`${toolUnder} ${leftOpen ? '' : 'bg-slate-200'}`} onClick={onLeft} title={leftOpen ? 'Hide the slide list' : 'Show the slide list'} aria-label="Slide list" aria-pressed={leftOpen}><Icon name="panel-left" size={17} />{leftOpen ? 'Hide' : 'Slides'}</button>
       <span className="w-px h-6 bg-slate-300 mx-1 hidden sm:block" />
       <div className="flex flex-wrap items-center gap-0.5" role="group" aria-label="Add to this slide" data-add-group>
         <button data-help="add-text" className={tool} onClick={onText} title="Add a text box"><Icon name="text" size={16} /> <span className="hidden min-[900px]:inline">Text</span></button>
@@ -110,31 +107,27 @@ export default function ToolRow({ leftOpen, onLeft, onText, onPicture, onAdd, on
       {layer !== 'cover' && <>
       <div data-help="layers" className={segments} role="tablist" aria-label="Which version">
         <button role="tab" aria-selected={layer === 'main'} onClick={() => onLayer('main')}
-          className={segment(layer === 'main')} title="The slide as learners first see it">Main</button>
+          className={segment(layer === 'main')} title="The slide as learners first see it">Slide</button>
         <button role="tab" aria-selected={layer === 'helper'} onClick={() => onLayer('helper')}
           className={segment(layer === 'helper')}
           title={`What this slide turns into when a learner says they're lost${helperState === 'ai' ? ' (drafted by the AI)' : helperState === 'none' ? ' (none yet)' : helperState === 'off' ? ' (switched off for this slide)' : ''}`}>
-          Helper{(helperState === 'none' || helperState === 'off') && <span aria-hidden className="inline-block w-1.5 h-1.5 ml-1.5 rounded-full border border-current opacity-70 align-middle" />}
+          Extra help{(helperState === 'none' || helperState === 'off') && <span aria-hidden className="inline-block w-1.5 h-1.5 ml-1.5 rounded-full border border-current opacity-70 align-middle" />}
         </button>
       </div>
-      {/* the morph preview: on either tab (was: only on the Helper tab) */}
+      {/* the morph preview: on either tab (was: only on the extra help's) */}
       {helperState !== 'none' && helperState !== 'off' && (
-        <button className={toolIcon} onClick={() => onMorph()} title="Preview the morph: the slide turning into its helper" aria-label="Preview the morph" data-morph-preview><Icon name="play" size={16} /></button>
+        <button className={toolUnder} onClick={() => onMorph()} title="Watch the slide turn into its extra help, as a learner who’s lost sees it" data-morph-preview><Icon name="eye" size={16} />Watch</button>
       )}
       {layer === 'helper' && helperState !== 'none' && helperState !== 'off' && (
         <span className="flex items-center" data-helper-actions>
-          <button className={`${toolIcon} !text-violet-800`} onClick={onAiHelper} title="Redo with AI: throw this helper away; the AI drafts a new one when you save" aria-label="Redo the helper with AI"><Icon name="sparkle" size={16} /></button>
-          <button className={`${toolIcon} hover:!bg-red-50 hover:!text-red-700`} onClick={onNoHelper} title="No helper for this slide" aria-label="No helper for this slide"><Icon name="trash" size={16} /></button>
+          <button className={`${toolUnder} !text-violet-800`} onClick={onAiHelper} title="Redo with AI: throw this extra help away; the AI drafts a new one when you save"><Icon name="sparkle" size={16} />Redo</button>
+          <button className={`${toolUnder} hover:!bg-red-50 hover:!text-red-700`} onClick={onNoHelper} title="No extra help for this slide"><Icon name="trash" size={16} />Remove</button>
         </span>
       )}
       </>}
       <div className="flex-1" />
-      <button className={opens(open === 'slide')} aria-pressed={open === 'slide'} onClick={onSlide} data-help="slide-settings"
-        title={layer === 'cover' ? 'What the cover is' : 'The topic’s introduction, the class questions, and anything to look at on this slide'}><Icon name="folder" size={16} /> <span className="hidden min-[900px]:inline">{layer === 'cover' ? 'Cover' : 'This slide'}</span></button>
-      <button className={opens(open === 'review')} aria-pressed={open === 'review'} onClick={onReview} data-help="tab-check" aria-label={toReview ? `Review, ${toReview} to look at` : 'Review'}
-        title="Everything to look at before publishing: facts, pictures, repeats, the idea map"><Icon name="checklist" size={16} /> <span className="hidden min-[900px]:inline">Review</span>
-        {toReview > 0 && <span className="min-w-5 h-5 px-1.5 rounded-full bg-amber-400 text-xs font-bold text-slate-950 leading-5 text-center" aria-hidden>{toReview > 99 ? '99+' : toReview}</span>}
-      </button>
+      <button className={opens(open)} aria-pressed={open} onClick={onSlide} data-help="slide-settings"
+        title={layer === 'cover' ? 'What the cover is' : 'The topic’s introduction, the class questions, and anything to look at on this slide'}><Icon name={layer === 'cover' ? 'book' : 'raised-hand'} size={16} /> <span className="hidden min-[900px]:inline">{layer === 'cover' ? 'Cover' : 'Intro & questions'}</span></button>
     </div>
   );
 }
@@ -156,7 +149,7 @@ function ShapePicker({ onAdd }: { onAdd: (el: SlideElement) => void }) {
           onKeyDown={(e) => { if (e.key === 'Enter') onAdd(shapeTemplate('angle', deg)); }}
           className="w-16 rounded border border-slate-300 px-1.5 py-0.5 text-sm" aria-label="Degrees" />
         <span className="text-slate-500">°</span>
-        <button role="menuitem" onClick={() => onAdd(shapeTemplate('angle', deg))} className="ml-auto rounded-md bg-cyan-700 text-white px-2 py-0.5 text-xs hover:bg-slate-700">Add</button>
+        <button role="menuitem" onClick={() => onAdd(shapeTemplate('angle', deg))} className="ml-auto rounded-md bg-cyan-700 text-white px-2 py-0.5 text-xs hover:bg-cyan-800">Add</button>
       </div>
     </div>
   );

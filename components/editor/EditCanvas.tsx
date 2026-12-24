@@ -172,36 +172,37 @@ export default function EditCanvas({
               }}
             >
               {el.silent && !isSel && (
-                <span className="absolute -top-0.5 -left-0.5 px-1 rounded-br bg-slate-700/70 text-[11px] text-white pointer-events-none hidden group-hover:block">silent</span>
+                <span className="absolute -top-0.5 -left-0.5 px-1 rounded-br bg-slate-700/90 text-xs text-white pointer-events-none hidden group-hover:block">silent</span>
               )}
               {/* Written by the AI (spoken words or plain version): a faint dashed purple outline and a tag */}
               {(el.sayByAI || el.plainByAI) && (
                 <>
                   {!isSel && <span className="absolute inset-0 rounded-sm border border-dashed border-violet-500/60 pointer-events-none" />}
-                  <span
-                    className="absolute -top-0.5 -right-0.5 px-1 rounded-bl bg-violet-600/80 text-[11px] text-white pointer-events-none flex items-center gap-0.5"
+                  {/* (not on the selected one: a corner's handle sat on it, and the right side says it) */}
+                  {!isSel && <span
+                    className="absolute -top-0.5 -right-0.5 px-1 rounded-bl bg-[#ddd3f6]/95 text-xs font-medium text-violet-950 pointer-events-none flex items-center gap-0.5"
                     title={`AI-written: ${[el.sayByAI && 'spoken words', el.plainByAI && 'plain version'].filter(Boolean).join(' and ')}`}
                   >
                     <Icon name="sparkle" size={11} /> AI
-                  </span>
+                  </span>}
                 </>
               )}
               {/* A picture that needs a description (the AI writes its words, caption and laser marks from it) */}
               {el.type === 'image' && !el.alt?.trim() && (!el.silent || ((el.z ?? 1) > 0 && el.w * el.h >= 100)) && (
-                <span className="absolute bottom-0 left-4 px-1 rounded-t bg-amber-500 text-[11px] font-semibold text-white pointer-events-none" data-no-description
-                  title="No description: select it and press Describe it with AI (or Describe all at the top)">
+                <span className="absolute bottom-0 left-4 px-1 rounded-t bg-amber-300 text-xs font-semibold text-slate-950 pointer-events-none" data-no-description
+                  title="No description: select it and press Describe it with AI (or Describe all, in Review)">
                   No description
                 </span>
               )}
               {/* A hands-on box whose answers the knowledge base doesn't back up, or that the AI fixed */}
               {el.type === 'activity' && answerState(el) === 'flagged' && (
-                <span className="absolute bottom-0 left-4 px-1 rounded-t bg-amber-500 text-[11px] font-semibold text-white pointer-events-none" data-answer-flag
+                <span className="absolute bottom-0 left-4 px-1 rounded-t bg-amber-300 text-xs font-semibold text-slate-950 pointer-events-none" data-answer-flag
                   title={`Check the answers: ${(el.answerCheck?.notes ?? []).join('; ')}`}>
                   Check answers
                 </span>
               )}
               {el.type === 'activity' && answerState(el) === 'fixed' && (
-                <span className="absolute bottom-0 left-4 px-1 rounded-t bg-emerald-600 text-[11px] font-semibold text-white pointer-events-none" data-answer-fixed
+                <span className="absolute bottom-0 left-4 px-1 rounded-t bg-emerald-700 text-xs font-semibold text-white pointer-events-none" data-answer-fixed
                   title={`The AI fixed: ${(el.answerCheck?.fixed ?? []).join('; ')}`}>
                   ✓ AI fixed answers
                 </span>
@@ -210,7 +211,7 @@ export default function EditCanvas({
               {isSel && (el.pointers ?? []).map((m, i) => {
                 const r = picRect(el);
                 return (
-                  <span key={i} className="absolute w-5 h-5 -ml-2.5 -mt-2.5 rounded-full bg-red-500 border-2 border-white text-[11px] font-bold text-white flex items-center justify-center pointer-events-none shadow"
+                  <span key={i} className="absolute w-5 h-5 -ml-2.5 -mt-2.5 rounded-full bg-red-600 border-2 border-white text-xs font-bold text-white flex items-center justify-center pointer-events-none shadow"
                     style={{ left: `${r.x + (m.x / 100) * r.w}%`, top: `${r.y + (m.y / 100) * r.h}%`, zIndex: 2 }}>{i + 1}</span>
                 );
               })}

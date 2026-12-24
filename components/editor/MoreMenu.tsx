@@ -25,7 +25,7 @@ export default function MoreMenu({ lessonId, lessons, editorName, dirty, publish
   on: Record<'share' | 'stats' | 'pdf' | 'saved' | 'reopen' | 'takeDown' | 'startFromAi' | 'pull' | 'autosave' | 'lock' | 'remove', () => void> & { copy: (translate: boolean) => void };
 }) {
   return (
-    <Menu help="more" className={`${ghostIcon} ${heat ? '!bg-white !text-slate-950' : ''}`} title="More" label={pdfProgress ? <span className="text-xs">{pdfProgress}</span> : <Icon name="more" size={24} />} width="w-72">
+    <Menu help="more" className={`${ghostIcon} ${heat ? '!bg-white !text-slate-950' : ''}`} title="More" label={pdfProgress ? <span className="text-xs">{pdfProgress}</span> : <><Icon name="more" size={24} className="-my-1" />More</>} width="w-72">
       {(close) => (
         <>
           <MenuHeading>This lesson</MenuHeading>

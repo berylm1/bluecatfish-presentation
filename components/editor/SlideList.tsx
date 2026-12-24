@@ -8,12 +8,13 @@ import { formatLength, lessonLength, TOPIC_LONG_SEC } from '@/lib/canvas/lessonL
 import type { SlideStats } from '@/lib/canvas/slideStats';
 import { heatTitle, heatTone } from './LearnerStats';
 import Icon from '@/components/Icon';
+import { toolUnder } from './ui';
 
 // What a slide is, by the colour behind it: the cover, the first slide of each topic, and the ones in between
 const LOOK = {
   cover: { item: 'bg-[#f6dcdf] hover:bg-[#f1cdd2]', dot: 'bg-[#eab4bb]', name: 'Cover' },
-  topic: { item: 'bg-[#cfe3f1] hover:bg-[#bdd8ea]', dot: 'bg-[#94c0dc]', name: 'Starts a topic' },
-  slide: { item: 'bg-[#e7ebf0] hover:bg-[#dbe1e8]', dot: 'bg-[#c3ccd6]', name: 'Slide' },
+  topic: { item: 'bg-[#a5cde8] hover:bg-[#93c0df]', dot: 'bg-[#7db4d8]', name: 'Starts a topic' },
+  slide: { item: 'bg-[#e9edf1] hover:bg-[#dbe1e8]', dot: 'bg-[#c3ccd6]', name: 'Slide' },
 };
 
 /** A slide's picture in a list, drawn again only when that slide changes. (Was: every slide's, at every key typed and every
@@ -59,7 +60,6 @@ export default function SlideList({
   const topics = topicIndexes(slides);
   // How long each topic takes (talk + hands-on), and the whole lesson
   const length = useMemo(() => lessonLength(slides), [slides]);
-  const tool = 'w-9 h-9 shrink-0 rounded-md hover:bg-slate-100 text-slate-700 flex items-center justify-center disabled:opacity-40';
   // Topics folded shut (by their first slide's id): a long lesson reads as its list of topics. The topic of the
   // slide being edited is always open.
   const [shut, setShut] = useState<Set<string>>(new Set());
@@ -72,11 +72,11 @@ export default function SlideList({
   return (
     <div className="flex flex-col h-full">
       {/* (as tall as the slide's toolbar beside it, so the two read as one line) */}
-      <div className="flex items-center gap-1 px-2 h-[50px] shrink-0 border-b border-slate-300 bg-white" data-help="new-slide">
-        <button className="px-3 h-9 mr-auto rounded-md bg-cyan-700 hover:bg-cyan-800 text-white text-sm font-semibold flex items-center justify-center gap-1" onClick={onAdd} title="New slide after this one"><Icon name="plus" size={15} /> New</button>
-        <button className={tool} onClick={onDuplicate} title="Duplicate this slide" aria-label="Duplicate this slide"><Icon name="copy" size={16} /></button>
-        {onOverview && <button className={tool} onClick={onOverview} title="All the slides at once: drag to reorder" aria-label="Slide overview" data-help="overview"><Icon name="grid" size={16} /></button>}
-        <button className={`${tool} hover:!bg-red-50 hover:!text-red-700`} onClick={onDelete} disabled={slides.length <= 1} title="Delete this slide" aria-label="Delete this slide"><Icon name="trash" size={16} /></button>
+      <div className="flex items-center gap-0 pl-2 pr-1 h-[50px] shrink-0 border-b border-slate-300 bg-white" data-help="new-slide">
+        <button className="px-2 h-9 mr-auto rounded-md bg-cyan-700 hover:bg-cyan-800 text-white text-sm font-semibold flex items-center justify-center gap-1" onClick={onAdd} title="New slide after this one"><Icon name="plus" size={15} /> New</button>
+        <button className={toolUnder} onClick={onDuplicate} title="Duplicate this slide" aria-label="Duplicate this slide"><Icon name="copy" size={16} />Copy</button>
+        {onOverview && <button className={toolUnder} onClick={onOverview} title="All the slides at once: drag to reorder" aria-label="Slide overview" data-help="overview"><Icon name="grid" size={16} />See all</button>}
+        <button className={`${toolUnder} hover:!bg-red-50 hover:!text-red-700`} onClick={onDelete} disabled={slides.length <= 1} title="Delete this slide"><Icon name="trash" size={16} />Delete</button>
       </div>
       <ul className="flex flex-wrap gap-x-3 gap-y-0.5 px-2.5 pt-2 text-xs text-slate-600" aria-label="What the colours mean">
         {Object.values(LOOK).map((l) => <li key={l.name} className="flex items-center gap-1"><span className={`w-2.5 h-2.5 rounded-sm ${l.dot}`} aria-hidden /> {l.name}</li>)}
@@ -87,7 +87,7 @@ export default function SlideList({
       <div className="flex flex-col gap-1 overflow-y-auto px-2 pt-0.5 pb-8">
         {cover && (
           <div data-cover-item>
-            <div className="mt-1 mb-1 px-1 text-xs font-bold text-slate-700" title="What people see first, and the lesson’s card on the Presentations page">Cover{!cover.own && <span className="font-medium text-slate-500"> · made from the lesson’s details</span>}</div>
+            <div className="mt-1 mb-1 px-1 text-xs font-bold text-slate-700" title="What people see first, and the lesson’s card on the Presentations page">Cover{!cover.own && <span className="font-medium text-slate-600"> · made from the lesson’s details</span>}</div>
             <div onClick={cover.onOpen} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') cover.onOpen(); }} aria-label="Edit the cover"
               className={`flex gap-1.5 items-start cursor-pointer rounded-md p-1.5 ${LOOK.cover.item} ${cover.open ? 'ring-[3px] ring-cyan-700' : ''}`}>
               <span className="text-xs font-semibold text-slate-600 w-4 text-right pt-0.5" aria-hidden>★</span>
@@ -101,9 +101,9 @@ export default function SlideList({
               <div className="flex items-baseline gap-1 mt-3 mb-1 px-1" data-topic-head>
                 <button className="flex-1 min-w-0 text-left text-xs font-bold text-slate-700 truncate hover:text-slate-950" title={`${s.topic ?? ''} (click to fold or unfold)`}
                   onClick={(e) => { e.stopPropagation(); fold(i); }} aria-expanded={!hidden(i)}>
-                  <span aria-hidden className="inline-block w-3 text-slate-500">{hidden(i) ? '▸' : '▾'}</span>
+                  <span aria-hidden className="inline-block w-3 text-slate-600">{hidden(i) ? '▸' : '▾'}</span>
                   {s.topic || 'No topic yet'}
-                  {hidden(i) && <span className="normal-case font-medium text-slate-500"> · {count(i)} slide{count(i) === 1 ? '' : 's'}</span>}
+                  {hidden(i) && <span className="normal-case font-medium text-slate-600"> · {count(i)} slide{count(i) === 1 ? '' : 's'}</span>}
                 </button>
                 {(() => {
                   const t = length.topics[topics[i]];
@@ -114,7 +114,7 @@ export default function SlideList({
                       ? <button className="shrink-0 text-xs font-semibold text-amber-700 hover:underline" onClick={(e) => { e.stopPropagation(); onSplitTopic(t.start); }}
                           title={`${how}. Topics over ${TOPIC_LONG_SEC / 60} minutes can lose learners. Click: the AI suggests where to split it in two.`}>{formatLength(t.total)} · split?</button>
                       : <span className="shrink-0 text-xs font-semibold text-amber-700" title={`${how}. Topics over ${TOPIC_LONG_SEC / 60} minutes can lose learners: trim the words.`}>{formatLength(t.total)} · long</span>)
-                    : <span className="shrink-0 text-xs text-slate-400" title={how}>{formatLength(t.total)}</span>;
+                    : <span className="shrink-0 text-xs text-slate-600" title={how}>{formatLength(t.total)}</span>;
                 })()}
               </div>
             )}

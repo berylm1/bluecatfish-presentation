@@ -183,5 +183,8 @@ body {
 .swatch::-webkit-color-swatch { border: 0; }
 .swatch::-moz-color-swatch { border: 0; }
 .swatch:hover, .swatch:focus-visible { outline: 2px solid #0e7490; }
+/* the editor's example text in an empty field: readable (the usual is half as dark) */
+[data-editor] :is(input, textarea)::placeholder { color: #5b6b81; opacity: 1; }
+[data-editor] [data-help='helper'] input::placeholder { color: #cbd5e1; }
 .bare-number { appearance: textfield; }
 .bare-number::-webkit-inner-spin-button, .bare-number::-webkit-outer-spin-button { appearance: none; margin: 0; }

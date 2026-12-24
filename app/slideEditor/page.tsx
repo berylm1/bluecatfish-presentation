@@ -12,10 +12,10 @@ import { CoverInspector, SlideInspector } from '@/components/editor/SlideInspect
 import TopBar from '@/components/editor/TopBar';
 import ToolRow from '@/components/editor/ToolRow';
 import BoxRow from '@/components/editor/BoxRow';
-import AiStatus from '@/components/editor/AiStatus';
+import { AiChip, AiPart } from '@/components/editor/AiStatus';
 import MoreMenu from '@/components/editor/MoreMenu';
 import PdfDialog from '@/components/editor/PdfDialog';
-import ReviewList, { type PublishCheck } from '@/components/editor/ReviewList';
+import ReviewList, { toLookAt, type PublishCheck } from '@/components/editor/ReviewList';
 import { LESSON_PARTS, type LessonPart } from '@/components/editor/lessonParts';
 import { btn, primary, toolIcon } from '@/components/editor/ui';
 import { boxName } from '@/lib/canvas/boxParts';
@@ -248,7 +248,12 @@ function Editor({
     ed.setSelected(id);
     if (!id && panel === 'slide') setRightOpen(false);   // (a click on nothing: just the slide again)
   };
+  // Until someone clicks a box, the hint that says to stands out (remembered in this browser)
+  const [newHere, setNewHere] = useState(false);
+  useEffect(() => { try { setNewHere(localStorage.getItem('editor:clicked') !== '1'); } catch { /* fine */ } }, []);
+  const [aiPart, setAiPart] = useState(false);   // the review's "The AI's part", unfolded
   const clickedBox = () => {
+    if (newHere) { setNewHere(false); try { localStorage.setItem('editor:clicked', '1'); } catch { /* fine */ } }
     if (rightOpen) setPanel('box');
     else opening.current = setTimeout(() => setPanel('box'), 240);
   };
@@ -554,7 +559,7 @@ function Editor({
   };
   const [repeatRun, setRepeatRun] = useState(0);   // bumped: the Repeats panel runs the AI check
   // What's been checked is remembered (deck.checks): only what changed since needs looking at
-  const checkLesson = (): PublishCheck => {
+  const checkLesson = (deck: Deck): PublishCheck => {
     const fine = new Set(deck.checks?.factsOk ?? []);
     const open = { bad: 0, missing: 0 };
     for (const sl of deck.slides) {
@@ -575,17 +580,18 @@ function Editor({
       pictures: picturesWithoutDescription(deck).length,
       answers: answersToLookAt(deck),
       orderMoves: openMoves(deck).length,
+      pictureIdeas: openPictureIdeas(deck).length,
     };
   };
   const inReview = panel === 'check' || panel === 'repeats' || panel === 'ideas';
   // What the side panel is showing, by name
   const panelTitle = panel === 'lesson' ? LESSON_PARTS.find((x) => x.id === lessonPart)!.title
-    : inReview ? 'Review' : panel === 'box' && element ? boxName(element) : ed.layer === 'cover' ? 'Cover' : 'This slide';
+    : inReview ? 'Review' : panel === 'box' && element ? boxName(element) : ed.layer === 'cover' ? 'Cover' : 'Intro & questions';
   // (the review's list: worked out while it's open)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const review = useMemo(() => (inReview && rightOpen ? checkLesson() : null), [inReview, rightOpen, deck, allWarnings]);
+  const review = useMemo(() => (inReview && rightOpen ? checkLesson(deck) : null), [inReview, rightOpen, deck, allWarnings]);
   const publish = async () => {
-    setPublishAsk(checkLesson());
+    setPublishAsk(checkLesson(deck));
     setPublishName('');
     suggestName().then((n) => setPublishName((cur) => cur || n));
   };
@@ -928,16 +934,6 @@ function Editor({
     setSplitAsk(null);
     flash(`Split into “${first}” and “${second}” (Ctrl+Z undoes it)`);
   };
-  // The review's count: open / facts on up-to-date checks, and pictures without a description
-  const checkBadge = useMemo(() => {
-    const fine = new Set(calmDeck.checks?.factsOk ?? []);
-    let n = picturesWithoutDescription(calmDeck).length + openMoves(calmDeck).length + openPictureIdeas(calmDeck).length;
-    for (const sl of calmDeck.slides) {
-      const f = calmDeck.checks?.facts?.[sl.id];
-      if (f && f.from === factBasis(sl)) n += f.claims.filter((c) => c.verdict !== 'supported' && !fine.has(claimKey(sl.id, c.claim))).length;
-    }
-    return n;
-  }, [calmDeck]);
   // Story order (the review): make suggested moves (one undo step), or skip one
   const makeMoves = (moves: OrderMove[]) => {
     let made = 0;
@@ -970,8 +966,7 @@ function Editor({
     if (c) d.checks = { ...d.checks, pictureSkips: [...(d.checks?.pictureSkips ?? []), pictureSkipKey(slideId, c.from)].slice(-300) };
   });
 
-  // Pictures with no description (the chip in the top row, More ▾): the review's Describe all, started from here
-  const missingDescriptions = useMemo(() => picturesWithoutDescription(calmDeck).length, [calmDeck]);
+  // Pictures with no description: the review's Describe all, started from its list
   const [describeRun, setDescribeRun] = useState(0);
   const describeAllPictures = () => { setPanel('check'); setDescribeRun((n) => n + 1); };
   const openSlidePanel = () => { clearTimeout(opening.current); ed.setSelected(null); setPanel('slide'); };
@@ -992,9 +987,10 @@ function Editor({
     }
     else if (where === 'slide-settings') openSlidePanel();
     else if (where === 'pictures') openTray('add');
+    else if (where === 'ai-status') { setAiPart(true); setPanel('check'); }
     else if (where === 'tab-repeats' || where === 'tab-check' || where === 'tab-ideas') setPanel(where.slice(4) as 'repeats' | 'check' | 'ideas');
     else if (where === 'slide-list' || where === 'new-slide' || where === 'overview') setLeftOpen(true);
-    else if (where === 'describe-all' && !missingDescriptions) setPanel('check');
+    else if (where === 'describe-all') setPanel('check');
     setTimeout(() => {
       const el = document.querySelector<HTMLElement>(`[data-help="${CSS.escape(where)}"]`)
         ?? (where === 'describe-all' ? document.querySelector<HTMLElement>('[data-help="tab-check"]') : null)
@@ -1098,6 +1094,9 @@ function Editor({
   const [pdfAsk, setPdfAsk] = useState(false);
   // Long dashes ("—") in the lesson's words, and taking them out (lib/dashes.ts): one undo step
   const longDashes = useMemo(() => countDeckLongDashes(calmDeck), [calmDeck]);
+  // The one count, on the Review button: the lines of its list that need a look
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const toReview = useMemo(() => toLookAt({ check: checkLesson(calmDeck), longDashes, todoHere }), [calmDeck, allWarnings, longDashes, todoHere]);
   const removeLongDashes = () => {
     let gone = 0;
     ed.change((d) => { gone = removeDeckLongDashes(d); });
@@ -1115,11 +1114,12 @@ function Editor({
   /* ------------------------------------------------------------ view */
 
   return (
-    <div className="flex flex-col h-screen bg-slate-100 text-slate-900">
+    <div className="flex flex-col h-screen bg-slate-100 text-slate-900" data-editor>
       {/* The whole lesson: which one, its settings, the Ask box, saving and publishing, everything else (⋯) */}
       <TopBar
         lessonId={lessonId} lessons={lessons} onLesson={(id) => (id === '__new' ? onNewLesson() : confirmSwitch(id))}
-        status={<AiStatus lessonId={lessonId} ai={ai} todo={todo} todoHere={todoHere} missingDescriptions={missingDescriptions} onDescribeAll={describeAllPictures} onSave={() => save()} />}
+        status={<AiChip ai={ai} onOpen={() => { setAiPart(true); setPanel('check'); }} />}
+        reviewOpen={rightOpen && inReview} onReview={() => (rightOpen && inReview ? setRightOpen(false) : setPanel('check'))} toReview={toReview}
         dirty={ed.dirty} saving={saving} canUndo={ed.canUndo} canRedo={ed.canRedo} onUndo={ed.undo} onRedo={ed.redo}
         saveState={saveState}
         onSave={() => save()} onPreview={preview} slideNumber={slideIdx + 1} onPublish={publish}
@@ -1166,13 +1166,12 @@ function Editor({
           leftOpen={leftOpen} onLeft={toggleLeft} onText={addText} onPicture={() => (tray === 'add' ? setTray(null) : openTray('add'))} onAdd={addElement}
           onHandsOn={aiHandsOn} handsOnBusy={handsOnBusy} onRewrite={(ask) => { void rewrite(ask); }} rewriteBusy={rewriteBusy} rewriteText={rewriteText} setRewriteText={setRewriteText}
           layer={ed.layer} onLayer={switchLayer} helperState={helperState} onMorph={() => setMorphPreview(false)} onAiHelper={aiHelper} onNoHelper={noHelper}
-          open={!rightOpen ? null : inReview ? 'review' : panel === 'slide' ? 'slide' : null} toReview={checkBadge}
-          onSlide={() => (rightOpen && panel === 'slide' ? setRightOpen(false) : openSlidePanel())} onReview={() => (rightOpen && inReview ? setRightOpen(false) : setPanel('check'))}
+          open={rightOpen && panel === 'slide'} onSlide={() => (rightOpen && panel === 'slide' ? setRightOpen(false) : openSlidePanel())}
         />
         <BoxRow
           element={element} order={spokenAt} speaking={order.length} update={(patch) => element && ed.updateElement(element.id, patch)} onSpeakAt={speakAt}
           onCopy={duplicateElement} onDelete={deleteElement} onLayer={layer} placing={placingMark} onPlacePointer={setPlacingMark}
-          slide={slide} cover={ed.layer === 'cover'} slideNumber={slideIdx + 1} slideCount={deck.slides.length} updateSlide={(p) => ed.updateSlide(p)} onPickBackground={() => openTray('background')}
+          slide={slide} cover={ed.layer === 'cover'} extra={ed.layer === 'helper'} slideNumber={slideIdx + 1} slideCount={deck.slides.length} updateSlide={(p) => ed.updateSlide(p)} onPickBackground={() => openTray('background')} newHere={newHere}
         />
         <div className="flex flex-1 min-h-0">
 
@@ -1183,16 +1182,16 @@ function Editor({
             <div className="w-full max-w-2xl aspect-video rounded-xl border-2 border-dashed border-violet-300 bg-violet-50/60 flex flex-col items-center justify-center gap-3 p-6 text-center text-sm text-slate-700" onPointerDown={(e) => e.stopPropagation()}>
               <p className="max-w-md">
                 {helperState === 'off'
-                  ? 'This slide has no helper: when a learner is lost, the professor zooms in on the part being explained and says it in plain words.'
-                  : 'No helper yet. When you save, the AI drafts one: the slide explained another way, which the slide morphs into when a learner is lost.'}
+                  ? 'This slide has no extra help: when a learner is lost, the professor zooms in on the part being explained and says it in plain words.'
+                  : 'No extra help yet. When you save, the AI drafts it: the slide explained another way, which the slide turns into when a learner is lost.'}
               </p>
               <div className="flex flex-wrap gap-2 justify-center">
                 <button className={primary} onClick={copyIntoHelper}>Start from a copy of this slide</button>
                 {helperState === 'off'
-                  ? <button className={btn} onClick={aiHelper}>Let the AI draft one</button>
-                  : <button className={btn} onClick={noHelper}>No helper for this slide</button>}
+                  ? <button className={btn} onClick={aiHelper}>Let the AI draft it</button>
+                  : <button className={btn} onClick={noHelper}>No extra help for this slide</button>}
               </div>
-              <p className="text-xs text-slate-500 max-w-md">Copied boxes morph from the box they were copied from: move them, resize them, change their words or pictures. New boxes fade in.</p>
+              <p className="text-xs text-slate-500 max-w-md">Copied boxes glide from where they were on the slide: move them, resize them, change their words or pictures. New boxes fade in.</p>
             </div>
           ) : (
           <div data-help="canvas">
@@ -1229,9 +1228,9 @@ function Editor({
           {heat && <div className="shrink-0 max-h-[46%] overflow-y-auto px-4 pb-2 flex justify-center" onPointerDown={(e) => e.stopPropagation()}><SlideStatsPanel stats={heat[main.id]} days={HEAT_DAYS} onClose={() => { setHeat(null); setAsked(null); setQuizIdeas(null); }} all={heat} slides={deck.slides} current={main.id} onGo={(i) => goToRepeat(i)}
             asked={asked} onFix={fixAsked} onDismiss={dismissAsked} fixing={rewriteBusy} quizIdeas={quizIdeas} /></div>}
           {morphPreview !== null && main && (
-            <div className="fixed inset-0 z-50 bg-slate-950/70 flex flex-col items-center justify-center gap-3 p-6" onPointerDown={(e) => { e.stopPropagation(); setMorphPreview(null); }} role="dialog" aria-label="Morph preview">
+            <div className="fixed inset-0 z-50 bg-slate-950/70 flex flex-col items-center justify-center gap-3 p-6" onPointerDown={(e) => { e.stopPropagation(); setMorphPreview(null); }} role="dialog" aria-label="The slide turning into its extra help">
               <SlideCanvas slide={morphPreview ? helperView(main) : main} morph width="min(80vw, calc(75vh * 16 / 9))" />
-              <p className="text-sm text-white/80">{morphPreview ? 'Helper (when lost)' : 'Main slide'} · loops until you click</p>
+              <p className="text-sm text-white/80">{morphPreview ? 'Extra help (when lost)' : 'The slide'} · loops until you click</p>
             </div>
           )}
           {/* The pictures: a tab to click, and the tray it brings up */}
@@ -1267,7 +1266,7 @@ function Editor({
           {!tray && (
             <div className="shrink-0 flex justify-center" onPointerDown={(e) => e.stopPropagation()}>
               <button onClick={() => openTray('add')} aria-expanded={false} data-pictures-tab data-help={trayUsed ? undefined : 'pictures'} title="Bring up the pictures"
-                className="h-9 px-5 rounded-t-lg bg-cyan-700 hover:bg-cyan-800 text-white text-sm font-semibold flex items-center gap-2"><Icon name="image" size={16} /> Pictures <Icon name="chevron-down" size={14} className="rotate-180" /></button>
+                className="h-9 px-5 rounded-t-lg border border-b-0 border-cyan-700 bg-white hover:bg-cyan-50 text-cyan-800 text-sm font-semibold flex items-center gap-2"><Icon name="image" size={16} /> Pictures <Icon name="chevron-down" size={14} className="rotate-180" /></button>
             </div>
           )}
           {/* What learners see now, against this draft (was: a line in the top row); the keys, a hover away */}
@@ -1275,13 +1274,13 @@ function Editor({
             {live === undefined ? <span /> : live ? (
               <span className="flex items-center gap-1.5 min-w-0">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                <span className="truncate">Learners see {live.savedAs ? <b className="text-slate-900">“{live.savedAs}”</b> : 'the published lesson'}, published {when(live.at)}{live.by ? ` by ${live.by}` : ''}</span>
-                {(ed.dirty || (saved.at && live.at && saved.at > live.at)) && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold whitespace-nowrap" data-unpublished>Your changes since then are not published</span>}
-                <button className="underline whitespace-nowrap" onClick={() => setTakeDown({ busy: false })}>take down</button>
+                <span className="truncate" title={`Published ${when(live.at)}${live.by ? ` by ${live.by}` : ''}${live.savedAs ? ` as “${live.savedAs}”` : ''}`}>Learners see the <b className="text-slate-900">{live.at ? new Date(live.at).toLocaleDateString([], { month: 'short', day: 'numeric' }) : 'published'}</b> version{live.savedAs ? `, “${live.savedAs}”` : ''}{live.by ? `, by ${live.by}` : ''}</span>
+                {(ed.dirty || (saved.at && live.at && saved.at > live.at)) && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold whitespace-nowrap" data-unpublished>Newer changes not published</span>}
+                <button className="ml-1.5 pl-3 h-5 border-l border-slate-300 underline whitespace-nowrap" onClick={() => setTakeDown({ busy: false })}>Take it down</button>
               </span>
             ) : deck.closed ? (
               <span className="flex items-center gap-1.5" data-closed><span className="w-2 h-2 rounded-full bg-red-500" />Taken off the site: learners can’t open it.
-                <button className="underline whitespace-nowrap" onClick={reopenLesson}>Put it back</button><span className="text-slate-400">or publish it</span></span>
+                <button className="underline whitespace-nowrap" onClick={reopenLesson}>Put it back</button><span className="text-slate-500">or publish it</span></span>
             ) : (
               <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-slate-400" />Not published yet: learners get the AI-made lesson
                 {!/^blue-catfish/.test(lessonId) && <button className="underline whitespace-nowrap" onClick={() => setTakeDown({ busy: false })}>take it off the site</button>}</span>
@@ -1313,9 +1312,10 @@ function Editor({
                   warnings: () => { const i = allWarnings.findIndex((w) => w.some((x) => x.level === 'warn')); if (i >= 0) goToRepeat(i); setPanel('slide'); },
                   describe: describeAllPictures,
                   answers: () => { const is = (e: SlideElement) => e.type === 'activity' && answerState(e) === 'flagged'; const i = deck.slides.findIndex((sl) => sl.elements.some(is)); if (i >= 0) { goToRepeat(i, deck.slides[i].elements.find(is)?.id); setPanel('box'); } },
-                  facts: () => setPanel('check'), checkFacts: () => { setPanel('check'); setFactRun((n) => n + 1); }, order: () => setPanel('check'),
+                  facts: () => setPanel('check'), checkFacts: () => { setPanel('check'); setFactRun((n) => n + 1); }, order: () => setPanel('check'), pictures: () => setPanel('check'),
                   repeats: () => setPanel('repeats'), checkRepeats: () => { setPanel('repeats'); setRepeatRun((n) => n + 1); }, dashes: removeLongDashes, save: () => save(),
                 }} />}
+                <AiPart lessonId={lessonId} ai={ai} todo={todo} todoHere={todoHere} open={aiPart} onOpen={setAiPart} onSave={() => save()} />
                 <div className="flex rounded-md border border-slate-300 overflow-hidden text-xs font-semibold" role="tablist" aria-label="Which check">
                   {([['check', 'Facts', 'tab-facts'], ['repeats', 'Repeats', 'tab-repeats'], ['ideas', 'Idea map', 'tab-ideas']] as [Panel, string, string][]).map(([id, name, help], i) => (
                     <button key={id} role="tab" aria-selected={panel === id} data-help={help} onClick={() => setPanel(id)}
@@ -1373,6 +1373,7 @@ function Editor({
                   update={(p) => ed.updateSlide(p)}
                   warnings={slideWarns}
                   topicStart={ed.layer !== 'helper' && startsTopic(deck.slides, slideIdx)}
+                  introOn={(() => { let i = slideIdx; while (i > 0 && !startsTopic(deck.slides, i)) i--; return startsTopic(deck.slides, i) ? i + 1 : undefined; })()}
                   bank={deck.bank}
                   bankPending={needsBank(deck)}
                   slides={deck.slides}
@@ -1603,7 +1604,7 @@ function Editor({
           onPull={(original, ids) => {
             ed.change((d) => { d.slides = pullSlides(original, d.slides, ids); });
             setPullOpen(false); ed.setSelected(null);
-            flash(`Pulled ${ids.size} slide${ids.size === 1 ? '' : 's'} from the original (Ctrl+Z undoes it). Save to write their helpers again, from this lesson’s slides.`);
+            flash(`Pulled ${ids.size} slide${ids.size === 1 ? '' : 's'} from the original (Ctrl+Z undoes it). Save to write their extra help again, from this lesson’s slides.`);
           }} />
       )}
 

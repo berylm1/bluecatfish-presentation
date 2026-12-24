@@ -54,11 +54,11 @@ export default function PullFromOriginal({ source, sourceTitle, deck, onPull, on
           <div className="flex-1">
             <h2 id="pull-title" className="font-bold text-lg">Pull from “{sourceTitle}”</h2>
             <p className="text-sm text-slate-600">
-              Slides that changed in the original, or are new there. Tick the ones to bring into this lesson. Their helper slides and the
+              Slides that changed in the original, or are new there. Tick the ones to bring into this lesson. Their extra-help slides and the
               classmates’ questions are written again when you save, from this lesson’s slides only. Undo works until you save.
             </p>
           </div>
-          <button className="text-slate-400 hover:text-slate-700 text-lg" onClick={onClose} aria-label="Close">✕</button>
+          <button className="text-slate-500 hover:text-slate-700 text-lg" onClick={onClose} aria-label="Close">✕</button>
         </div>
         <div className="overflow-y-auto p-3 flex flex-col gap-2">
           {error ? <p className="text-sm text-red-700">{error}</p>

@@ -28,7 +28,7 @@ function TextList({ items, onChange, add, max, placeholder }: { items: string[];
           <span className="text-xs text-slate-500 w-4 pt-2.5 text-right">{i + 1}</span>
           <GrowText minRows={1} value={t} placeholder={placeholder} aria-label={`${add}: ${i + 1}`}
             onChange={(e) => onChange(items.map((x, j) => (j === i ? e.target.value : x)))} />
-          <button className="text-slate-400 hover:text-red-600 pt-1.5" title="Take this out" aria-label="Take this out" onClick={() => onChange(items.filter((_, j) => j !== i))}>✕</button>
+          <button className="text-slate-500 hover:text-red-600 pt-1.5" title="Take this out" aria-label="Take this out" onClick={() => onChange(items.filter((_, j) => j !== i))}>✕</button>
         </div>
       ))}
       {items.length < max && <button className={`${small} self-start`} onClick={() => onChange([...items, ''])}>＋ {add}</button>}
@@ -60,8 +60,8 @@ function TeacherPicture({ lesson, name, value, onPick }: { lesson: string; name:
       </div>
       {open && (
         <div className="mt-2 grid grid-cols-6 gap-1 max-h-40 overflow-y-auto">
-          {library === null ? <span className="col-span-6 text-xs text-slate-400">Loading…</span>
-            : library.length === 0 ? <span className="col-span-6 text-xs text-slate-400">This lesson has no pictures yet (Image upload adds them).</span>
+          {library === null ? <span className="col-span-6 text-xs text-slate-500">Loading…</span>
+            : library.length === 0 ? <span className="col-span-6 text-xs text-slate-500">This lesson has no pictures yet (Image upload adds them).</span>
             : library.slice(0, 48).map((im) => (
               <button key={im.url} title={im.description} onClick={() => { onPick(im.url); setOpen(false); }} className={`aspect-square rounded overflow-hidden border ${value === im.url ? 'border-cyan-500 ring-2 ring-slate-400' : 'border-slate-200'}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}

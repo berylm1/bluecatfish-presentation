@@ -30,7 +30,7 @@ export default function PdfDialog({ opts, setOpts, onClose, onDownload }: { opts
           <div className="border-t border-slate-200 pt-2 flex flex-col gap-1.5">
             <label className={`flex items-center gap-2 text-xs ${opts.kind === 'handout' ? 'opacity-40' : ''}`}>
               <input type="checkbox" disabled={opts.kind === 'handout'} checked={opts.helpers && opts.kind !== 'handout'} onChange={(e) => setOpts((o) => ({ ...o, helpers: e.target.checked }))} />
-              Helper slides (after each slide)
+              Extra-help slides (after each slide)
             </label>
             <label className="flex items-center gap-2 text-xs">
               <input type="checkbox" checked={opts.sources} onChange={(e) => setOpts((o) => ({ ...o, sources: e.target.checked }))} />

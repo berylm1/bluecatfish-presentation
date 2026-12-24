@@ -12,12 +12,16 @@ export const btn = 'px-3 py-1.5 rounded-md text-sm font-semibold border border-s
 export const primary = 'px-4 py-1.5 rounded-md text-sm font-bold bg-cyan-700 hover:bg-cyan-800 text-white shadow-sm disabled:opacity-40';
 // On the dark top bar
 export const ghost = 'h-9 px-2.5 rounded-md text-sm font-semibold hover:bg-white/15 text-white disabled:opacity-40 flex items-center gap-1.5 whitespace-nowrap';
-export const ghostIcon = 'w-9 h-9 shrink-0 rounded-md hover:bg-white/15 text-white disabled:opacity-40 flex items-center justify-center';
+// (an icon with its word under it: was the icon alone, a guess for anyone new)
+export const ghostIcon = 'h-11 min-w-11 px-1.5 shrink-0 rounded-md hover:bg-white/15 text-white text-xs leading-none font-medium disabled:opacity-50 flex flex-col items-center justify-center gap-1';
 // On the slide's toolbar: quiet, so the slide is what stands out
 export const tool = 'h-9 px-2.5 max-[1200px]:px-1.5 rounded-md text-sm font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-40 flex items-center gap-1.5 whitespace-nowrap';
+export const toolUnder = 'h-11 min-w-11 px-1.5 shrink-0 rounded-md text-slate-700 hover:bg-slate-100 text-xs leading-none font-medium disabled:opacity-50 flex flex-col items-center justify-center gap-1 whitespace-nowrap';
 export const toolIcon = 'w-9 h-9 shrink-0 rounded-md text-slate-700 hover:bg-slate-100 flex items-center justify-center';
 // In the settings row above the slide (BoxRow.tsx): on its pale teal, a white field with a clear edge
 export const quick = 'h-9 px-2.5 rounded-md border border-[#8fb0be] bg-white hover:border-cyan-700 text-sm font-medium text-slate-900 outline-none focus:border-cyan-700 focus:ring-1 focus:ring-cyan-700 disabled:opacity-40 flex items-center justify-center gap-1.5 whitespace-nowrap';
-// A choice of two or three, side by side (Main / Helper, This lesson / Find free / Upload)
+// …and its buttons for the box itself, as tall as a setting with its name
+export const quickUnder = 'h-[58px] min-w-11 px-1 rounded-md border border-[#8fb0be] bg-white hover:border-cyan-700 text-xs leading-none font-medium text-slate-900 flex flex-col items-center justify-center gap-1.5 whitespace-nowrap';
+// A choice of two or three, side by side (Slide / Extra help, This lesson / Find free / Upload)
 export const segments = 'inline-flex shrink-0 rounded-lg bg-slate-200 p-0.5 text-sm whitespace-nowrap';
 export const segment = (on: boolean) => `h-8 px-3 rounded-md flex items-center ${on ? 'bg-cyan-700 text-white font-semibold shadow-sm' : 'text-slate-800 font-medium hover:bg-white/70'}`;

@@ -73,7 +73,7 @@ export default function AssistantBox({ lesson, onShow, onAddImage, onAddText }: 
         <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={300} onFocus={() => (reply || error) && setOpen(true)}
           placeholder="Ask anything: “where do I change the teacher?”, “find a picture of a river”" aria-label="Ask the editor helper"
           className="flex-1 min-w-0 bg-transparent text-sm outline-none text-ellipsis placeholder:text-slate-300" />
-        <button className="px-3.5 h-[30px] rounded-md bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold disabled:bg-violet-700 disabled:text-violet-100" disabled={busy || !q.trim()}>
+        <button className="px-3.5 h-[30px] rounded-md bg-[#c3b8e6] hover:bg-[#d6cdf2] text-violet-950 text-sm font-semibold" disabled={busy || !q.trim()}>
           {busy ? '…' : 'Ask'}
         </button>
       </form>
@@ -81,7 +81,7 @@ export default function AssistantBox({ lesson, onShow, onAddImage, onAddText }: 
         <div className="absolute left-1/2 -translate-x-1/2 top-full mt-1 z-[60] w-full min-w-[30rem] max-w-[90vw] max-h-[70vh] overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-2xl p-3 text-sm" role="dialog" aria-label="The helper's answer" data-assistant-panel style={{ color: '#1e293b' }}>
           <div className="flex items-start gap-2 mb-2">
             <p className="flex-1 text-xs text-slate-500">You asked: <span className="text-slate-800">{asked}</span></p>
-            <button className="text-slate-400 hover:text-slate-700" onClick={() => setOpen(false)} aria-label="Close">✕</button>
+            <button className="text-slate-500 hover:text-slate-700" onClick={() => setOpen(false)} aria-label="Close">✕</button>
           </div>
           {busy && <p className="text-slate-500" role="status">Looking…</p>}
           {error && <p className="text-red-700" role="alert">{error}</p>}
@@ -122,7 +122,7 @@ export default function AssistantBox({ lesson, onShow, onAddImage, onAddText }: 
             ))}
           {(reply || error) && (
             <div className="mt-3 pt-2 border-t border-slate-100 flex flex-wrap gap-1.5">
-              <span className="text-xs text-slate-400 w-full">Try:</span>
+              <span className="text-xs text-slate-500 w-full">Try:</span>
               {EXAMPLES.filter((x) => x !== asked).slice(0, 3).map((x) => (
                 <button key={x} className="px-2 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 text-xs text-slate-700" onClick={() => { setQ(x); ask(x); }}>{x}</button>
               ))}

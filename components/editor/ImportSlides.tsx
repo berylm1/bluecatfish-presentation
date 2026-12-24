@@ -162,7 +162,7 @@ export default function ImportSlides({ onBack, onCreated }: {
       <div className="py-8 flex flex-col items-center gap-4 text-center">
         <div className="w-10 h-10 rounded-full border-4 border-slate-300 border-t-slate-900 animate-spin" aria-hidden />
         <p className="text-sm text-slate-600 max-w-md" role="status">{busy}</p>
-        <p className="text-xs text-slate-400">Keep this tab open. The editor opens the lesson when it’s ready.</p>
+        <p className="text-xs text-slate-500">Keep this tab open. The editor opens the lesson when it’s ready.</p>
       </div>
     );
   }

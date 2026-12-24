@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import Icon from '@/components/Icon';
 import type { countTodo } from '@/lib/canvas/aiFields';
-import Menu from './Menu';
 import { primary } from './ui';
 
 /** "AI use so far" for a lesson (lib/usage.ts): what's been sent, written and spoken, with an estimate in dollars. Asked for when it's shown. */
@@ -28,56 +27,59 @@ function AiCost({ lesson }: { lesson: string }) {
   );
 }
 
-/** What the AI still has to write or record: the number, and (click) what it's made of */
-export default function AiStatus({ lessonId, ai, todo, todoHere, missingDescriptions, onDescribeAll, onSave }: {
+type Ai = { running: boolean; remaining: number; errors: string[] };
+
+/** On the top bar, only while the AI works or when it had problems. (Was: always there, with a count of its own beside the review's.) */
+export function AiChip({ ai, onOpen }: { ai: Ai; onOpen: () => void }) {
+  if (!ai.running && !ai.errors.length) return null;
+  return (
+    <button onClick={onOpen} title={ai.errors.join('\n') || 'The AI is writing and recording: click to see what’s left'} data-ai-chip
+      className={`h-8 px-2.5 rounded-full text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap ${ai.running ? 'bg-[#d3caee] text-violet-950' : 'bg-red-200 text-red-950'}`}>
+      {ai.running
+        ? <><Icon name="sparkle" size={14} /> <span className="hidden min-[1500px]:inline">Writing and recording…</span>{ai.remaining ? <b>{ai.remaining} left</b> : <span className="min-[1500px]:hidden">Writing…</span>}</>
+        : <><Icon name="warning" size={14} /> <span className="hidden min-[1500px]:inline">The AI step had problems</span><span className="min-[1500px]:hidden">Problems</span></>}
+    </button>
+  );
+}
+
+/** In the review: what the AI still has to write or record, and what it has cost. Folded, unless it's at work */
+export function AiPart({ lessonId, ai, todo, todoHere, open, onOpen, onSave }: {
   lessonId: string;
-  ai: { running: boolean; remaining: number; errors: string[] };
+  ai: Ai;
   todo: ReturnType<typeof countTodo>;
   todoHere: number;
-  missingDescriptions: number;
-  onDescribeAll: () => void;
+  open: boolean;
+  onOpen: (open: boolean) => void;
   onSave: () => void;
 }) {
+  const rows: [number, string][] = [
+    [todo.say, 'spoken words to write'], [todo.plain, 'simpler versions to write'], [todo.audio, 'voice clips to record'],
+    [todo.helpers, 'extra-help slides to draft'], [todo.bank, 'topics that need class questions'], [todo.quiz, 'end-of-lesson quiz to write'],
+    [todo.intros, 'topic introductions to write'], [todo.topics, 'slides that need a topic name'], [todo.captions, 'picture captions to write'],
+    [todo.pointers, 'pictures that need laser-pointer marks'], [todo.answers, 'hands-on boxes whose answers need checking'],
+    [todo.pictures, 'slides to look at for pictures'], [todo.order, 'story-order check'], [todo.concepts, 'idea map to draft'], [todo.ui, 'lesson buttons to translate'],
+  ];
+  const left = rows.filter(([n]) => n > 0);
   return (
-    <Menu help="ai-status" width="w-80" title={ai.errors.join('\n') || 'What the AI fills in when you save: click to see it'}
-      className={`h-9 px-3 rounded-full text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap ${ai.running ? 'bg-violet-500 text-white' : ai.errors.length ? 'bg-red-500 text-white' : todoHere ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-emerald-300'}`}
-      label={ai.running
-        ? <><Icon name="sparkle" size={14} /> <span className="hidden min-[1720px]:inline">Writing and recording…</span>{ai.remaining ? <b>{ai.remaining} left</b> : null}</>
-        : ai.errors.length
-          ? <><Icon name="warning" size={14} /> <span className="hidden min-[1720px]:inline">The AI step had problems</span><span className="min-[1720px]:hidden">Problems</span></>
-          : todoHere
-            ? <><b className="text-sm">{todoHere}</b> <span className="hidden min-[1720px]:inline">to write or record</span><span className="min-[1720px]:hidden">to do</span></>
-            : <><Icon name="check-mark" size={14} /> <span className="hidden min-[1720px]:inline">Words and audio ready</span><span className="min-[1720px]:hidden">Ready</span></>}>
-      {(close) => {
-        const rows: [number, string][] = [
-          [todo.say, 'spoken words to write'], [todo.plain, 'simpler versions to write'], [todo.audio, 'voice clips to record'],
-          [todo.helpers, 'helper slides to draft'], [todo.bank, 'topics that need class questions'], [todo.quiz, 'end-of-lesson quiz to write'],
-          [todo.intros, 'topic introductions to write'], [todo.topics, 'slides that need a topic name'], [todo.captions, 'picture captions to write'],
-          [todo.pointers, 'pictures that need laser-pointer marks'], [todo.answers, 'hands-on boxes whose answers need checking'],
-          [todo.pictures, 'slides to look at for pictures'], [todo.order, 'story-order check'], [todo.concepts, 'idea map to draft'], [todo.ui, 'lesson buttons to translate'],
-        ];
-        const open = rows.filter(([n]) => n > 0);
-        return (
-          <div className="p-2 text-slate-800 flex flex-col gap-2" data-status-breakdown>
-            <div className="font-bold text-slate-900">{ai.running ? 'The AI is working' : todoHere ? `${todoHere} to write or record` : 'Nothing left to write or record'}</div>
-            {open.length > 0 && (
-              <ul className="flex flex-col gap-1">
-                {open.map(([n, what]) => <li key={what} className="flex gap-2"><b className="w-7 text-right tabular-nums">{n}</b><span>{what}</span></li>)}
-              </ul>
-            )}
-            {ai.errors.length > 0 && <ul className="text-xs text-red-700 list-disc pl-4">{ai.errors.slice(0, 5).map((e, i) => <li key={i}>{e}</li>)}</ul>}
-            {missingDescriptions > 0 && (
-              <button data-help="describe-all" className="text-left text-xs px-2 py-1.5 rounded-md bg-amber-50 text-amber-950 border border-amber-300 hover:bg-amber-100"
-                onClick={() => { close(); onDescribeAll(); }}>
-                {missingDescriptions} picture{missingDescriptions === 1 ? ' has' : 's have'} no description. <b>Describe {missingDescriptions === 1 ? 'it' : 'them'} with the AI</b>
-              </button>
-            )}
-            <p className="text-xs text-slate-500">The AI does these in the background each time you press Save. You can keep editing while it works.</p>
-            <AiCost lesson={lessonId} />
-            {todoHere > 0 && !ai.running && <button className={primary} onClick={() => { close(); onSave(); }}>Save and start</button>}
-          </div>
-        );
-      }}
-    </Menu>
+    <div className="rounded-lg border border-slate-300 text-sm" data-help="ai-status" data-status-breakdown>
+      <button className="w-full flex items-center gap-2 px-3 py-2 text-left text-slate-900" aria-expanded={open} onClick={() => onOpen(!open)}>
+        <Icon name="sparkle" size={15} className="text-violet-700 shrink-0" />
+        <span className="flex-1"><b>The AI’s part</b> · {ai.running ? 'working on it' : ai.errors.length ? 'had problems' : todoHere ? 'what’s left' : 'all done'}</span>
+        <Icon name="chevron-down" size={14} className={`text-slate-600 ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="px-3 pb-3 flex flex-col gap-2 text-slate-800">
+          {left.length > 0 && (
+            <ul className="flex flex-col gap-1">
+              {left.map(([n, what]) => <li key={what} className="flex gap-2"><span className="flex-1 first-letter:uppercase">{what}</span><b className="tabular-nums">{n}</b></li>)}
+            </ul>
+          )}
+          {ai.errors.length > 0 && <ul className="text-xs text-red-700 list-disc pl-4">{ai.errors.slice(0, 5).map((e, i) => <li key={i}>{e}</li>)}</ul>}
+          <p className="text-xs text-slate-600">The AI does these in the background each time you press Save. You can keep editing while it works.</p>
+          <AiCost lesson={lessonId} />
+          {todoHere > 0 && !ai.running && <button className={primary} onClick={onSave}>Save and start</button>}
+        </div>
+      )}
+    </div>
   );
 }

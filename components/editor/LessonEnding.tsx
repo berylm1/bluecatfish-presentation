@@ -67,7 +67,7 @@ function QuizSection({ quiz, stale, onQuiz }: { quiz?: DeckQuiz; stale?: boolean
                       </ul>
                       {q.why && <p className="mt-0.5 text-slate-500">{q.why}</p>}
                     </div>
-                    <button className="shrink-0 self-start text-slate-400 hover:text-red-600" title="Take this question out" aria-label={`Take out question ${i + 1}`}
+                    <button className="shrink-0 self-start text-slate-500 hover:text-red-600" title="Take this question out" aria-label={`Take out question ${i + 1}`}
                       onClick={() => onQuiz((cur) => cur && { ...cur, questions: cur.questions.filter((_, j) => j !== i) })}>✕</button>
                   </li>
                 ))}

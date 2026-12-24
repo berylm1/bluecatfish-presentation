@@ -132,10 +132,10 @@ export default function ConceptsPanel({ deck, onChange, onDraft, onGoTo }: Props
             {c.needs.map((n) => (
               <span key={n} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100">
                 <button className="hover:underline" onClick={() => setSelected(n)}>{byId.get(n)?.name ?? '?'}</button>
-                <button aria-label="Remove the link" className="text-slate-400 hover:text-rose-600" onClick={() => onChange((x) => { const i = mine(x); if (i) { i.needs = i.needs.filter((y) => y !== n); delete i.byAI; } })}>×</button>
+                <button aria-label="Remove the link" className="text-slate-500 hover:text-rose-600" onClick={() => onChange((x) => { const i = mine(x); if (i) { i.needs = i.needs.filter((y) => y !== n); delete i.byAI; } })}>×</button>
               </span>
             ))}
-            {!c.needs.length && <span className="text-slate-400">nothing: a starting idea</span>}
+            {!c.needs.length && <span className="text-slate-500">nothing: a starting idea</span>}
           </div>
           {can.length > 0 && (
             <select className="mt-1 w-full border border-slate-300 rounded px-2 py-1" value="" onChange={(e) => { const v = e.target.value; if (v) onChange((x) => { const i = mine(x); if (i) { i.needs.push(v); delete i.byAI; } }); }}>
@@ -199,7 +199,7 @@ export default function ConceptsPanel({ deck, onChange, onDraft, onGoTo }: Props
       )}
       {sel && !mapOpen && (
         <div className="rounded-md border border-slate-300 bg-slate-100/50 p-2">
-          <div className="flex justify-end"><button className="text-slate-400 hover:text-slate-700" onClick={() => setSelected(null)} aria-label="Close">×</button></div>
+          <div className="flex justify-end"><button className="text-slate-500 hover:text-slate-700" onClick={() => setSelected(null)} aria-label="Close">×</button></div>
           {editor(sel)}
         </div>
       )}
@@ -214,10 +214,10 @@ export default function ConceptsPanel({ deck, onChange, onDraft, onGoTo }: Props
                   <span className="flex items-baseline gap-2">
                     <span className="inline-block w-2.5 h-2.5 rounded-full shrink-0" style={{ background: colorOf(c) }} />
                     <span className="font-semibold text-slate-900 flex-1 min-w-0">{c.name}</span>
-                    <span className="text-slate-400 shrink-0">{at === undefined ? 'no slide' : `slide ${at + 1}`}</span>
+                    <span className="text-slate-500 shrink-0">{at === undefined ? 'no slide' : `slide ${at + 1}`}</span>
                   </span>
                   {c.means && <span className="block text-slate-600 mt-0.5">{c.means}</span>}
-                  <span className="block text-slate-400 mt-0.5">{c.needs.length ? `builds on: ${c.needs.map((n) => byId.get(n)?.name ?? '?').join(', ')}` : 'a starting idea'}{c.byAI ? ' · AI' : ''}</span>
+                  <span className="block text-slate-500 mt-0.5">{c.needs.length ? `builds on: ${c.needs.map((n) => byId.get(n)?.name ?? '?').join(', ')}` : 'a starting idea'}{c.byAI ? ' · AI' : ''}</span>
                 </button>
               </li>
             );

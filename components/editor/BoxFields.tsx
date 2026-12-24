@@ -47,7 +47,7 @@ export function DescribeButton({ src, hasText, big, about, onDescribed }: {
   };
   return (
     <>
-      <button className={big ? 'w-full mt-1.5 px-3 py-2 rounded-md bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold disabled:opacity-60' : 'text-xs text-violet-700 hover:underline disabled:opacity-50'}
+      <button className={big ? 'w-full mt-1.5 px-3 py-2 rounded-md bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold disabled:opacity-60' : 'px-1.5 py-1 -my-1 rounded text-xs font-semibold text-violet-800 hover:bg-violet-50 disabled:opacity-50'}
         onClick={run} disabled={busy} data-describe-it
         title="The AI looks at the picture and writes what it shows (Ctrl+Z undoes it)">
         {busy ? 'Looking at the picture…' : hasText ? 'Rewrite with AI' : big ? 'Describe it with AI' : 'Describe it'}
@@ -189,7 +189,7 @@ function RowsField({ title, cols: given, rows, max = 8, heads, headed, grow, add
     put(next.map((r) => Array.from(r, (c) => c ?? '')));
   };
   const focusCell = (i: number, k: number) => setTimeout(() => box.current?.querySelector<HTMLTextAreaElement>(`[data-cell="${i}-${k}"]`)?.focus(), 0);
-  const template = { gridTemplateColumns: `${cols.map((c) => `minmax(0, ${c.w ?? '1fr'})`).join(' ')} 1.25rem` };
+  const template = { gridTemplateColumns: `${cols.map((c) => `minmax(0, ${c.w ?? '1fr'})`).join(' ')} 1.5rem` };
   const cell = `${input} min-h-9 resize-none field-sizing-content leading-snug !px-2`;
   return (
     <div ref={box} data-rows>
@@ -215,7 +215,7 @@ function RowsField({ title, cols: given, rows, max = 8, heads, headed, grow, add
                   focusCell(i + 1, k);
                 }} />
             ))}
-            <button className="h-9 text-slate-400 hover:text-red-700 disabled:opacity-0" disabled={cells.length <= 1} aria-label={`Remove row ${i + 1}`} title="Remove this row"
+            <button className="h-9 text-slate-500 hover:text-red-700 disabled:opacity-0" disabled={cells.length <= 1} aria-label={`Remove row ${i + 1}`} title="Remove this row"
               onClick={() => put(cells.filter((_, j) => j !== i))}>✕</button>
           </div>
         ))}
@@ -593,7 +593,7 @@ function PictureField({ src, title, onPick, onSrc }: { src?: string; title: stri
         {src
           // eslint-disable-next-line @next/next/no-img-element
           ? <img src={src} alt="" className="w-20 h-14 object-contain rounded-md bg-slate-100 border border-slate-300" />
-          : <span className="w-20 h-14 rounded-md bg-slate-100 border border-dashed border-slate-400 text-[10px] text-slate-500 flex items-center justify-center">No picture</span>}
+          : <span className="w-20 h-14 rounded-md bg-slate-100 border border-dashed border-slate-400 text-xs text-slate-600 flex items-center justify-center">No picture</span>}
         <div className="flex flex-col gap-1 items-start">
           {onPick && <button className={small} onClick={onPick}><Icon name="image" size={13} /> Choose from the library</button>}
           <button className="text-xs text-slate-500 hover:text-slate-800 underline" onClick={() => setTyping((v) => !v)}>{typing ? 'Done' : 'Or type an address'}</button>

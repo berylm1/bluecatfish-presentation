@@ -61,5 +61,5 @@ export function MenuItem({ onClick, children, hint, danger, disabled }: { onClic
 }
 
 export const MenuHeading = ({ children }: { children: ReactNode }) => (
-  <div className="px-2.5 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-400">{children}</div>
+  <div className="px-2.5 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">{children}</div>
 );
