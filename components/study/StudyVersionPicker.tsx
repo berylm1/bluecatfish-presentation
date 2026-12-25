@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { primary } from '@/components/editor/ui';
 import type { StudyId } from '@/lib/study/content';
 
 type Version = { slug: string; name: string; savedAt: string; slides: number };
@@ -48,23 +49,23 @@ export default function StudyVersionPicker({ onChange, which = 1 }: { onChange?:
   const now = state.current;
   const seen = Object.entries(state.seen);
   return (
-    <section className="rounded-2xl bg-white border p-5 flex flex-col gap-3">
-      <h2 className="font-semibold">Lesson for the study</h2>
+    <section className="rounded-xl bg-white border border-slate-300 p-5 flex flex-col gap-3">
+      <h2 className="text-lg font-bold">Which lesson people get</h2>
       <div className="flex flex-wrap items-center gap-3">
-        <select value={pick} onChange={(e) => setPick(e.target.value)} className="border rounded-lg px-3 py-2 text-sm min-w-72">
+        <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="The saved version people get" className="h-9 border border-slate-400 bg-white rounded-md px-3 text-sm min-w-72 max-w-full">
           <option value="">The live lesson (not frozen)</option>
           {state.versions.map((v) => <option key={v.slug} value={v.slug}>{v.name} · saved {day(v.savedAt)} · {v.slides} slides</option>)}
         </select>
         <button onClick={save} disabled={busy || pick === (now.slug ?? '')}
-          className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-white font-semibold text-sm">
+          className={`${primary} h-9`}>
           {busy ? 'Saving…' : 'Use for the study'}
         </button>
       </div>
       {now.slug
         ? <p className="text-sm">Now playing: <b>{now.name}</b>, since {day(now.setAt)}{now.setBy ? ` (${now.setBy})` : ''}. Editing or publishing the lesson doesn&apos;t change it.</p>
         : <p className="text-sm rounded-lg bg-amber-100 text-amber-900 px-3 py-2">Not frozen: the study plays the live “{state.lesson}”, so an edit or a publish changes what people see. Publish it in the editor (and name the version), then pick that version here before the study starts.</p>}
-      {state.versions.length === 0 && <p className="text-sm text-slate-500">No saved versions of “{state.lesson}” yet.</p>}
-      {seen.length > 0 && <p className="text-sm text-slate-500">Seen so far (not test runs): {seen.map(([k, n]) => `${k}: ${n}`).join(' · ')}</p>}
+      {state.versions.length === 0 && <p className="text-sm text-slate-600">No saved versions of “{state.lesson}” yet.</p>}
+      {seen.length > 0 && <p className="text-sm text-slate-600">Seen so far (not test runs): {seen.map(([k, n]) => `${k}: ${n}`).join(' · ')}</p>}
       {error && <p className="rounded-lg bg-red-100 text-red-900 px-4 py-2 text-sm">{error}</p>}
     </section>
   );

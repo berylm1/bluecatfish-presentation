@@ -31,8 +31,8 @@ export default function MoreMenu({ lessonId, lessons, editorName, dirty, publish
           <MenuHeading>This lesson</MenuHeading>
           <MenuItem onClick={() => { close(); on.share(); }} hint="The lesson’s link, and a QR code for phones">Share with learners…</MenuItem>
           <MenuItem onClick={() => { close(); on.stats(); }} disabled={heatLoading}
-            hint="Puzzled faces, “I’m lost”, simpler please… on each slide, for the last 30 days">
-            How learners did{heat ? ' (showing: click to hide)' : ''}
+            hint="Where they got stuck, the quiz, and what they asked, for the last 30 days">
+            How learners did…
           </MenuItem>
           <MenuItem onClick={() => { close(); on.pdf(); }} disabled={pdfProgress !== null} hint="Teacher script, handout, narration or a worksheet to print">Download as a PDF…</MenuItem>
           <MenuItem onClick={() => { close(); on.saved(); }} hint="Versions saved when they were published: copy a slide back, or go back to one">Saved versions…</MenuItem>
@@ -48,7 +48,7 @@ export default function MoreMenu({ lessonId, lessons, editorName, dirty, publish
           <MenuItem onClick={on.autosave} hint="Keeps your changes a little after you stop editing. The AI still waits for Save">Autosave: {autosave ? 'on' : 'off'}</MenuItem>
           <MenuHeading>Other pages (new tab)</MenuHeading>
           <MenuItem onClick={() => { close(); window.open(`/lessonReview?lesson=${encodeURIComponent(lessonId)}&preview=1`, '_blank', 'noopener'); }}>Lesson review, to read or print</MenuItem>
-          <MenuItem onClick={() => { close(); window.open('/textIngest', '_blank', 'noopener'); }}>Add source text to a knowledge base</MenuItem>
+          <MenuItem onClick={() => { close(); window.open('/textIngest', '_blank', 'noopener'); }}>Add to a knowledge base</MenuItem>
           <MenuItem onClick={() => { close(); window.open('/studyResults', '_blank', 'noopener'); }}>Study: static vs adaptive</MenuItem>
           <MenuItem onClick={() => { close(); window.open('/studyResults/classmates', '_blank', 'noopener'); }}>Study: classmates</MenuItem>
           <MenuItem onClick={() => { close(); window.open('/lessonBackup', '_blank', 'noopener'); }}>Lesson backup</MenuItem>

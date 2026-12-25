@@ -37,7 +37,7 @@ export default function EditCanvas({
   /** How wide the slide is drawn (the page fits it to the room there is) */
   width?: string;
   /** A box was clicked (pressed and let go without dragging it): its words open on the right */
-  onClickBox?: () => void;
+  onClickBox?: (e: PointerEvent) => void;
   slide: Slide;
   selected: string | null;
   onSelect: (id: string | null) => void;
@@ -96,7 +96,7 @@ export default function EditCanvas({
       onChange(el.id, { x, y, w, h }, group);
     };
     const up = (ev: PointerEvent) => {
-      if (!moved && !handle && ev.type === 'pointerup') onClickBox?.();
+      if (!moved && !handle && ev.type === 'pointerup') onClickBox?.(ev);
       target.removeEventListener('pointermove', move);
       target.removeEventListener('pointerup', up);
       target.removeEventListener('pointercancel', up);

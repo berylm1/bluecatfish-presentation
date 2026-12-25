@@ -1,45 +1,94 @@
 'use client';
 
 /**
- * /studyResults: how the online study (the classmates study; the others: StudyTabs) is going (editors only: lib/editorAuth.ts). The two groups
- * side by side, where people stopped, everyone's row, and the whole thing as a spreadsheet
- * (/api/study/results?format=csv: one person per row, every answer in its own column).
+ * A study's page (app/studyResults: 1, static vs adaptive; app/studyResults/classmates: 2, the classmates study; editors
+ * only: lib/editorAuth.ts), a part at a time (was: all of it down one long page):
+ *   Results       the two groups side by side, confusion through the lesson, Quiz 2 by idea
+ *   People        where they are, and everyone's row; click one for everything about them
+ *   Get ready     the lesson version it plays, and what's left to do before it starts
+ *   The two groups (study 1)  how they differ, and what keeps it fair
+ *   Pilot report  components/study/PilotReport; printing the page prints it alone, from any part
+ * The part is in the address (#people), so it can be linked to and a refresh stays on it. The whole thing as a
+ * spreadsheet: /api/study/results?format=csv (one person per row, every answer in its own column).
  */
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import Icon from '@/components/Icon';
 import ConfusionGraph, { type Curve } from '@/components/study/ConfusionGraph';
+import { GROUP_COLORS } from '@/components/study/groupColors';
 import StudyVersionPicker from '@/components/study/StudyVersionPicker';
 import StudyChecklist from '@/components/study/StudyChecklist';
 import StudyTabs from '@/components/study/StudyTabs';
 import PilotReport from '@/components/study/PilotReport';
-import { POST_QUIZ, STUDIES, type StudyId } from '@/lib/study/content';
+import { btn, primary, small } from '@/components/editor/ui';
+import { POST_QUIZ, PRE_QUIZ, STUDIES, type StudyId } from '@/lib/study/content';
+import { REPORT_STEPS } from '@/lib/study/report';
 
 type Summary = {
   group: string | null; people: number; finished: number;
   pre: number | null; postSame: number | null; gain: number | null; normGain?: number | null; post: number | null;
   lessonMinutes: number | null; questions: number | null; engaged: number | null; ueq: number | null;
 };
-type Data = { summary: Summary[]; steps: Record<string, number>; rows: Record<string, unknown>[]; ideas?: { name: string; slide: number; questions: number; groups: Record<string, { right: number; of: number }> }[]; confusion?: { topics: string[]; curves: Curve[] } };
+type Row = Record<string, unknown>;
+type Data = { summary: Summary[]; steps: Record<string, number>; rows: Row[]; ideas?: { name: string; slide: number; questions: number; groups: Record<string, { right: number; of: number }> }[]; confusion?: { topics: string[]; curves: Curve[] } };
+type Part = 'results' | 'people' | 'ready' | 'groups' | 'pilot-report';
 
-const NOT_STARTED = 'Not started yet';
-const STEPS = ['checks', 'about', 'pre', 'start', 'lesson', 'post', 'survey', 'done'];
-const show = (v: unknown) => (v == null ? '–' : String(v));
+const NOT_STARTED = 'Not in a group yet';
+const show = (v: unknown) => (v == null || v === '' ? '–' : String(v));
+const stepName = (id: unknown) => REPORT_STEPS.find((s) => s.id === id)?.label ?? show(id);
+const card = 'rounded-xl bg-white border border-slate-300 p-5';
+const choices = (qs: { kind: string }[]) => qs.filter((q) => q.kind === 'choice').length;
+const PRE = choices(PRE_QUIZ), POST = choices(POST_QUIZ);
 
-/**
- * One study's results (app/studyResults: 1, static vs adaptive; app/studyResults/classmates: 2, the classmates study), each
- * with its own lesson version, "Ready for the study?" and, at the bottom, pilot report (components/study/PilotReport).
- * children: more of the page, after the results. Print: the pilot report alone.
- */
+/** What's compared, in the order it's worth reading. from–to: the bars' scale (no `to`: as long as the longest of the two) */
+const MEASURES: { title: string; rows: { key: keyof Summary; name: string; more?: string; from?: number; to?: number }[] }[] = [
+  { title: 'What they learned', rows: [
+    { key: 'pre', name: 'Quiz 1, before the lesson', more: `right answers, of ${PRE}`, from: 0, to: PRE },
+    { key: 'postSame', name: 'The same questions after', more: `right answers, of ${PRE}`, from: 0, to: PRE },
+    { key: 'gain', name: 'Gain on those questions', more: 'after, minus before', from: 0, to: PRE },
+    { key: 'normGain', name: 'Normalized gain', more: 'the share of what they could still learn that they did, 0 to 1 (people with everything right before are left out)', from: 0, to: 1 },
+    { key: 'post', name: 'All of Quiz 2', more: `right answers, of ${POST}`, from: 0, to: POST },
+  ] },
+  { title: 'In the lesson', rows: [
+    { key: 'lessonMinutes', name: 'Time in the lesson', more: 'minutes', from: 0 },
+    { key: 'questions', name: 'Questions asked', more: 'per person', from: 0 },
+  ] },
+  { title: 'What they thought of it', rows: [
+    { key: 'engaged', name: '“The lecture kept me engaged”', more: '1 not at all, 5 very much', from: 1, to: 5 },
+    { key: 'ueq', name: 'How it was to use (UEQ-S)', more: '−3 bad, +3 good', from: -3, to: 3 },
+  ] },
+];
+
+/** children: study 1's "The two groups" */
 export default function StudyResultsView({ which, children }: { which: StudyId; children?: React.ReactNode }) {
   const S = STUDIES[which];
   const groupName = (g: unknown) => (g == null ? NOT_STARTED : S.names[String(g)] ?? String(g));
+  const colorOf = (g: unknown) => GROUP_COLORS[S.groups.indexOf(String(g))] ?? '#94a3b8';
   const q = (more: string) => { const p = [which === 2 ? 'study=2' : '', more].filter(Boolean).join('&'); return p ? `?${p}` : ''; };
+  const [part, setPart] = useState<Part>('results');
   const [tests, setTests] = useState(false);
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [person, setPerson] = useState<string | null>(null);
-  const [readyKey, setReadyKey] = useState(0);   // bumped when the study's lesson version changes: the checklist checks again   // their own line on the confusion graph
+  const [person, setPerson] = useState<string | null>(null);   // whose row is open
+  const [readyKey, setReadyKey] = useState(0);   // bumped when the study's lesson version changes: the checklist checks again
+  const [left, setLeft] = useState<number | null>(null);   // what's still to do before the study
+
+  const parts: { id: Part; name: string; count?: string; tell?: boolean }[] = [
+    { id: 'results', name: 'Results' },
+    { id: 'people', name: 'People', count: data ? String(data.rows.length) : undefined },
+    { id: 'ready', name: 'Get ready', count: left ? `${left} to do` : left === 0 ? 'done' : undefined, tell: !!left },
+    ...(children ? [{ id: 'groups' as const, name: 'The two groups' }] : []),
+    { id: 'pilot-report', name: 'Pilot report' },
+  ];
+  useEffect(() => {
+    const go = () => { const h = window.location.hash.slice(1) as Part; setPart(['people', 'ready', 'pilot-report', ...(children ? ['groups'] : [])].includes(h) ? h : 'results'); };
+    go();
+    window.addEventListener('hashchange', go);
+    return () => window.removeEventListener('hashchange', go);
+  }, []);
+  // (replaceState: no jump down the page to the part's id)
+  const open = (id: Part) => { setPart(id); window.history.replaceState(null, '', id === 'results' ? window.location.pathname + window.location.search : `#${id}`); };
 
   useEffect(() => {
     let live = true;
@@ -63,111 +112,190 @@ export default function StudyResultsView({ which, children }: { which: StudyId; 
     setData((d) => d && { ...d, rows: d.rows.map((x) => (x.id === id ? { ...x, interview_notes: notes.trim() || null } : x)) });
   };
 
+  const groups = (data?.summary ?? []).filter((s) => s.group);
+  const finished = groups.reduce((n, g) => n + g.finished, 0);
+  const waiting = data ? data.summary.find((s) => !s.group)?.people ?? 0 : 0;
+  const graph = (who: string | null) => <ConfusionGraph groups={S.groups.map((g) => ({ group: g, name: S.names[g] }))} topics={data?.confusion?.topics ?? []} curves={data?.confusion?.curves ?? []} person={who} />;
+  const Dot = ({ g }: { g: unknown }) => <span className="inline-block w-3 h-3 rounded-sm shrink-0" style={{ background: colorOf(g) }} aria-hidden />;
+  /** One measure, both groups: a bar each, one over the other so they're compared at a glance. from: where the bars start */
+  const pair = (values: { g: string; v: number | null; text: string; more?: string }[], lo: number, hi: number, from = lo) => {
+    const x = (v: number) => (hi <= lo ? 0 : Math.max(0, Math.min(100, ((v - lo) / (hi - lo)) * 100)));
+    return (
+      <div className="flex flex-col gap-1.5">
+        {values.map(({ g, v, text, more }) => (
+          <div key={g} className="flex items-center gap-3" title={more}>
+            <span className={`shrink-0 text-xs text-slate-600 ${which === 2 ? 'w-28' : 'w-14'}`}>{S.names[g]}</span>
+            <span className="relative flex-1 h-3 rounded bg-slate-100 overflow-hidden" aria-hidden>
+              {v !== null && <span className="absolute inset-y-0 rounded-sm" style={{ left: `${Math.min(x(v), x(from))}%`, width: `${Math.abs(x(v) - x(from))}%`, background: colorOf(g) }} />}
+              {from > lo && <span className="absolute inset-y-0 w-px bg-slate-500" style={{ left: `${x(from)}%` }} />}
+            </span>
+            <b className="w-12 shrink-0 text-base leading-none tabular-nums">{text}</b>
+            {more !== undefined && <span className="w-16 shrink-0 text-xs text-slate-600 tabular-nums">{more}</span>}
+          </div>
+        ))}
+      </div>
+    );
+  };
+  const num = (v: number | null) => (v === null ? '–' : String(Math.round(v * 100) / 100).replace('-', '−'));
+
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900 p-6 print:bg-white print:p-0">
-      {/* (print: the pilot report alone) */}
-      <div className="max-w-6xl mx-auto flex flex-col gap-6 print:[&>*:not(#pilot-report)]:hidden">
-        <StudyTabs current={which === 1 ? 'adaptive' : 'classmates'} />
-        <header className="flex flex-wrap items-center gap-4">
-          <h1 className="text-2xl font-bold flex-1">{S.name}</h1>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={tests} onChange={(e) => setTests(e.target.checked)} /> Include test runs</label>
-          <a href={`/api/study/results${q(`format=csv${tests ? '&tests=1' : ''}`)}`} className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold">⬇ Download spreadsheet (CSV)</a>
-          <a href="#pilot-report" className="px-4 py-2 rounded-lg border bg-white hover:bg-slate-50 font-semibold">📋 Pilot report ↓</a>
-          <Link href={`${S.path}?test=1`} className="text-sm underline text-cyan-700">Try it (test run)</Link>
-        </header>
-        <p className="text-sm text-slate-600 -mt-3">People take it at <b>{S.path}</b> (test runs: <b>{S.path}?test=1</b>).</p>
-        <StudyVersionPicker which={which} onChange={() => setReadyKey((k) => k + 1)} />
-        <StudyChecklist which={which} refreshKey={readyKey} />
-        {error && <p className="rounded-lg bg-red-100 text-red-900 px-4 py-3">{error}</p>}
-        {data && (
-          <>
-            <section className="grid md:grid-cols-2 gap-4">
-              {data.summary.filter((s) => s.group).map((s) => (
-                <div key={s.group} className="rounded-2xl bg-white border p-5">
-                  <h2 className="font-semibold text-lg">{groupName(s.group)}</h2>
-                  <p className="text-sm text-slate-500">{s.people} put in this group · {s.finished} finished everything</p>
-                  <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
-                    <dt>Pre-quiz (of 5)</dt><dd className="font-semibold">{show(s.pre)}</dd>
-                    <dt>Same 5 after</dt><dd className="font-semibold">{show(s.postSame)}</dd>
-                    <dt>Gain on those 5</dt><dd className="font-semibold">{show(s.gain)}</dd>
-                    <dt title="(after − before) ÷ (5 − before), averaged over people: the share of what they could still learn that they did. People with 5/5 before are left out">Normalized gain (0–1)</dt><dd className="font-semibold">{show(s.normGain ?? null)}</dd>
-                    <dt>Post-quiz (of {POST_QUIZ.filter((q) => q.kind === 'choice').length})</dt><dd className="font-semibold">{show(s.post)}</dd>
-                    <dt>Lesson minutes</dt><dd className="font-semibold">{show(s.lessonMinutes)}</dd>
-                    <dt>Questions asked</dt><dd className="font-semibold">{show(s.questions)}</dd>
-                    <dt>“Kept me engaged” (1–5)</dt><dd className="font-semibold">{show(s.engaged)}</dd>
-                    <dt>UEQ-S overall (−3 to +3)</dt><dd className="font-semibold">{show(s.ueq)}</dd>
-                  </dl>
-                  <p className="mt-3 text-xs text-slate-400">Averages over the people who finished.</p>
-                </div>
+    <main className="min-h-screen bg-[#e9eef4] text-slate-900 print:bg-white" data-study={which}>
+      <header className="bg-white border-b border-slate-300 print:hidden">
+        <div className="max-w-[1200px] mx-auto px-6 pt-4 flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+            <div className="flex-1 min-w-72">
+              <h1 className="text-2xl font-bold">{S.name}</h1>
+              <p className="text-sm text-slate-600 mt-0.5">{data ? <><b className="text-slate-900">{finished}</b> finished, of {data.rows.length} who started. </> : 'Getting the results… '}People take it at <b>{S.path}</b>.</p>
+            </div>
+            <StudyTabs current={which === 1 ? 'adaptive' : 'classmates'} />
+          </div>
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+            <nav role="tablist" aria-label="Parts of this page" className="flex flex-wrap gap-1 flex-1">
+              {parts.map((p) => (
+                <button key={p.id} role="tab" aria-selected={part === p.id} onClick={() => open(p.id)} data-part={p.id}
+                  className={`h-11 px-3.5 flex items-center gap-2 border-b-[3px] text-[15px] ${part === p.id ? 'border-cyan-700 font-bold text-slate-950' : 'border-transparent font-medium text-slate-700 hover:border-slate-400'}`}>
+                  {p.name}{p.count && <span className={`px-1.5 py-0.5 rounded-md text-xs font-bold ${p.tell ? 'bg-amber-200 text-amber-950' : 'bg-slate-200 text-slate-800'}`}>{p.count}</span>}
+                </button>
               ))}
-            </section>
-            <section className="rounded-2xl bg-white border p-5">
-              <h2 className="font-semibold">Confusion through the lesson</h2>
-              <p className="text-sm text-slate-500 mb-3">From the lesson&apos;s confusion meter, per topic. Click someone in the table below to see their own line.</p>
-              <ConfusionGraph groups={S.groups.map((g) => ({ group: g, name: S.names[g] }))} topics={data.confusion?.topics ?? []} curves={data.confusion?.curves ?? []} person={person} onClearPerson={() => setPerson(null)} />
-            </section>
-            {(data.ideas?.length ?? 0) > 0 && (
-              <section className="rounded-2xl bg-white border p-5">
-                <h2 className="font-semibold">Quiz 2 by idea</h2>
-                <p className="text-sm text-slate-500 mb-3">From the lesson&apos;s concept map (the editor&apos;s Ideas): the share of right answers on each idea&apos;s questions, among people who finished.</p>
-                <table className="w-full text-sm">
-                  <thead><tr className="text-left text-slate-500"><th className="py-1 pr-3 font-medium">Idea</th><th className="py-1 pr-3 font-medium">Slide</th>{S.groups.map((g) => <th key={g} className="py-1 pr-3 font-medium">{S.names[g]}</th>)}</tr></thead>
-                  <tbody>
-                    {data.ideas!.map((i, n) => (
-                      <tr key={`${n}-${i.name}`} className="border-t">
-                        <td className="py-1.5 pr-3">{i.name}{i.questions > 1 && <span className="text-slate-400"> ({i.questions} questions)</span>}</td>
-                        <td className="py-1.5 pr-3 text-slate-500">{i.slide || '–'}</td>
-                        {S.groups.map((g) => { const v = i.groups[g]; return <td key={g} className="py-1.5 pr-3">{v?.of ? `${Math.round((v.right / v.of) * 100)}% (${v.right} of ${v.of})` : '–'}</td>; })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            </nav>
+            <div className="flex flex-wrap items-center gap-3 pb-2">
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={tests} onChange={(e) => setTests(e.target.checked)} className="w-4 h-4 accent-cyan-700" /> Include test runs</label>
+              <Link href={`${S.path}?test=1`} className={btn} title="Take it yourself: marked as a test run, so it isn’t counted">Try it</Link>
+              <a href={`/api/study/results${q(`format=csv${tests ? '&tests=1' : ''}`)}`} className={primary} title="One person per row, every answer in its own column">Download as a spreadsheet</a>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div className="max-w-[1200px] mx-auto px-6 py-6 print:p-0 print:max-w-none">
+        {error && <p className="mb-5 rounded-lg bg-red-100 text-red-900 px-4 py-3 print:hidden" role="alert">{error}</p>}
+
+        <div className={part === 'results' ? 'flex flex-col gap-5 print:hidden' : 'hidden'} role="tabpanel" aria-label="Results">
+          {!data ? !error && <p className="text-slate-600">Getting the results…</p> : (
+            <>
+              <section className={card} data-compare>
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <h2 className="text-lg font-bold flex-1">The two groups side by side</h2>
+                  <p className="text-sm text-slate-600">Averages over the people who finished{finished < 10 ? ': still few, so take them lightly' : ''}</p>
+                </div>
+                <p className="mt-1 flex flex-wrap gap-x-6 gap-y-1">
+                  {groups.map((g) => <span key={g.group} className="flex items-center gap-2 text-sm"><Dot g={g.group} /><b>{groupName(g.group)}</b> <span className="text-slate-600">{g.finished} of {g.people} finished</span></span>)}
+                </p>
+                {MEASURES.map((m) => (
+                  <section key={m.title} className="mt-5">
+                    <h3 className="text-sm font-bold text-[#134e5e]">{m.title}</h3>
+                    <ul className="mt-1 divide-y divide-slate-200 border-t border-slate-200">
+                      {m.rows.map((r) => {
+                        const vs = groups.map((g) => (g[r.key] ?? null) as number | null);
+                        const lo = r.from ?? 0, hi = r.to ?? Math.max(0.1, ...vs.map((v) => v ?? 0));
+                        return (
+                          <li key={r.key} className="py-3 grid gap-x-8 gap-y-2 md:grid-cols-[19rem_1fr] items-center text-sm">
+                            <span><span className="block font-semibold">{r.name}</span><span className="block text-xs text-slate-600 leading-snug">{r.more}</span></span>
+                            {pair(groups.map((g, i) => ({ g: g.group!, v: vs[i], text: num(vs[i]) })), lo, hi, Math.max(lo, 0) === 0 ? 0 : lo)}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                ))}
               </section>
-            )}
-            <section className="rounded-2xl bg-white border p-5">
-              <h2 className="font-semibold">Where people are (or stopped)</h2>
-              <div className="mt-3 flex flex-wrap gap-2 text-sm">
-                {STEPS.map((st) => <span key={st} className="px-3 py-1 rounded-full bg-slate-100">{st}: <b>{data.steps[st] ?? 0}</b></span>)}
-              </div>
-            </section>
-            <section className="rounded-2xl bg-white border p-5 overflow-x-auto">
-              <h2 className="font-semibold">Everyone ({data.rows.length})</h2>
-              <table className="mt-3 text-sm w-full">
-                <thead><tr className="text-left text-slate-500">{['Code', 'Started', 'Group', 'Version', 'AI model', 'Step', 'Age', 'Pre', 'Post', 'Lesson min', 'Questions', 'Confusion at the end', 'Confused topics', 'Camera', 'Test', 'Interview notes'].map((h) => <th key={h} className="pr-4 pb-2 font-medium">{h}</th>)}</tr></thead>
-                <tbody>
-                  {data.rows.slice().reverse().map((r) => (
-                    <tr key={String(r.id)} onClick={() => setPerson(person === r.id ? null : String(r.id))} title="Show their line on the confusion graph"
-                      className={`border-t cursor-pointer hover:bg-slate-50 ${person === r.id ? 'bg-cyan-50' : ''}`}>
-                      <td className="pr-4 py-1.5 font-semibold whitespace-nowrap">{show(r.code)}</td>
-                      <td className="pr-4 py-1.5 whitespace-nowrap">{new Date(String(r.created_at)).toLocaleString()}</td>
-                      <td className="pr-4">{groupName(r.group)}</td>
-                      <td className="pr-4">{show(r.lesson_version)}</td>
-                      <td className="pr-4 whitespace-nowrap text-xs">{show(r.ai_model)}</td>
-                      <td className="pr-4">{show(r.step)}</td>
-                      <td className="pr-4">{show(r.about_age)}</td>
-                      <td className="pr-4">{show(r.pre_score)}</td>
-                      <td className="pr-4">{show(r.post_score)}</td>
-                      <td className="pr-4">{show(r.lesson_minutes)}</td>
-                      <td className="pr-4">{show(r.lesson_questions)}</td>
-                      <td className="pr-4">{r.confusion_end_level ? `${show(r.confusion_end_overall)} (${r.confusion_end_level})` : '–'}</td>
-                      <td className="pr-4">{show(r.confusion_topics_confused)}</td>
-                      <td className="pr-4">{r.camera_ok == null ? '–' : r.camera_ok ? 'on' : 'off'}</td>
-                      <td className="pr-4">{r.is_test ? 'test' : ''}</td>
-                      <td className="pr-4 max-w-64">
-                        <button onClick={(e) => { e.stopPropagation(); editNotes(String(r.id), String(r.code ?? ''), (r.interview_notes as string | null) ?? ''); }}
-                          className="text-left text-cyan-800 hover:underline" title="The interview's notes">
-                          {r.interview_notes ? <span className="line-clamp-2 text-slate-700">{String(r.interview_notes)}</span> : '✎ Add'}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
-          </>
-        )}
-        {children}
-        <PilotReport which={which} />
+              <section className={card}>
+                <h2 className="text-lg font-bold">Confusion through the lesson</h2>
+                <p className="text-sm text-slate-600 mb-3">From the lesson’s confusion meter, topic by topic: higher is more confused. One person’s own line is in People.</p>
+                <div className="max-w-[900px]">{graph(null)}</div>
+              </section>
+              {(data.ideas?.length ?? 0) > 0 && (
+                <section className={card} data-by-idea>
+                  <h2 className="text-lg font-bold">Quiz 2, idea by idea</h2>
+                  <p className="text-sm text-slate-600">Right answers on each idea’s questions, among the people who finished. The ideas are the editor’s Idea map.</p>
+                  <ul className="mt-3 divide-y divide-slate-200 border-t border-slate-200">
+                    {data.ideas!.map((i, n) => (
+                      <li key={`${n}-${i.name}`} className="py-3 grid gap-x-8 gap-y-2 md:grid-cols-[19rem_1fr] items-center text-sm">
+                        <span><span className="block font-semibold">{i.name}</span><span className="block text-xs text-slate-600">{[i.slide ? `Slide ${i.slide}` : '', i.questions > 1 ? `${i.questions} questions` : '1 question'].filter(Boolean).join(', ')}</span></span>
+                        {pair(S.groups.map((g) => { const v = i.groups[g], p = v?.of ? Math.round((v.right / v.of) * 100) : null; return { g, v: p, text: p === null ? '–' : `${p}%`, more: v?.of ? `${v.right} of ${v.of}` : '' }; }), 0, 100)}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </>
+          )}
+        </div>
+
+        <div className={part === 'people' ? 'flex flex-col gap-5 print:hidden' : 'hidden'} role="tabpanel" aria-label="People">
+          {data && (
+            <>
+              <section className={card} data-steps>
+                <h2 className="text-lg font-bold">Where people are, or stopped</h2>
+                <ol className="mt-3 flex flex-wrap items-stretch gap-2">
+                  {REPORT_STEPS.map((s) => { const n = data.steps[s.id] ?? 0; return (
+                    <li key={s.id} className={`flex-1 min-w-[104px] rounded-lg border px-3 py-2 ${n ? (s.id === 'done' ? 'bg-emerald-100 border-emerald-300' : 'bg-[#d5e6ef] border-[#8fb0be]') : 'bg-white border-slate-200'}`}>
+                      <span className={`block text-xl font-bold tabular-nums ${n ? '' : 'text-slate-500'}`}>{n}</span><span className="block text-xs leading-tight text-slate-700">{s.label}</span>
+                    </li>); })}
+                </ol>
+                {waiting > 0 && <p className="mt-2 text-sm text-slate-600">{waiting} {waiting === 1 ? 'isn’t' : 'aren’t'} in a group yet: they get one just before the lesson.</p>}
+              </section>
+              <section className={`${card} !p-0 overflow-hidden`} data-people>
+                <h2 className="px-5 pt-4 pb-2 text-lg font-bold">Everyone <span className="font-normal text-sm text-slate-600">(newest first; click one for the rest)</span></h2>
+                {!data.rows.length ? <p className="px-5 pb-5 text-slate-600">Nobody has started yet.</p> : (
+                  <table className="w-full text-sm">
+                    <thead><tr className="text-left text-slate-700 bg-slate-100 border-y border-slate-300">{['Who', 'Group', 'Where they are', 'Quiz 1', 'Quiz 2', 'Lesson', 'Notes'].map((h, i) => <th key={h} className={`py-2 pr-3 font-semibold ${i ? '' : 'pl-5'}`}>{h}</th>)}<th className="w-10"><span className="sr-only">More</span></th></tr></thead>
+                    {data.rows.slice().reverse().map((r) => {
+                      const id = String(r.id), on = person === id;
+                      const flip = () => setPerson(on ? null : id);
+                      const facts: [string, string][] = [
+                        ['Started', new Date(String(r.created_at)).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })], ['Age', show(r.about_age)],
+                        ['Camera', r.camera_ok == null ? '–' : r.camera_ok ? 'On' : 'Off'], ['Questions asked', show(r.lesson_questions)],
+                        ['Confusion at the end', r.confusion_end_level ? `${show(r.confusion_end_overall)} (${r.confusion_end_level})` : '–'], ['Topics they were confused in', show(r.confusion_topics_confused)],
+                        ['Lesson version', show(r.lesson_version)], ['AI model', show(r.ai_model)],
+                      ];
+                      return (
+                        <tbody key={id} className={`border-b border-slate-200 ${on ? 'bg-[#eef5f8]' : ''}`}>
+                          <tr onClick={flip} className="cursor-pointer hover:bg-[#eef5f8]">
+                            <td className="pl-5 pr-3 py-2.5 font-bold whitespace-nowrap">{show(r.code)}{r.is_test ? <span className="ml-2 px-1.5 py-0.5 rounded bg-slate-200 text-xs font-semibold">test</span> : null}</td>
+                            <td className="pr-3"><span className="flex items-center gap-2">{r.group ? <Dot g={r.group} /> : null}{groupName(r.group)}</span></td>
+                            <td className="pr-3">{r.step === 'done' ? <span className="inline-flex items-center gap-1.5"><Icon name="check-mark" size={13} className="text-emerald-800" /> Finished</span> : <span className="font-semibold text-amber-900">{stepName(r.step)}</span>}</td>
+                            <td className="pr-3 tabular-nums">{r.pre_score == null ? '–' : `${r.pre_score} of ${PRE}`}</td>
+                            <td className="pr-3 tabular-nums">{r.post_score == null ? '–' : `${r.post_score} of ${POST}`}</td>
+                            <td className="pr-3 tabular-nums whitespace-nowrap">{r.lesson_minutes == null ? '–' : `${r.lesson_minutes} min`}</td>
+                            <td className="pr-3 max-w-56"><span className="line-clamp-1">{show(r.interview_notes)}</span></td>
+                            <td className="pr-3 text-right"><button onClick={(e) => { e.stopPropagation(); flip(); }} aria-expanded={on} aria-label={`More about ${show(r.code)}`} className="w-8 h-8 rounded-md hover:bg-white inline-flex items-center justify-center"><Icon name={on ? 'chevron-down' : 'chevron-right'} size={15} /></button></td>
+                          </tr>
+                          {on && (
+                            <tr data-person>
+                              <td colSpan={8} className="px-5 pb-5 pt-1">
+                                <div className="grid gap-5 md:grid-cols-[18rem_1fr] items-start">
+                                  <div className="flex flex-col gap-3">
+                                    <dl className="divide-y divide-slate-200">{facts.map(([k, v]) => <div key={k} className="flex justify-between gap-3 py-1.5"><dt className="text-slate-600 shrink-0">{k}</dt><dd className="font-semibold text-right">{v}</dd></div>)}</dl>
+                                    <div>
+                                      <h3 className="font-bold">Interview notes</h3>
+                                      {r.interview_notes ? <p className="mt-1 whitespace-pre-line">{String(r.interview_notes)}</p> : null}
+                                      <button onClick={() => editNotes(id, String(r.code ?? ''), (r.interview_notes as string | null) ?? '')} className={`${small} mt-1.5`}>{r.interview_notes ? 'Change the notes' : 'Add notes'}</button>
+                                    </div>
+                                  </div>
+                                  <div className="rounded-lg bg-white border border-slate-300 p-4"><h3 className="mb-2 font-bold">Their confusion, topic by topic</h3>
+                                    {data.confusion?.curves.some((c) => c.id === id) ? graph(id) : <p className="text-slate-600">Nothing from the confusion meter for this person yet.</p>}</div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      );
+                    })}
+                  </table>
+                )}
+              </section>
+            </>
+          )}
+        </div>
+
+        <div className={part === 'ready' ? 'flex flex-col gap-5 print:hidden' : 'hidden'} role="tabpanel" aria-label="Get ready">
+          <StudyVersionPicker which={which} onChange={() => setReadyKey((k) => k + 1)} />
+          <StudyChecklist which={which} refreshKey={readyKey} onLeft={setLeft} />
+        </div>
+        {children && <div className={part === 'groups' ? 'flex flex-col gap-5 print:hidden' : 'hidden'} role="tabpanel" aria-label="The two groups">{children}</div>}
+        {/* (always there when printing: it's what prints) */}
+        <div className={part === 'pilot-report' ? '' : 'hidden print:block'} role="tabpanel" aria-label="Pilot report"><PilotReport which={which} tests={tests} /></div>
       </div>
     </main>
   );

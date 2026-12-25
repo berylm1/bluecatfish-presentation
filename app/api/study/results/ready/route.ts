@@ -24,7 +24,7 @@ type Item = { id: string; group: 'Setup' | 'The lesson' | 'The study'; label: st
 // (the consent page's contact line as it came: still to be replaced with the research team's real contact)
 const CONTACT_PLACEHOLDER = 'Questions about this study? Contact the research team.';
 const MANUAL: { id: string; group: Item['group']; label: string; hint: string }[] = [
-  { id: 'extras_checked', group: 'The lesson', label: 'The extras only re-explain the slides', hint: 'The classmates’ questions, their answer slides and the helper slides teach nothing the slides don’t (✨ check them below)' },
+  { id: 'extras_checked', group: 'The lesson', label: 'The extras only re-explain the slides', hint: 'The classmates’ questions, their answer slides and the helper slides teach nothing the slides don’t (“Check the extras” reads them for you)' },
   { id: 'quiz_checked', group: 'The study', label: 'The quizzes match the final lesson', hint: 'Every quiz question is answered in the lesson as it is now (lib/study/content.ts)' },
   { id: 'consent_approved', group: 'The study', label: 'The consent page is approved', hint: 'By your advisor or ethics board, as required' },
   { id: 'pilot_done', group: 'The study', label: 'The pilot is done', hint: 'A few real people went through it, and anything they hit is fixed' },

@@ -3,7 +3,11 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { deckAbout, deckSections, findCrossSectionRepeats, type Repeat } from '@/lib/lessonOverlap';
+import Icon from '@/components/Icon';
+import LoadingScreen from '@/components/LoadingScreen';
 import SlideCanvas from '@/components/canvas/SlideCanvas';
+import { AiBadge } from '@/components/editor/AiBadge';
+import { btn, primary, segment, segments } from '@/components/editor/ui';
 import { loadDeck } from '@/lib/canvas/loadDeck';
 import { DEFAULT_LESSON } from '@/lib/canvas/lessons';
 import { speakingOrder, spokenText as spokenWords, topicIndexes } from '@/lib/canvas/queue';
@@ -11,13 +15,12 @@ import type { Deck, SlideElement } from '@/lib/canvas/types';
 import { introText, startsTopic } from '@/lib/canvas/intro';
 
 /*
- * /lessonReview (?lesson=<id>, &preview=1 or &preview=ai for editors): the
- * canvas deck a lesson plays, as a readable document.
+ * /lessonReview (?lesson=<id>, &preview=1 or &preview=ai for editors): the lesson to read, start to end, without
+ * playing it: each slide with what the professor says about it, for checking facts, tone and length.
  *
- * Readable copy of the current lesson, for checking facts, tone and length
- * without clicking through the presentation. Shows what's on screen AND what's
- * spoken for every slide, flags facts repeated across topics, and prints
- * cleanly (Print / Save as PDF).
+ * What's said is what stands out (it's what there is to read: the slide's own words are in its picture). The rest is a
+ * tick away: the simpler words, and the details (what each part is about, word counts, captions, what's silent, which
+ * words are the AI's). What's ticked is what prints.
  */
 
 const WORDS_PER_MINUTE = 150;   // text-to-speech pace, roughly
@@ -27,129 +30,173 @@ function minutes(words: number) {
   return m < 1 ? `${Math.round(m * 60)} sec` : `${m.toFixed(1)} min`;
 }
 
-const shownText = (el: SlideElement) => (el.type === 'text' ? el.text : el.alt ? `[image] ${el.alt}` : '[image]');
+const shownText = (el: SlideElement) => (el.type === 'text' ? el.text : el.alt ? `Picture: ${el.alt}` : el.type === 'image' ? 'A picture' : 'A chart or activity');
 /** A picture's caption as the lesson shows it, or null (none, or turned off). */
 const captionOf = (el: SlideElement) => (el.type === 'image' && !el.captionOff && el.caption?.trim()) || null;
+const count = (t: string) => (t.trim() ? t.trim().split(/\s+/).length : 0);
+
+type Which = 'live' | 'draft' | 'ai';
+const VERSIONS: [Which, string, string][] = [['live', 'What learners get', ''], ['draft', 'Saved draft', '&preview=1'], ['ai', 'AI-made', '&preview=ai']];
 
 export default function LessonReview() {
   const [deck, setDeck] = useState<Deck | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [which, setWhich] = useState('');
+  const [which, setWhich] = useState<Which>('live');
+  const [lessonId, setLessonId] = useState('');
+  const [simpler, setSimpler] = useState(false);
+  const [details, setDetails] = useState(false);
+  const [here, setHere] = useState(0);   // the topic being read
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const lesson = params.get('lesson') || DEFAULT_LESSON.id;
     const pv = params.get('preview');
     const preview = pv === 'ai' ? 'ai' : pv ? 'draft' : null;
-    setWhich(preview === 'ai' ? 'AI deck' : preview ? 'saved draft' : 'what learners get now');
+    setWhich(preview ?? 'live');
+    setLessonId(lesson);
     loadDeck(lesson, preview).then(({ deck }) => setDeck(deck)).catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, []);
 
-  if (error) return <div className="p-10 text-red-700">Could not load the lesson: {error}</div>;
-  if (!deck) return <div className="p-10 text-slate-700">Loading the lesson…</div>;
+  // Which topic is on screen: marked in the list on the left
+  useEffect(() => {
+    if (!deck) return;
+    const look = () => {
+      const tops = [...document.querySelectorAll<HTMLElement>('[data-topic]')].map((e) => e.getBoundingClientRect().top);
+      setHere(Math.max(0, tops.findLastIndex((t) => t < 160)));
+    };
+    look();
+    window.addEventListener('scroll', look, { passive: true });
+    return () => window.removeEventListener('scroll', look);
+  }, [deck]);
 
-  const topics = topicIndexes(deck.slides);
-  const words = (t: string) => (t.trim() ? t.trim().split(/\s+/).length : 0);
-  const slideWords = deck.slides.map((s) => speakingOrder(s).reduce((n, e) => n + words(spokenWords(e)), 0));
+  const versions = (
+    <nav className={segments} aria-label="Which version">
+      {VERSIONS.map(([id, name, q]) => <a key={id} href={`?lesson=${encodeURIComponent(lessonId)}${q}`} aria-current={which === id ? 'page' : undefined} className={segment(which === id)}>{name}</a>)}
+    </nav>
+  );
+  if (error) return (
+    <main className="fixed inset-0 z-40 flex flex-col items-center justify-center gap-5 p-6 text-center text-white bg-gradient-to-br from-sky-950 via-slate-900 to-cyan-950" role="alert">
+      <h1 className="text-3xl md:text-4xl font-bold">The lesson couldn’t open</h1>
+      <p className="text-lg text-slate-200 max-w-xl">{error}</p>
+      {versions}
+      <Link href="/slideEditor" className="px-6 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-lg font-bold">Back to the editor</Link>
+    </main>
+  );
+  if (!deck) return <LoadingScreen text="Loading the lesson review…" />;
+
+  const topicAt = topicIndexes(deck.slides);
+  const slideWords = deck.slides.map((s) => speakingOrder(s).reduce((n, e) => n + count(spokenWords(e)), 0));
   // Topic introductions are said too (before each topic's first slide)
-  const introWords = deck.slides.reduce((n, s, i) => n + (startsTopic(deck.slides, i) && !s.intro?.off ? words(introText(s)) : 0), 0);
-  const totalWords = slideWords.reduce((a, b) => a + b, 0) + introWords + words(deck.recap ?? '');
+  const introWords = deck.slides.reduce((n, s, i) => n + (startsTopic(deck.slides, i) && !s.intro?.off ? count(introText(s)) : 0), 0);
+  const totalWords = slideWords.reduce((a, b) => a + b, 0) + introWords + count(deck.recap ?? '');
   const repeats: Repeat[] = findCrossSectionRepeats(deckSections(deck), deckAbout(deck));
-  const where = (r: Repeat['a']) => `Topic ${r.section + 1} · slide ${r.step + 1}`;
-  const source = deck.source === 'hand' ? 'hand-made' : 'AI-made';
+  const where = (r: Repeat['a']) => `Topic ${r.section + 1}, slide ${r.step + 1}`;
+  // The slides under their topics
+  const topics: { name: string; byAI?: boolean; slides: number[] }[] = [];
+  deck.slides.forEach((s, i) => { if (i === 0 || topicAt[i] !== topicAt[i - 1]) topics.push({ name: s.topic || 'No topic yet', byAI: s.topicByAI, slides: [] }); topics[topics.length - 1].slides.push(i); });
+  const tick = (on: boolean, set: (v: boolean) => void, name: string, id: string) => (
+    <label className="flex items-center gap-2 text-sm font-medium cursor-pointer"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} data-show={id} className="w-4 h-4 accent-cyan-700" /> {name}</label>
+  );
 
   return (
-    <div className="min-h-screen bg-white text-slate-900">
-      <style>{`@media print { .no-print { display: none !important; } section, li { break-inside: avoid-page; } }`}</style>
-      <div className="max-w-5xl mx-auto px-6 py-10">
-        <div className="flex items-start justify-between gap-4 mb-6">
-          <div>
-            <h1 className="text-3xl font-bold">Lesson review: {deck.title}</h1>
-            <p className="text-slate-600 mt-1">
-              {which} · {source} · {topics[topics.length - 1] + 1} topics · {deck.slides.length} slides · about {minutes(totalWords)} of narration
-              {deck.updatedAt ? ` · updated ${new Date(deck.updatedAt).toLocaleString()}${deck.updatedBy ? ` by ${deck.updatedBy}` : ''}` : ''}
+    <div className="min-h-screen bg-[#e9eef4] text-slate-900 print:bg-white" data-lesson-review>
+      <style>{`@media print { section, li { break-inside: avoid-page; } }`}</style>
+      <header className="bg-white border-b border-slate-300 print:border-0">
+        <div className="max-w-[1360px] mx-auto px-6 py-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="flex-1 min-w-64">
+            <h1 className="text-2xl font-bold">{deck.title}</h1>
+            <p className="text-sm text-slate-600 mt-0.5">
+              {topics.length} topics, {deck.slides.length} slides, about <b className="text-slate-900" title={`At ${WORDS_PER_MINUTE} spoken words a minute`}>{minutes(totalWords)}</b> of talking
+              {deck.updatedAt ? `. Changed ${new Date(deck.updatedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}${deck.updatedBy ? ` by ${deck.updatedBy}` : ''}` : ''}{deck.source === 'hand' ? '' : '. Made by the AI'}
             </p>
           </div>
-          <div className="no-print flex gap-2 shrink-0">
-            <Link href={`/presentation?lesson=${deck.lessonId}`} className="px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-sm">Open presentation</Link>
-            <button onClick={() => window.print()} className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm">Print / Save as PDF</button>
+          <div className="flex flex-wrap items-center gap-3 print:hidden">
+            {versions}
+            <Link href={`/presentation?lesson=${deck.lessonId}`} className={`${btn} h-9 flex items-center`}>Play the lesson</Link>
+            <button onClick={() => window.print()} className={`${primary} h-9`} title="Prints what’s shown here (or saves it as a PDF)">Print or save as PDF</button>
           </div>
         </div>
+      </header>
 
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 mb-8 text-sm text-slate-700">
-          <b>How to read this:</b> each slide lists its elements in the order the professor speaks them.{' '}
-          <span className="text-blue-800">On screen</span> is what the learner sees, <span className="text-emerald-800">Spoken</span> what the professor says,{' '}
-          <span className="text-amber-800">Plain</span> what plays for &quot;simpler please&quot;.{' '}
-          <span className="text-sky-800">Introduction</span> is said before each topic&apos;s first slide; a <span className="text-blue-800">Caption</span> shows under its picture. <span className="text-violet-700">✨ AI</span> marks words the AI wrote.
-          Minutes are estimated at {WORDS_PER_MINUTE} spoken words per minute.
-          <span className="no-print"> Other versions: <a className="underline" href={`?lesson=${deck.lessonId}&preview=1`}>saved draft</a> · <a className="underline" href={`?lesson=${deck.lessonId}&preview=ai`}>AI deck</a> (editors) · <a className="underline" href="?classic=1">old-format lesson</a>.</span>
-        </div>
-
-        <section className="mb-10">
-          <h2 className="text-xl font-bold mb-2">
-            Repeated across topics {repeats.length ? <span className="text-red-600">({repeats.length})</span> : <span className="text-green-700">(none found)</span>}
-          </h2>
-          {repeats.length > 0 && (
-            <ul className="space-y-2 text-sm">
-              {repeats.map((r, k) => (
-                <li key={k} className="rounded-lg border border-red-200 bg-red-50 px-3 py-2">
-                  <b>{where(r.a)}</b> “{r.a.text}” ↔ <b>{where(r.b)}</b> “{r.b.text}” <span className="text-slate-500"> — {r.why}</span>
-                </li>
+      <div className="max-w-[1360px] mx-auto px-6 py-6 grid gap-8 lg:grid-cols-[15rem_1fr] items-start print:block print:px-0">
+        <aside className="hidden lg:flex flex-col gap-5 sticky top-6 print:!hidden">
+          <nav aria-label="Topics" className="rounded-xl bg-white border border-slate-300 p-2">
+            <ol className="flex flex-col gap-0.5">
+              {topics.map((t, n) => (
+                <li key={n}><a href={`#topic-${n + 1}`} aria-current={here === n ? 'true' : undefined} className={`flex gap-2 px-2.5 py-2 rounded-lg text-sm leading-snug ${here === n ? 'bg-cyan-700 text-white font-semibold' : 'hover:bg-slate-100'}`}><span className="tabular-nums">{n + 1}.</span><span className="flex-1">{t.name}</span></a></li>
               ))}
-            </ul>
-          )}
-        </section>
+            </ol>
+          </nav>
+          <div className="rounded-xl bg-white border border-slate-300 p-3.5 flex flex-col gap-2.5">
+            <h2 className="text-sm font-bold">Also show</h2>
+            {tick(simpler, setSimpler, 'The simpler words', 'simpler')}
+            {tick(details, setDetails, 'Details, and what the AI wrote', 'details')}
+          </div>
+        </aside>
 
-        {deck.slides.map((s, i) => {
-          const order = speakingOrder(s);
-          const silent = s.elements.filter((e) => !order.includes(e));
-          const newTopic = i === 0 || topics[i] !== topics[i - 1];
-          return (
-            <section key={s.id} className="mb-8">
-              {newTopic && (
-                <h2 className="text-2xl font-bold border-b-2 border-slate-200 pb-2 mb-4 mt-10">
-                  Topic {topics[i] + 1}: {s.topic || '(no topic yet)'} {s.topicByAI && <span className="text-sm text-violet-700">✨ AI-named</span>}
-                </h2>
-              )}
-              {/* the topic's introduction: said before its first slide, with the title card */}
-              {newTopic && (
-                <p className="text-sm mb-3 rounded-lg bg-sky-50 border border-sky-100 px-3 py-2">
-                  <span className="text-sky-800 font-semibold">Introduction</span>{' '}
-                  {s.intro?.off ? <span className="text-slate-500">(turned off for this topic)</span>
-                    : introText(s) ? <>
-                      <span className="text-slate-500">({words(introText(s))} words{s.intro?.sayByAI && <span className="text-violet-700"> ✨ AI</span>}):</span> {introText(s)}
-                    </> : <span className="text-slate-500">(not written yet: the AI writes one when the lesson is saved)</span>}
-                </p>
-              )}
-              <div className="flex gap-4 items-start rounded-xl border border-slate-200 p-4">
-                <div className="w-64 shrink-0">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Slide {i + 1} · ~{minutes(slideWords[i])}</div>
-                  <SlideCanvas slide={s} width="100%" shadow={false} />
-                </div>
-                <ol className="flex-1 min-w-0 space-y-3 text-sm">
-                  {order.map((e, k) => (
-                    <li key={e.id}>
-                      <div className="text-xs font-semibold text-slate-500">#{k + 1}{e.queue ? ` (queue ${e.queue})` : ''}</div>
-                      <p><span className="text-blue-800 font-semibold">On screen:</span> <span className="whitespace-pre-line">{shownText(e)}</span></p>
-                      {captionOf(e) && <p><span className="text-blue-800 font-semibold">Caption{e.type === 'image' && e.captionByAI && <span className="text-violet-700"> ✨ AI</span>}:</span> {captionOf(e)}</p>}
-                      <p><span className="text-emerald-800 font-semibold">Spoken</span> <span className="text-slate-500">({words(spokenWords(e))} words){e.sayByAI && <span className="text-violet-700"> ✨ AI</span>}{!e.say && ' · reads the shown text (not written yet)'}:</span> {spokenWords(e)}</p>
-                      {e.plain && <p><span className="text-amber-800 font-semibold">Plain{e.plainByAI && <span className="text-violet-700"> ✨ AI</span>}:</span> {e.plain}</p>}
-                    </li>
-                  ))}
-                  {!order.length && <li className="text-slate-500">Nothing on this slide speaks (it stays up 5 seconds).</li>}
-                  {silent.length > 0 && (
-                    <li className="text-slate-500"><b>Silent:</b> {silent.map((e) => shownText(e) + (captionOf(e) ? ` (caption: ${captionOf(e)})` : '')).join(' · ')}</li>
-                  )}
-                </ol>
-              </div>
+        <main className="min-w-0 flex flex-col gap-6">
+          <div className="lg:hidden flex flex-wrap gap-4 print:hidden">{tick(simpler, setSimpler, 'The simpler words', 'simpler-s')}{tick(details, setDetails, 'Details, and what the AI wrote', 'details-s')}</div>
+          {repeats.length ? (
+            <section className="rounded-xl bg-amber-50 border border-amber-300 p-4 text-sm" data-repeats>
+              <h2 className="font-bold flex items-center gap-2"><Icon name="warning" size={16} /> Said more than once ({repeats.length})</h2>
+              <ul className="mt-2 flex flex-col gap-2">
+                {repeats.map((r, k) => <li key={k}><b>{where(r.a)}:</b> “{r.a.text}”<br /><b>{where(r.b)}:</b> “{r.b.text}” <span className="text-slate-700">({r.why})</span></li>)}
+              </ul>
             </section>
-          );
-        })}
+          ) : <p className="flex items-center gap-2 text-sm text-slate-700" data-repeats><span className="w-5 h-5 rounded-full bg-emerald-200 text-emerald-900 flex items-center justify-center"><Icon name="check-mark" size={12} /></span> No fact is said twice in different topics.</p>}
 
-        <section className="mt-10 rounded-xl border border-slate-200 p-4">
-          <h2 className="text-xl font-bold mb-1">End-of-lesson recap {deck.recapByAI && <span className="text-sm text-violet-700">✨ AI</span>}</h2>
-          <p className="text-sm">{deck.recap || <span className="text-slate-500">Not written yet (the AI writes it when the deck is published).</span>}</p>
-        </section>
+          {topics.map((t, n) => {
+            const s0 = deck.slides[t.slides[0]];
+            const intro = introText(s0);
+            return (
+              <section key={n} id={`topic-${n + 1}`} data-topic className="flex flex-col gap-4 scroll-mt-6 !break-inside-auto">
+                <h2 className="text-xl font-bold mt-2">{n + 1}. {t.name}{details && <AiBadge show={t.byAI} short />}</h2>
+                {/* the topic's introduction: said before its first slide, with the title card */}
+                <div className="rounded-xl bg-[#f8eedb] border border-[#e5cf9b] px-4 py-3" data-intro>
+                  <h3 className="text-sm font-bold text-[#6b3f0b]">The professor introduces it{details && <AiBadge show={s0.intro?.sayByAI} short />}</h3>
+                  <p className="mt-1 text-base leading-relaxed">{s0.intro?.off ? <span className="text-slate-700">Turned off for this topic.</span> : intro || <span className="text-slate-700">Not written yet: the AI writes one when the lesson is saved.</span>}</p>
+                  {details && !s0.intro?.off && intro && <p className="text-xs text-slate-700 mt-1">{count(intro)} words</p>}
+                </div>
+                {t.slides.map((i) => {
+                  const s = deck.slides[i];
+                  const order = speakingOrder(s);
+                  const silent = s.elements.filter((e) => !order.includes(e));
+                  return (
+                    <article key={s.id} className="rounded-xl bg-white border border-slate-300 p-4 grid gap-5 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] items-start break-inside-avoid-page" data-review-slide>
+                      <div>
+                        <h3 className="text-sm font-bold mb-2 flex justify-between gap-2"><span>Slide {i + 1}</span><span className="font-normal text-slate-600">{minutes(slideWords[i])}</span></h3>
+                        <SlideCanvas slide={s} width="100%" shadow={false} />
+                        {details && silent.length > 0 && <p className="mt-2 text-xs text-slate-600"><b>Shown, not talked about:</b> {silent.map((e) => shownText(e) + (captionOf(e) ? ` (caption: ${captionOf(e)})` : '')).join(' · ')}</p>}
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-bold text-[#6b3f0b] mb-2 flex items-center gap-1.5"><Icon name="speaker" size={15} /> The professor says</h4>
+                        {!order.length && <p className="text-slate-600">Nothing: the slide stays up for 5 seconds.</p>}
+                        <ol className="flex flex-col gap-3.5">
+                          {order.map((e, k) => (
+                            <li key={e.id} className="flex gap-3">
+                              {order.length > 1 && <span className="shrink-0 w-6 h-6 rounded-full bg-[#f3e2b0] text-[#5a3408] text-sm font-bold flex items-center justify-center" aria-hidden>{k + 1}</span>}
+                              <div className="min-w-0 flex-1">
+                                {details && <p className="text-xs text-slate-600 whitespace-pre-line mb-1"><b className="text-[#134e5e]">About:</b> {shownText(e)}{captionOf(e) && <><br /><b className="text-[#134e5e]">Caption:</b> {captionOf(e)}{e.type === 'image' && <AiBadge show={e.captionByAI} short />}</>}</p>}
+                                <p className="text-base leading-relaxed">{spokenWords(e)}</p>
+                                {details && <p className="text-xs text-slate-600 mt-0.5">{count(spokenWords(e))} words{e.queue ? `, place ${e.queue}` : ''}{!e.say && ', the words shown (none written yet)'}<AiBadge show={e.sayByAI} short /></p>}
+                                {simpler && e.plain && <p className="mt-1.5 pl-3 border-l-[3px] border-[#8fb0be] text-[15px] leading-relaxed text-slate-700" data-simpler><b className="text-[#134e5e]">Simpler:</b> {e.plain}{details && <AiBadge show={e.plainByAI} short />}</p>}
+                              </div>
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    </article>
+                  );
+                })}
+              </section>
+            );
+          })}
+
+          <section className="rounded-xl bg-[#f8eedb] border border-[#e5cf9b] px-4 py-3">
+            <h2 className="text-sm font-bold text-[#6b3f0b]">At the end, the professor sums up{details && <AiBadge show={deck.recapByAI} short />}</h2>
+            <p className="mt-1 text-base leading-relaxed">{deck.recap || <span className="text-slate-700">Not written yet: the AI writes it when the lesson is published.</span>}</p>
+          </section>
+        </main>
       </div>
     </div>
   );

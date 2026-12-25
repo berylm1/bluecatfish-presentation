@@ -108,7 +108,7 @@ export default function AssistantBox({ lesson, onShow, onAddImage, onAddText }: 
               </div>
             ))}
           {reply?.kind === 'text' && (
-            !reply.best ? <p className="text-slate-600">Nothing in the sources says that, about “{reply.query}”. Add a source in ⋯ → Add source text.</p> : (
+            !reply.best ? <p className="text-slate-600">Nothing in the sources says that, about “{reply.query}”. Add a source: More → Add to a knowledge base.</p> : (
               <div className="flex flex-col gap-2">
                 <p className="text-xs font-semibold text-slate-600">The closest sentence in the sources:</p>
                 <SentenceChoice s={reply.best} done={added.has(reply.best.text)} onAdd={() => addedOnce(reply.best!.text, () => onAddText(reply.best!.text))} />

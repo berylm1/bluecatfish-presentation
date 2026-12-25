@@ -276,7 +276,7 @@ function CheckPanel({ deck, slideIndex, lessonTitle, active, runSignal = 0, desc
           </div>
           {showGaps && (
             <>
-              <p className="text-xs text-slate-600 mt-1">Facts the lesson states that nothing in the knowledge base covers. Upload a source for them (Text upload), reword them, or mark them fine.</p>
+              <p className="text-xs text-slate-600 mt-1">Facts the lesson states that nothing in the knowledge base covers. Add a source for them (More → Add to a knowledge base), reword them, or mark them fine.</p>
               <ul className="mt-1 flex flex-col gap-0.5">
                 {gaps.map((g, k) => (
                   <li key={k} className="text-xs"><button className="underline" onClick={() => onGoToSlide(g.i)}>Slide {g.i + 1}</button>: {g.claim}</li>
@@ -357,7 +357,7 @@ function CheckPanel({ deck, slideIndex, lessonTitle, active, runSignal = 0, desc
         })}
       </ul>
       {result && result.claims.some((c) => c.verdict !== 'supported' && !isFine(slide.id, c)) && (
-        <p className="text-xs text-slate-500">“Not found” doesn&apos;t mean wrong: the knowledge base may just not cover it. Add a source in Text upload, reword it, or mark it fine.</p>
+        <p className="text-xs text-slate-500">“Not found” doesn&apos;t mean wrong: the knowledge base may just not cover it. Add a source (More → Add to a knowledge base), reword it, or mark it fine.</p>
       )}
     </div>
   );

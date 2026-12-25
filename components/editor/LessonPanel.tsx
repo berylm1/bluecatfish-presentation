@@ -61,7 +61,7 @@ function TeacherPicture({ lesson, name, value, onPick }: { lesson: string; name:
       {open && (
         <div className="mt-2 grid grid-cols-6 gap-1 max-h-40 overflow-y-auto">
           {library === null ? <span className="col-span-6 text-xs text-slate-500">Loading…</span>
-            : library.length === 0 ? <span className="col-span-6 text-xs text-slate-500">This lesson has no pictures yet (Image upload adds them).</span>
+            : library.length === 0 ? <span className="col-span-6 text-xs text-slate-500">This lesson has no pictures yet (“Add to a knowledge base”, under More, puts them in).</span>
             : library.slice(0, 48).map((im) => (
               <button key={im.url} title={im.description} onClick={() => { onPick(im.url); setOpen(false); }} className={`aspect-square rounded overflow-hidden border ${value === im.url ? 'border-cyan-500 ring-2 ring-slate-400' : 'border-slate-200'}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -205,7 +205,7 @@ export default function LessonPanel({ deck, part, onChange, onRecap, onQuiz }: {
               <option value="mine">I write them</option>
             </select>
           </Field>
-          <Field name="Knowledge bases it searches" note="Its sources and pictures (Text upload and Image upload put new ones in one). Pictures in “shared” are offered to every lesson.">
+          <Field name="Knowledge bases it searches" note="Its sources and pictures (“Add to a knowledge base”, under More, puts new ones in). Pictures in “shared” are offered to every lesson.">
             <KnowledgeBases value={p.knowledgeBases} onChange={(v) => set('knowledgeBases', v)} />
           </Field>
           <Field name="Math on the slides" note="On: a fraction typed 3/4 is shown stacked, x^2 raised, and the AI can draw number lines, fraction bars, graphs and worked examples.">

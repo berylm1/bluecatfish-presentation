@@ -135,12 +135,12 @@ export default function ImageLibrary({
 
   const tabs = [['mine', 'This lesson'], ...(lesson ? [['free', 'Find free'] as const] : []), ['upload', 'Upload']] as const;
   const field = 'h-9 min-w-0 px-2.5 rounded-md border border-slate-400 bg-white text-sm text-slate-900 outline-none focus:border-cyan-700 focus:ring-1 focus:ring-cyan-700';
-  const [row, setRow] = useState({ at: 0, of: 0 });   // which row of pictures is showing (for "Row 1 of 4")
+  const [row, setRow] = useState({ at: 0, of: 0 });   // the first row of pictures showing (for "Rows 1–2 of 4")
   // One line under the pictures: what's happening, or what to do
   const note = tab === 'free' ? freeStatus ?? 'From Wikimedia Commons and Openverse: free to use, with credit. One you click is copied into this lesson and added to the slide, and its credit shows on it.'
     : finding || findNote ? findNote : status ? `${status}${!images.length && lesson && status.startsWith('No images') ? ' Try Find free, or Upload.' : ''}` : null;
   return (
-    <div className="shrink-0 border-t-[3px] border-cyan-700 bg-[#eef3f7] flex flex-col gap-2 px-3 pt-2 pb-1.5" data-images-panel>
+    <div className="w-full max-w-[860px] mx-auto rounded-t-xl border border-b-0 border-cyan-700 bg-[#eef3f7] shadow-[0_-4px_16px_rgba(15,23,42,0.12)] flex flex-col gap-2 px-3 pt-2 pb-1.5" data-images-panel>
       <div className="flex flex-wrap items-center gap-2">
         <button onClick={onClose} className="h-9 pr-1 flex items-center gap-1.5 text-sm font-bold text-cyan-800 hover:text-cyan-950" aria-expanded title="Put the pictures away" data-pictures-tab><Icon name="image" size={17} /> Pictures <Icon name="chevron-down" size={14} /></button>
         <div className={segments} role="tablist" aria-label="Where the picture comes from">
@@ -172,7 +172,7 @@ export default function ImageLibrary({
             </select>
           </>
         )}
-        {tab !== 'upload' && row.of > 1 && <span className="ml-auto text-sm text-slate-700 whitespace-nowrap tabular-nums" data-row-count>Row <b>{row.at}</b> of {row.of}</span>}
+        {tab !== 'upload' && row.of > ROWS && <span className="ml-auto text-sm text-slate-700 whitespace-nowrap tabular-nums" data-row-count>Rows <b>{row.at}–{Math.min(row.of, row.at + ROWS - 1)}</b> of {row.of}</span>}
       </div>
       {mode !== 'add' && (
         <p className="text-sm font-semibold text-[#134e5e] bg-[#d5e6ef] rounded-md px-2.5 py-1" data-pick-for={mode}>
@@ -194,7 +194,7 @@ export default function ImageLibrary({
         </div>
       )}
       {tab === 'upload' && (
-        <div className="h-[116px] flex gap-3">
+        <div className="h-[116px] flex justify-center gap-3">
           <button onClick={() => fileRef.current?.click()} className="flex-1 max-w-xl rounded-lg border-2 border-dashed border-slate-500 bg-white text-sm font-semibold text-slate-900 hover:border-cyan-700" data-upload>
             Choose a picture to upload
             <span className="block text-xs font-normal text-slate-600 mt-1">JPG, PNG, WebP or GIF, up to 10 MB. The AI writes its description.</span>
@@ -235,27 +235,35 @@ export default function ImageLibrary({
 }
 
 type Tile = { key: string; src: string; alt: string; title: string; tag?: string; busy?: boolean; disabled?: boolean; onClick: () => void; onDragStart?: (e: React.DragEvent) => void };
-const TALL = 116, GAP = 8, USUAL = 1.45;   // a row's height, the room between two pictures, and how wide a picture usually is for its height
+const ROWS = 2, GAP = 8, USUAL = 1.45;   // rows showing at once, the room between two pictures, and how wide a picture usually is for its height
 
 /**
- * Pictures in rows as wide as the room there is, one row showing at a time: roll the mouse wheel (or press the arrows)
- * for the next. How many go in a row depends only on the room, so none changes row while they load.
+ * Pictures in two short rows, one above the other, so the eye takes them in at a glance (was: one row right across the
+ * window): roll the mouse wheel (or press the arrows) for the next row. How many go in a row depends only on the room, so none changes row while they load.
  */
 function PictureRows({ items, onRow }: { items: Tile[]; onRow: (r: { at: number; of: number }) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [perRow, setPerRow] = useState(5);
+  const [tall, setTall] = useState(100);   // a row's height (less in a low window, to leave the slide its room)
   const [first, setFirst] = useState(0);   // the picture that starts the row showing
   const [shape, setShape] = useState<Record<string, number>>({});   // each picture's width for its height, once it has loaded
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => { if (el.clientWidth) setPerRow(Math.max(2, Math.round((el.clientWidth + GAP) / (TALL * USUAL + GAP)))); });
+    const fit = () => {
+      const t = window.innerHeight < 760 ? 62 : window.innerHeight < 860 ? 78 : 100;
+      setTall(t);
+      if (el.clientWidth) setPerRow(Math.max(2, Math.round((el.clientWidth + GAP) / (t * USUAL + GAP))));
+    };
+    const ro = new ResizeObserver(fit);
     ro.observe(el);
-    return () => ro.disconnect();
+    window.addEventListener('resize', fit);
+    return () => { ro.disconnect(); window.removeEventListener('resize', fit); };
   }, []);
   const rows = Math.max(1, Math.ceil(items.length / perRow));
-  const at = Math.min(rows - 1, Math.floor(first / perRow));
-  const go = useCallback((by: number) => setFirst(Math.max(0, Math.min(rows - 1, at + by)) * perRow), [rows, at, perRow]);
+  const last = Math.max(0, rows - ROWS);   // the furthest down it goes: two full rows still showing
+  const at = Math.min(last, Math.floor(first / perRow));
+  const go = useCallback((by: number) => setFirst(Math.max(0, Math.min(last, at + by)) * perRow), [last, at, perRow]);
   useEffect(() => { onRow({ at: at + 1, of: items.length ? rows : 0 }); }, [onRow, at, rows, items.length]);
   // The first picture changed (a search, an upload): from the start again
   const start = items[0]?.key;
@@ -281,13 +289,13 @@ function PictureRows({ items, onRow }: { items: Tile[]; onRow: (r: { at: number;
     el.addEventListener('wheel', roll, { passive: false });
     return () => el.removeEventListener('wheel', roll);
   }, [go]);
-  const shown = items.slice(at * perRow, (at + 1) * perRow);
+  const shown = Array.from({ length: Math.min(ROWS, rows) }, (_, r) => items.slice((at + r) * perRow, (at + r + 1) * perRow));
   const arrow = 'flex-1 w-9 rounded-md border border-slate-400 bg-white hover:border-cyan-700 hover:text-cyan-800 text-slate-800 flex items-center justify-center disabled:opacity-35 disabled:pointer-events-none';
   return (
-    <div className="flex gap-2" style={{ height: TALL }} data-image-library>
-      <div ref={box} className="flex-1 min-w-0 flex overflow-hidden" style={{ gap: GAP }}>
-        {shown.map((t) => {
-          const wide = TALL * Math.min(2.4, Math.max(0.6, shape[t.key] ?? USUAL));
+    <div className="flex gap-2" style={{ height: tall * ROWS + GAP }} data-image-library>
+      <div ref={box} className="flex-1 min-w-0 flex flex-col" style={{ gap: GAP }}>
+        {shown.map((line, r) => <div key={r} className="flex overflow-hidden" style={{ gap: GAP, height: tall }} data-picture-row>{line.map((t) => {
+          const wide = tall * Math.min(2.4, Math.max(0.6, shape[t.key] ?? USUAL));
           return (
             <button key={t.key} draggable={!!t.onDragStart} onDragStart={t.onDragStart} onClick={t.onClick} disabled={t.disabled} title={t.title} data-picture
               className={`group relative h-full min-w-0 rounded-md overflow-hidden bg-white border hover:border-cyan-700 hover:ring-2 hover:ring-cyan-700 ${t.busy ? 'border-cyan-700 opacity-60' : 'border-slate-300'}`}
@@ -298,12 +306,12 @@ function PictureRows({ items, onRow }: { items: Tile[]; onRow: (r: { at: number;
               {t.tag && <span className="absolute left-0 bottom-0 px-1 bg-black/70 text-xs text-white">{t.tag}</span>}
             </button>
           );
-        })}
+        })}</div>)}
       </div>
-      {rows > 1 && (
+      {rows > ROWS && (
         <div className="flex flex-col gap-1.5">
           <button className={arrow} disabled={at === 0} onClick={() => go(-1)} aria-label="The row before" title="The row before (or roll the wheel up)"><Icon name="chevron-down" size={18} className="rotate-180" /></button>
-          <button className={arrow} disabled={at >= rows - 1} onClick={() => go(1)} aria-label="The next row" title="The next row (or roll the wheel down)"><Icon name="chevron-down" size={18} /></button>
+          <button className={arrow} disabled={at >= last} onClick={() => go(1)} aria-label="The next row" title="The next row (or roll the wheel down)"><Icon name="chevron-down" size={18} /></button>
         </div>
       )}
     </div>

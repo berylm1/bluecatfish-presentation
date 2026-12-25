@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import EditCanvas from '@/components/editor/EditCanvas';
 import SlideList from '@/components/editor/SlideList';
-import { SlideStatsPanel, type AskedData, type QuizIdeasData } from '@/components/editor/LearnerStats';
+import { heatTitle, type AskedData, type QuizIdeasData } from '@/components/editor/LearnerStats';
+import LearnersView from '@/components/editor/LearnersView';
 import type { QuestionGroup } from '@/lib/canvas/askedQuestions';
 import type { SlideStats } from '@/lib/canvas/slideStats';
 import ImageLibrary from '@/components/editor/ImageLibrary';
@@ -17,7 +18,7 @@ import MoreMenu from '@/components/editor/MoreMenu';
 import PdfDialog from '@/components/editor/PdfDialog';
 import ReviewList, { toLookAt, type PublishCheck } from '@/components/editor/ReviewList';
 import { LESSON_PARTS, type LessonPart } from '@/components/editor/lessonParts';
-import { btn, primary, toolIcon } from '@/components/editor/ui';
+import { btn, primary, small, toolIcon } from '@/components/editor/ui';
 import { boxName } from '@/lib/canvas/boxParts';
 import { useEditorDeck, blankDeck, blankSlide, cloneSlide, newId, elementsOf, helperView, layerElements, type Layer } from '@/components/editor/useEditorDeck';
 import SlideCanvas from '@/components/canvas/SlideCanvas';
@@ -53,6 +54,7 @@ import SlideGrid from '@/components/editor/SlideGrid';
 import CopyLesson from '@/components/editor/CopyLesson';
 import ShareLesson from '@/components/editor/ShareLesson';
 import OpeningScreen from '@/components/editor/OpeningScreen';
+import { createPortal } from 'react-dom';
 import Icon from '@/components/Icon';
 
 /*
@@ -239,12 +241,25 @@ function Editor({
   const setPanel = useCallback((p: Panel) => { setPanelRaw(p); setRightOpen(true); }, []);
   // (nothing selected any more: its words have nothing to show)
   if (panel === 'box' && rightOpen && !element) setRightOpen(false);
-  // A box clicked: its words open once the click is over, and it isn't the first of two (the slide gets narrower as they
-  // open, and would slide out from under the second)
-  const opening = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(opening.current), []);
+  // A box clicked: its words open at once. The slide gets narrower as they do, so the second click of a double-click can
+  // land on something else: it still counts as one on the box clicked first (secondClick, below; was: every first click
+  // waited a quarter of a second to see whether another was coming)
+  const opened = useRef<{ x: number; y: number; at: number } | null>(null);
+  const second = useRef(false);
+  const secondClick = {
+    onPointerDownCapture: (e: React.PointerEvent) => {
+      const o = opened.current;
+      second.current = !!o && e.timeStamp - o.at < 450 && Math.hypot(e.clientX - o.x, e.clientY - o.y) < 8;
+      if (second.current) e.stopPropagation();   // (nothing else gets picked or dragged by it)
+    },
+    onDoubleClickCapture: (e: React.MouseEvent) => {
+      if (!second.current) return;
+      second.current = false;
+      e.stopPropagation();
+      if (element?.type === 'text') document.getElementById('inspector-text')?.focus();
+    },
+  };
   const pick = (id: string | null) => {
-    clearTimeout(opening.current);
     ed.setSelected(id);
     if (!id && panel === 'slide') setRightOpen(false);   // (a click on nothing: just the slide again)
   };
@@ -252,10 +267,10 @@ function Editor({
   const [newHere, setNewHere] = useState(false);
   useEffect(() => { try { setNewHere(localStorage.getItem('editor:clicked') !== '1'); } catch { /* fine */ } }, []);
   const [aiPart, setAiPart] = useState(false);   // the review's "The AI's part", unfolded
-  const clickedBox = () => {
+  const clickedBox = (e: PointerEvent) => {
     if (newHere) { setNewHere(false); try { localStorage.setItem('editor:clicked', '1'); } catch { /* fine */ } }
-    if (rightOpen) setPanel('box');
-    else opening.current = setTimeout(() => setPanel('box'), 240);
+    opened.current = rightOpen ? null : { x: e.clientX, y: e.clientY, at: e.timeStamp };
+    setPanel('box');
   };
   // The pictures, along the bottom: put away until asked for. For the slide, its background, or a hands-on box's picture
   const [tray, setTray] = useState<'add' | 'background' | 'activity' | null>(null);
@@ -310,6 +325,8 @@ function Editor({
   const HEAT_DAYS = 30;
   const [heat, setHeat] = useState<Record<string, SlideStats> | null>(null);
   const [heatLoading, setHeatLoading] = useState(false);
+  const [learnersOpen, setLearnersOpen] = useState(false);   // the window; closed, the marks stay on the slide list until they're hidden
+  const hideHeat = () => { setHeat(null); setAsked(null); setQuizIdeas(null); setLearnersOpen(false); };
   // What learners asked (several different learners, the same thing: lib/canvas/askedQuestions.ts), with the stats
   const [asked, setAsked] = useState<AskedData | null>(null);
   const loadAsked = (handled: string[] = deck.questionsHandled ?? []) => {
@@ -348,8 +365,8 @@ function Editor({
       if (ok) setAsked((a) => (a && a !== 'loading' ? { ...a, groups: a.groups.filter((x) => x !== g) } : a));
     });
   };
-  const toggleHeat = async () => {
-    if (heat) { setHeat(null); setAsked(null); setQuizIdeas(null); return; }
+  const openLearners = async () => {
+    if (heat) { setLearnersOpen(true); return; }
     loadAsked();
     loadQuizIdeas();
     setHeatLoading(true);
@@ -358,8 +375,7 @@ function Editor({
       const d = await res.json();
       if (!res.ok) throw new Error(d.error ?? `Couldn't load learner data (${res.status})`);
       setHeat(d.slides ?? {});
-      const n = Object.values(d.slides ?? {}).reduce((m: number, s) => Math.max(m, (s as SlideStats).learners), 0);
-      if (!n) setNotice({ text: `No learner data for this lesson in the last ${HEAT_DAYS} days yet.`, tone: 'warn' });
+      setLearnersOpen(true);   // (nobody yet: the window says so)
     } catch (e) {
       setNotice({ text: e instanceof Error ? e.message : String(e), tone: 'error' });
     } finally {
@@ -969,7 +985,7 @@ function Editor({
   // Pictures with no description: the review's Describe all, started from its list
   const [describeRun, setDescribeRun] = useState(0);
   const describeAllPictures = () => { setPanel('check'); setDescribeRun((n) => n + 1); };
-  const openSlidePanel = () => { clearTimeout(opening.current); ed.setSelected(null); setPanel('slide'); };
+  const openSlidePanel = () => { ed.setSelected(null); setPanel('slide'); };
   // Say a box first, second…: the slide's boxes are numbered in the new order, one undo step. (null: by its place again)
   const speakAt = (n: number | null) => {
     if (!element) return;
@@ -1129,7 +1145,7 @@ function Editor({
           onAddText={(text) => { addElement({ id: newId('el'), type: 'text', x: 8, y: 68, w: 84, h: 20, text, style: 'body', color: '#0f172a' }); flash('Added the sentence as a text box (Ctrl+Z undoes it)'); }} />}
         more={<MoreMenu lessonId={lessonId} lessons={lessons} editorName={editorName} dirty={ed.dirty} published={!!live} closed={!!deck.closed} heat={!!heat} heatLoading={heatLoading} pdfProgress={pdfProgress} autosave={autosave}
           on={{
-            share: () => setShareOpen(true), stats: toggleHeat, pdf: () => setPdfAsk(true), saved: () => setSavedOpen(true), reopen: reopenLesson, takeDown: () => setTakeDown({ busy: false }),
+            share: () => setShareOpen(true), stats: openLearners, pdf: () => setPdfAsk(true), saved: () => setSavedOpen(true), reopen: reopenLesson, takeDown: () => setTakeDown({ busy: false }),
             startFromAi: openVersions, pull: () => setPullOpen(true), autosave: toggleAutosave, lock: lockEditor, remove: () => setConfirmDelete({ busy: false }), copy: onCopyLesson,
           }} />}
       />
@@ -1176,7 +1192,7 @@ function Editor({
         <div className="flex flex-1 min-h-0">
 
         {/* canvas */}
-        <main className="relative z-0 flex-1 min-w-0 flex flex-col bg-[#dde4ec]" onPointerDown={() => pick(null)}>
+        <main className="relative z-0 flex-1 min-w-0 flex flex-col bg-[#dde4ec]" onPointerDown={() => pick(null)} {...secondClick}>
           <div ref={stage} className="flex-1 min-h-0 flex items-center justify-center overflow-hidden" data-stage>
           {ed.layer === 'helper' && (helperState === 'none' || helperState === 'off') ? (
             <div className="w-full max-w-2xl aspect-video rounded-xl border-2 border-dashed border-violet-300 bg-violet-50/60 flex flex-col items-center justify-center gap-3 p-6 text-center text-sm text-slate-700" onPointerDown={(e) => e.stopPropagation()}>
@@ -1203,7 +1219,7 @@ function Editor({
               onClickBox={clickedBox}
               onChange={(id, patch, group) => ed.updateElement(id, patch, group)}
               onDropImage={(img, x, y) => addImage(img, x, y)}
-              onEditText={() => { clearTimeout(opening.current); setPanel('box'); setTimeout(() => document.getElementById('inspector-text')?.focus(), 0); }}
+              onEditText={() => { setPanel('box'); setTimeout(() => document.getElementById('inspector-text')?.focus(), 0); }}
               warnIds={warnIds}
               placing={placingMark !== null && element ? { elId: element.id, index: placingMark } : null}
               onPlace={(x, y) => {
@@ -1225,14 +1241,20 @@ function Editor({
           </div>
           )}
           </div>
-          {heat && <div className="shrink-0 max-h-[46%] overflow-y-auto px-4 pb-2 flex justify-center" onPointerDown={(e) => e.stopPropagation()}><SlideStatsPanel stats={heat[main.id]} days={HEAT_DAYS} onClose={() => { setHeat(null); setAsked(null); setQuizIdeas(null); }} all={heat} slides={deck.slides} current={main.id} onGo={(i) => goToRepeat(i)}
-            asked={asked} onFix={fixAsked} onDismiss={dismissAsked} fixing={rewriteBusy} quizIdeas={quizIdeas} /></div>}
-          {morphPreview !== null && main && (
-            <div className="fixed inset-0 z-50 bg-slate-950/70 flex flex-col items-center justify-center gap-3 p-6" onPointerDown={(e) => { e.stopPropagation(); setMorphPreview(null); }} role="dialog" aria-label="The slide turning into its extra help">
-              <SlideCanvas slide={morphPreview ? helperView(main) : main} morph width="min(80vw, calc(75vh * 16 / 9))" />
-              <p className="text-sm text-white/80">{morphPreview ? 'Extra help (when lost)' : 'The slide'} · loops until you click</p>
+          {/* How learners did, closed: its marks are on the slide list, and this slide's in a line here */}
+          {heat && (
+            <div className="shrink-0 mb-2 mx-auto flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-white border border-slate-300 pl-4 pr-1.5 py-1 text-sm shadow-sm" onPointerDown={(e) => e.stopPropagation()} data-learners-line>
+              <span>{heat[main.id]?.learners ? `${heatTitle(heat[main.id])}.` : 'No learner has reached this slide yet.'}</span>
+              <button className={small} onClick={() => setLearnersOpen(true)}>How learners did</button>
+              <button className={small} onClick={hideHeat}>Hide the marks</button>
             </div>
           )}
+          {/* (on the page itself: inside this layer it came up behind the toolbars) */}
+          {morphPreview !== null && main && createPortal(
+            <div className="fixed inset-0 z-[900] bg-slate-950/70 flex flex-col items-center justify-center gap-3 p-6" onPointerDown={(e) => { e.stopPropagation(); setMorphPreview(null); }} role="dialog" aria-label="The slide turning into its extra help">
+              <SlideCanvas slide={morphPreview ? helperView(main) : main} morph width="min(80vw, calc(75vh * 16 / 9))" />
+              <p className="text-sm text-white/80">{morphPreview ? 'Extra help (when lost)' : 'The slide'} · loops until you click</p>
+            </div>, document.body)}
           {/* The pictures: a tab to click, and the tray it brings up */}
           {trayUsed && (
             <div className={tray ? 'shrink-0' : 'hidden'} onPointerDown={(e) => e.stopPropagation()} data-help="pictures">
@@ -1396,6 +1418,10 @@ function Editor({
         </div>
       </div>
 
+      {heat && learnersOpen && (
+        <LearnersView all={heat} days={HEAT_DAYS} slides={deck.slides} start={slideIdx} asked={asked} quiz={quizIdeas} fixing={rewriteBusy} onClose={() => setLearnersOpen(false)}
+          onOpenSlide={(i) => { setLearnersOpen(false); goToRepeat(i); }} onFix={(g) => { setLearnersOpen(false); fixAsked(g); }} onDismiss={dismissAsked} />
+      )}
       {shareOpen && <ShareLesson lessonId={lessonId} title={deck.title} published={!!live} onClose={() => setShareOpen(false)} />}
       {gridOpen && <SlideGrid slides={deck.slides} current={slideIdx} warnCounts={allWarnings.map((w) => w.filter((x) => x.level === 'warn').length)}
         onOpen={(i) => { ed.setSlideIdx(i); ed.setSelected(null); }} onMove={moveSlide} onClose={() => setGridOpen(false)} />}

@@ -3,20 +3,16 @@
 /**
  * /studyResults: the confusion meter through the lesson (lib/confusion.ts), one line per group. Each point is
  * the average topic score of the people who finished; the band around it, the middle half of them (25th to 75th
- * percentile), so one person can't make a group look different. A person picked in the table below: their own
- * line, with a mark where a classmate spoke (filled: because the meter said they were struggling).
+ * percentile), so one person can't make a group look different. With a person (their row, under People): their own
+ * line too, with a mark where a classmate spoke (filled: because the meter said they were struggling).
  */
 
 import { useMemo, useState } from 'react';
 import { THRESHOLDS } from '@/lib/confusion';
+import { GROUP_COLORS } from './groupColors';
 
 export type Curve = { id: string; group: string | null; finished: boolean; scores: (number | null)[]; mates: { topic: number; byMeter: boolean; action: string }[] };
 
-const SERIES = [
-  { group: 'classmates', name: 'With classmates', color: '#2a78d6' },
-  { group: 'no_classmates', name: 'Without classmates', color: '#eb6834' },
-];
-const COLORS = ['#2a78d6', '#eb6834'];   // (another study's groups: the same two colours, in its order)
 const W = 720, H = 300, PAD = { l: 40, r: 130, t: 16, b: 44 };
 const INSET = 56;   // the first and last topic sit this far in from the plot's edges (room for their names)
 
@@ -28,9 +24,8 @@ function quantile(xs: number[], q: number) {
 }
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
-/** groups: the study's groups and their names (default: the classmates study's) */
-export default function ConfusionGraph({ topics, curves, person, onClearPerson, groups }: { topics: string[]; curves: Curve[]; person: string | null; onClearPerson: () => void; groups?: { group: string; name: string }[] }) {
-  const series = useMemo(() => (groups ? groups.map((g, i) => ({ ...g, color: COLORS[i % COLORS.length] })) : SERIES), [groups]);
+export default function ConfusionGraph({ topics, curves, person, groups }: { topics: string[]; curves: Curve[]; person: string | null; groups: { group: string; name: string }[] }) {
+  const series = useMemo(() => groups.map((g, i) => ({ ...g, color: GROUP_COLORS[i % GROUP_COLORS.length] })), [groups]);
   const [hover, setHover] = useState<number | null>(null);
   const stats = useMemo(() => series.map((s) => {
     const mine = curves.filter((c) => c.group === s.group && c.finished);
@@ -43,7 +38,7 @@ export default function ConfusionGraph({ topics, curves, person, onClearPerson, 
     };
   }), [curves, topics, series]);
   const picked = person ? curves.find((c) => c.id === person) ?? null : null;
-  if (!topics.length) return <p className="text-sm text-slate-500">No confusion meter data yet: it fills in as people finish topics.</p>;
+  if (!topics.length) return <p className="text-sm text-slate-600">No confusion meter data yet: it fills in as people finish topics.</p>;
 
   const top = Math.max(THRESHOLDS.topic[1] + 2, ...stats.flatMap((s) => s.at.map((a) => (a ? a.hi : 0))), ...(picked?.scores.map((x) => x ?? 0) ?? []));
   const yMax = Math.ceil(top / 2) * 2;
@@ -65,14 +60,13 @@ export default function ConfusionGraph({ topics, curves, person, onClearPerson, 
       <div className="flex flex-wrap items-center gap-4 text-sm" aria-label="Legend">
         {stats.map((s) => (
           <span key={s.group} className="flex items-center gap-2 text-slate-700">
-            <span className="inline-block w-4 h-0.5 rounded" style={{ background: s.color }} /> {s.name} <span className="text-slate-400">({s.people})</span>
+            <span className="inline-block w-4 h-0.5 rounded" style={{ background: s.color }} /> {s.name} <span className="text-slate-600">({s.people})</span>
           </span>
         ))}
         {picked && (
           <span className="flex items-center gap-2 text-slate-700">
             <span className="inline-block w-4 border-t-2 border-dashed border-slate-700" /> This person
-            <span className="text-slate-400">· ● a classmate helped (the meter) ○ a classmate spoke</span>
-            <button className="underline text-cyan-700" onClick={onClearPerson}>clear</button>
+            <span className="text-slate-600">● a classmate helped (the meter) ○ a classmate spoke</span>
           </span>
         )}
       </div>
@@ -88,12 +82,12 @@ export default function ConfusionGraph({ topics, curves, person, onClearPerson, 
             setHover(best);
           }}>
           {/* grid and the levels' thresholds */}
-          {ticks.map((v) => <g key={v}><line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} stroke="#e2e8f0" strokeWidth={1} /><text x={PAD.l - 8} y={y(v) + 4} textAnchor="end" fontSize={11} fill="#64748b">{v}</text></g>)}
+          {ticks.map((v) => <g key={v}><line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} stroke="#e2e8f0" strokeWidth={1} /><text x={PAD.l - 8} y={y(v) + 4} textAnchor="end" fontSize={12} fill="#475569">{v}</text></g>)}
           {([['unsure', THRESHOLDS.topic[0]], ['confused', THRESHOLDS.topic[1]]] as const).map(([name, v]) => v <= yMax && (
-            <g key={name}><line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} stroke="#94a3b8" strokeDasharray="4 4" strokeWidth={1} /><text x={PAD.l + 4} y={y(v) - 4} fontSize={11} fill="#64748b">{name}</text></g>
+            <g key={name}><line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} stroke="#94a3b8" strokeDasharray="4 4" strokeWidth={1} /><text x={PAD.l + 4} y={y(v) - 4} fontSize={12} fill="#475569">{name}</text></g>
           ))}
-          {topics.map((name, t) => <text key={t} x={x(t)} y={H - PAD.b + 18} textAnchor="middle" fontSize={11} fill="#475569">{name.length > 16 ? `${name.slice(0, 15)}…` : name}</text>)}
-          <text x={PAD.l} y={H - 6} fontSize={11} fill="#64748b">Topic score (0 = clear). Lines: average of people who finished; bands: the middle half.</text>
+          {topics.map((name, t) => <text key={t} x={x(t)} y={H - PAD.b + 18} textAnchor="middle" fontSize={12} fill="#475569">{name.length > 16 ? `${name.slice(0, 15)}…` : name}</text>)}
+          <text x={PAD.l} y={H - 6} fontSize={12} fill="#475569">Topic score (0 = clear). Lines: average of people who finished; bands: the middle half.</text>
           {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={PAD.t} y2={H - PAD.b} stroke="#94a3b8" strokeWidth={1} />}
           {stats.map((s) => <path key={`b${s.group}`} d={band(s.at)} fill={s.color} opacity={0.14} />)}
           {stats.map((s) => <path key={`l${s.group}`} d={path(s.at.map((a, t) => (a ? [t, a.avg] : null)))} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />)}
@@ -111,12 +105,12 @@ export default function ConfusionGraph({ topics, curves, person, onClearPerson, 
           )}
         </svg>
         {hover !== null && (
-          <div className="absolute top-2 pointer-events-none rounded-lg border bg-white shadow px-3 py-2 text-xs"
+          <div className="absolute top-2 pointer-events-none rounded-lg border border-slate-300 bg-white shadow px-3 py-2 text-xs"
             style={{ left: `${Math.min(70, (x(hover) / W) * 100 + 2)}%` }}>
             <div className="font-semibold text-slate-800 mb-1">{topics[hover]}</div>
             {stats.map((s) => {
               const a = s.at[hover];
-              return <div key={s.group} className="flex items-center gap-2 text-slate-700"><span className="inline-block w-2 h-2 rounded-full" style={{ background: s.color }} /><b>{a ? r1(a.avg) : '–'}</b> {s.name}{a && <span className="text-slate-400">· middle half {r1(a.lo)}–{r1(a.hi)} · {a.n}</span>}</div>;
+              return <div key={s.group} className="flex items-center gap-2 text-slate-700"><span className="inline-block w-2 h-2 rounded-full" style={{ background: s.color }} /><b>{a ? r1(a.avg) : '–'}</b> {s.name}{a && <span className="text-slate-600">· middle half {r1(a.lo)}–{r1(a.hi)} · {a.n}</span>}</div>;
             })}
             {picked && <div className="text-slate-700"><b>{picked.scores[hover] ?? '–'}</b> this person</div>}
           </div>
@@ -126,10 +120,10 @@ export default function ConfusionGraph({ topics, curves, person, onClearPerson, 
       <details className="text-sm">
         <summary className="cursor-pointer text-slate-600">As a table</summary>
         <table className="mt-2 text-sm">
-          <thead><tr className="text-left text-slate-500"><th className="pr-4 font-medium">Topic</th>{stats.map((s) => <th key={s.group} className="pr-4 font-medium">{s.name}</th>)}</tr></thead>
+          <thead><tr className="text-left text-slate-600"><th className="pr-4 font-medium">Topic</th>{stats.map((s) => <th key={s.group} className="pr-4 font-medium">{s.name}</th>)}</tr></thead>
           <tbody>
             {topics.map((name, t) => (
-              <tr key={t} className="border-t">
+              <tr key={t} className="border-t border-slate-200">
                 <td className="pr-4 py-1">{name}</td>
                 {stats.map((s) => { const a = s.at[t]; return <td key={s.group} className="pr-4">{a ? `${r1(a.avg)} (${r1(a.lo)}–${r1(a.hi)}, ${a.n})` : '–'}</td>; })}
               </tr>
