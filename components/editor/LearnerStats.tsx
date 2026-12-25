@@ -20,6 +20,8 @@ export type Tone = 'bad' | 'warn' | 'ok' | 'few';
 export const TONE: Record<Tone, string> = { bad: 'bg-red-600 text-white', warn: 'bg-amber-300 text-slate-950', ok: 'bg-emerald-200 text-emerald-950', few: 'bg-slate-300 text-slate-900' };
 /** A share of learners who struggled, skipped or needed help (0–1) */
 export const toneOf = (share: number, learners: number): Tone => (learners < MIN_LEARNERS ? 'few' : share >= 0.35 ? 'bad' : share >= 0.15 ? 'warn' : 'ok');
+/** The quiz on one idea: under half right, under three quarters, or fine */
+export const quizTone = (s: IdeaScore): Tone => { const p = s.right / Math.max(1, s.answers); return s.learners < MIN_LEARNERS ? 'few' : p < 0.5 ? 'bad' : p < 0.75 ? 'warn' : 'ok'; };
 /** Share of learners who skipped or needed help with a hands-on box: what puts a box at the top of the list. */
 export const trouble = (h: NonNullable<SlideStats['handsOn']>) => (h.started ? Math.min(1, (h.skipped + h.hints + h.steppedIn) / h.started) : 0);
 

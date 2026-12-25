@@ -21,7 +21,8 @@ import StudyVersionPicker from '@/components/study/StudyVersionPicker';
 import StudyChecklist from '@/components/study/StudyChecklist';
 import StudyTabs from '@/components/study/StudyTabs';
 import PilotReport from '@/components/study/PilotReport';
-import { btn, primary, small } from '@/components/editor/ui';
+import { btn, primary, segment, segments, small } from '@/components/editor/ui';
+import { compare, FEWEST } from '@/lib/study/compare';
 import { POST_QUIZ, PRE_QUIZ, STUDIES, type StudyId } from '@/lib/study/content';
 import { REPORT_STEPS } from '@/lib/study/report';
 
@@ -136,6 +137,9 @@ export default function StudyResultsView({ which, children }: { which: StudyId; 
       </div>
     );
   };
+  // Each finished person's number, by group: for the sentence at the top, and the dots
+  const [dots, setDots] = useState<'gain' | 'post_score'>('gain');
+  const each = (key: string) => S.groups.map((g) => (data?.rows ?? []).filter((r) => r.finished && r.group === g).map((r) => r[key]).filter((v): v is number => typeof v === 'number'));
   const num = (v: number | null) => (v === null ? '–' : String(Math.round(v * 100) / 100).replace('-', '−'));
 
   return (
@@ -181,6 +185,7 @@ export default function StudyResultsView({ which, children }: { which: StudyId; 
                 <p className="mt-1 flex flex-wrap gap-x-6 gap-y-1">
                   {groups.map((g) => <span key={g.group} className="flex items-center gap-2 text-sm"><Dot g={g.group} /><b>{groupName(g.group)}</b> <span className="text-slate-600">{g.finished} of {g.people} finished</span></span>)}
                 </p>
+                <Verdict names={S.groups.map((g) => S.names[g])} gain={each('gain')} />
                 {MEASURES.map((m) => (
                   <section key={m.title} className="mt-5">
                     <h3 className="text-sm font-bold text-[#134e5e]">{m.title}</h3>
@@ -196,6 +201,18 @@ export default function StudyResultsView({ which, children }: { which: StudyId; 
                         );
                       })}
                     </ul>
+                    {m === MEASURES[0] && finished > 0 && (
+                      <div className="pt-3 border-t border-slate-200" data-dots>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <h4 className="flex-1 text-sm font-semibold">Everyone who finished <span className="font-normal text-slate-600">(each dot is a person, the line is the average)</span></h4>
+                          <div className={segments} role="group" aria-label="What the dots show">
+                            <button className={segment(dots === 'gain')} aria-pressed={dots === 'gain'} onClick={() => setDots('gain')}>Gain</button>
+                            <button className={segment(dots === 'post_score')} aria-pressed={dots === 'post_score'} onClick={() => setDots('post_score')}>All of Quiz 2</button>
+                          </div>
+                        </div>
+                        <Dots values={each(dots)} names={S.groups.map((g) => S.names[g])} from={dots === 'gain' ? Math.min(0, ...each('gain').flat()) : 0} to={dots === 'gain' ? PRE : POST} what={dots === 'gain' ? 'points gained on the repeated questions' : 'right answers in Quiz 2'} />
+                      </div>
+                    )}
                   </section>
                 ))}
               </section>
@@ -298,5 +315,54 @@ export default function StudyResultsView({ which, children }: { which: StudyId; 
         <div className={part === 'pilot-report' ? '' : 'hidden print:block'} role="tabpanel" aria-label="Pilot report"><PilotReport which={which} tests={tests} /></div>
       </div>
     </main>
+  );
+}
+
+/** What the numbers say so far, in a sentence or two, with how sure that is */
+function Verdict({ names, gain }: { names: string[]; gain: number[][] }) {
+  const [a, b] = gain;
+  if (!a || !b) return null;
+  const c = compare(a, b), r1 = (n: number) => String(Math.round(Math.abs(n) * 10) / 10);
+  const box = 'mt-4 rounded-lg bg-[#e3eef4] px-4 py-3 text-[15px] leading-relaxed';
+  if (!c) return <p className={box} data-verdict><b>Too early to say.</b> It takes at least {FEWEST} finished people in each group for a first look ({names[0]}: {a.length}, {names[1]}: {b.length}).</p>;
+  const more = c.diff >= 0 ? names[1] : names[0], sure = c.low > 0 || c.high < 0;
+  const size = c.g === null ? '' : Math.abs(c.g) < 0.2 ? 'very small' : Math.abs(c.g) < 0.5 ? 'small' : Math.abs(c.g) < 0.8 ? 'medium' : 'large';
+  const sign = (n: number) => (n < 0 ? `−${r1(n)}` : r1(n));
+  return (
+    <div className={box} data-verdict>
+      <p>{r1(c.diff) === '0' ? <b>So far both groups gained about the same.</b> : <><b>So far “{more}” gained {r1(c.diff)} more</b> of the {PRE} repeated questions, on average{size ? `, a ${size} difference` : ''}.</>}{' '}
+        {sure ? 'That’s more than chance alone would usually give.' : 'It could still be chance.'}</p>
+      <details className="mt-1 text-sm"><summary className="cursor-pointer text-slate-700">How sure is that?</summary>
+        <p className="mt-1 text-slate-700">{names[1]} minus {names[0]}: {sign(c.diff)}, likely between {sign(c.low)} and {sign(c.high)} (95% confidence interval, Welch){c.g !== null && <>; Hedges’ g = {c.g < 0 ? '−' : ''}{Math.abs(c.g).toFixed(2)}</>}. {sure ? '' : 'That range includes 0, no difference. '}{a.length} and {b.length} people. This is a first look, not the thesis’s analysis. Decide how many people to have before you start: stopping when the result looks good makes chance look like an effect.</p>
+      </details>
+    </div>
+  );
+}
+
+/** Every person as a dot, stacked where they had the same: an average alone hides how much people differ */
+function Dots({ values, names, from, to, what }: { values: number[][]; names: string[]; from: number; to: number; what: string }) {
+  const steps = Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  const x = (v: number) => ((v - from + 0.5) / steps.length) * 100;
+  return (
+    <div className="mt-3 flex flex-col gap-2">
+      {values.map((vs, g) => {
+        const avg = vs.length ? vs.reduce((n, v) => n + v, 0) / vs.length : null;
+        const most = Math.max(1, ...steps.map((s) => vs.filter((v) => v === s).length));
+        const size = most > 8 ? 7 : 11;
+        return (
+          <div key={names[g]} className="flex items-end gap-3">
+            <span className="w-28 shrink-0 text-xs text-slate-600">{names[g]}</span>
+            <div className="relative flex-1 border-b border-slate-400" style={{ height: most * (size + 2) + 8 }} role="img" aria-label={`${names[g]}: ${steps.map((s) => [s, vs.filter((v) => v === s).length]).filter(([, n]) => n).map(([s, n]) => `${n} with ${s}`).join(', ') || 'nobody yet'} (${what})`}>
+              {avg !== null && <span className="absolute inset-y-0 w-0.5 bg-slate-700" style={{ left: `${x(avg)}%` }} title={`Average: ${Math.round(avg * 100) / 100}`} />}
+              {steps.map((s) => Array.from({ length: vs.filter((v) => v === s).length }, (_, k) => (
+                <span key={`${s}-${k}`} className="absolute rounded-full ring-1 ring-white" title={`${s} ${what}`} style={{ width: size, height: size, left: `calc(${x(s)}% - ${size / 2}px)`, bottom: 2 + k * (size + 2), background: GROUP_COLORS[g] }} />
+              )))}
+            </div>
+          </div>
+        );
+      })}
+      <div className="flex gap-3" aria-hidden><span className="w-28 shrink-0" /><div className="flex-1 flex text-xs text-slate-600 tabular-nums">{steps.map((s) => <span key={s} className="flex-1 text-center">{s < 0 ? `−${-s}` : s}</span>)}</div></div>
+      <p className="text-xs text-slate-600 text-center">{what[0].toUpperCase() + what.slice(1)}</p>
+    </div>
   );
 }

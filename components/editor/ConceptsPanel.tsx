@@ -6,6 +6,7 @@ import type { Concept, Deck, DeckConcepts } from '@/lib/canvas/types';
 import { builtOn, conceptIssues, conceptSlides } from '@/lib/canvas/concepts';
 import { AiBadge } from './AiBadge';
 import IdeaMap, { TOPIC_COLORS } from './IdeaMap';
+import type { QuizIdeasData } from './LearnerStats';
 import { input, label, primary, small } from './ui';
 
 /*
@@ -27,21 +28,23 @@ type Props = {
   /** Put a whole map in (the AI's draft) */
   onDraft: (c: DeckConcepts) => void;
   onGoTo: (slideIndex: number) => void;
+  /** The quiz at the end, idea by idea, and asking for it (true) or putting it away */
+  quiz: QuizIdeasData | null; onLearners: (on: boolean) => void;
 };
 
-export default function ConceptsPanel({ deck, onChange, onDraft, onGoTo }: Props) {
+export default function ConceptsPanel({ deck, onChange, onDraft, onGoTo, quiz, onLearners }: Props) {
   const [state, setState] = useState<{ busy: boolean; error?: string }>({ busy: false });
   const [mapOpen, setMapOpen] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   // An idea clicked: the panel goes back up to its details. Closed: back down to it in the list
+  const [find, setFind] = useState('');
   const details = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [goTo, setGoTo] = useState<{ id: string; to: 'details' | 'list' } | null>(null);
   useEffect(() => {
     if (!goTo) return;
-    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const el = goTo.to === 'details' ? details.current : list.current?.querySelector(`[data-idea="${CSS.escape(goTo.id)}"]`);
-    el?.scrollIntoView({ block: goTo.to === 'details' ? 'start' : 'center', behavior: calm ? 'auto' : 'smooth' });
+    el?.scrollIntoView({ block: goTo.to === 'details' ? 'start' : 'center' });   // (at once: a glide past twenty ideas is a wait)
   }, [goTo]);
   const open = (id: string) => { setSelected(id); setGoTo({ id, to: 'details' }); };
   const shut = () => { if (selected) setGoTo({ id: selected, to: 'list' }); setSelected(null); };
@@ -78,6 +81,21 @@ export default function ConceptsPanel({ deck, onChange, onDraft, onGoTo }: Props
     const id = `c-${Date.now().toString(36)}`;
     onChange((c) => { c.ideas.push({ id, name: 'New idea', means: '', slide: deck.slides[0]?.id ?? '', needs: [] }); });
     open(id);
+  };
+
+  // How the quiz went on an idea; when one it builds on went badly too, that's the place to start
+  const scoreOf = (id: string) => (quiz && quiz !== 'loading' && quiz.by === 'ideas' ? quiz.ideas.find((s) => s.id === id && s.answers) : undefined);
+  const share = (id: string) => { const s = scoreOf(id); return s ? s.right / s.answers : null; };
+  const weak = (c: Concept) => {
+    const s = scoreOf(c.id), p = share(c.id);
+    if (!s || p === null) return null;
+    const first = p < 0.75 && concepts ? builtOn(concepts, c.id).map((x) => ({ x, p: share(x.id) })).filter((o): o is { x: Concept; p: number } => o.p !== null && o.p < 0.75).sort((a, b) => a.p - b.p)[0] : undefined;
+    return (
+      <div className="rounded-lg bg-[#eef3f7] border border-slate-300 px-3 py-2 text-sm" data-idea-score>
+        <b>{s.right} of {s.answers}</b> quiz answers right.
+        {first && <span className="block mt-1">Learners also missed <button className="font-semibold underline text-[#134e5e]" onClick={() => open(first.x.id)}>{first.x.name}</button> ({Math.round(first.p * 100)}% right), which this builds on. Start there.</span>}
+      </div>
+    );
   };
 
   const editor = (c: Concept) => {
@@ -149,6 +167,7 @@ export default function ConceptsPanel({ deck, onChange, onDraft, onGoTo }: Props
               <ul className="list-disc pl-4 text-sm text-slate-700 flex flex-col gap-1">{asked.map((q) => <li key={q.id}>{q.q}</li>)}</ul>
             </div>
           )}
+          {weak(c)}
           <button className={`${small} self-start !text-rose-800`} onClick={() => {
             if (!window.confirm(`Remove “${c.name}” from the map?`)) return;
             onChange((x) => {
@@ -165,6 +184,7 @@ export default function ConceptsPanel({ deck, onChange, onDraft, onGoTo }: Props
   };
 
   const sel = selected ? byId.get(selected) ?? null : null;
+  const listed = ordered.filter((c) => `${c.name} ${c.means}`.toLowerCase().includes(find.trim().toLowerCase()));
 
   return (
     <div className="flex flex-col gap-3 text-sm text-slate-700" data-ideas-panel>
@@ -193,8 +213,10 @@ export default function ConceptsPanel({ deck, onChange, onDraft, onGoTo }: Props
       {/* the list: the map as plain text, under its topics */}
       {ideas.length > 0 && (
         <div ref={list} className="flex flex-col gap-4" data-idea-list>
+          {ideas.length > 8 && <input type="search" className={input} value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find an idea" aria-label="Find an idea in the list" />}
+          {!listed.length && <p className="text-slate-600">No idea has “{find.trim()}” in it.</p>}
           {[...topics, ''].map((t) => {
-            const mine = ordered.filter((c) => (t ? topicOf(c) === t : !topics.includes(topicOf(c))));
+            const mine = listed.filter((c) => (t ? topicOf(c) === t : !topics.includes(topicOf(c))));
             if (!mine.length) return null;
             return (
               <section key={t || '(none)'}>
@@ -240,7 +262,8 @@ export default function ConceptsPanel({ deck, onChange, onDraft, onGoTo }: Props
         </details>
       )}
       {mapOpen && concepts && (
-        <IdeaMap ideas={ideas} slideOf={slideOf} topics={topics} topicOf={topicOf} selected={selected} onSelect={setSelected}
+        <IdeaMap ideas={ideas} slideOf={slideOf} topics={topics} topicOf={topicOf} selected={selected} onSelect={setSelected} quiz={quiz} onLearners={onLearners}
+          onStep={(by) => { const i = ordered.findIndex((c) => c.id === selected); const to = ordered[i < 0 ? (by > 0 ? 0 : ordered.length - 1) : i + by]; if (to) setSelected(to.id); }}
           neededIds={sel ? new Set(builtOn(concepts, sel.id).map((c) => c.id)) : new Set()} onClose={() => { setMapOpen(false); if (selected) setGoTo({ id: selected, to: 'details' }); }}>
           {sel && editor(sel)}
         </IdeaMap>

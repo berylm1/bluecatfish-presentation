@@ -9,12 +9,16 @@ import Icon from '@/components/Icon';
  * the page itself, not where it's opened from: the editor's middle and right side are layers of their own, so one opened
  * inside them came up behind the toolbars, its top and its Close button hidden.
  */
-export default function BigDialog({ title, about, actions, onClose, children, name }: {
+export default function BigDialog({ title, about, actions, onClose, onStep, children, name }: {
+  /** The left and right arrows: the one before, the next */
+  onStep?: (by: number) => void;
   title: string; about?: ReactNode; actions?: ReactNode; onClose: () => void; children: ReactNode; name: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
+  const step = useRef(onStep);
+  step.current = onStep;
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     box.current?.focus();
@@ -22,6 +26,7 @@ export default function BigDialog({ title, about, actions, onClose, children, na
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.stopPropagation(); close.current(); return; }
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement)?.tagName ?? '');
+      if (!typing && step.current && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); e.stopPropagation(); step.current(e.key === 'ArrowLeft' ? -1 : 1); return; }
       if (!typing && (/^(Delete|Backspace|Arrow|Page)/.test(e.key) || ((e.ctrlKey || e.metaKey) && /^[dv]$/i.test(e.key)))) e.stopPropagation();
     };
     window.addEventListener('keydown', onKey, true);

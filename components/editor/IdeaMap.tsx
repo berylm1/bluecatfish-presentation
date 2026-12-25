@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Concept } from '@/lib/canvas/types';
+import Icon from '@/components/Icon';
 import BigDialog from './BigDialog';
+import { quizTone, TONE, type QuizIdeasData } from './LearnerStats';
+import { btn } from './ui';
 
 /** Each topic's colour (all dark enough for white words on them) */
 export const TOPIC_COLORS = ['#0e7490', '#6d28d9', '#be185d', '#c2410c', '#15803d', '#1d4ed8', '#a16207', '#b91c1c', '#0f766e', '#7e22ce'];
@@ -14,11 +17,15 @@ type Line = { key: string; from: string; to: string; d: string };
  * the ones that build on it. Click one: what it needs and what it leads to stay lit, and its details open on the right.
  * (Was: small circles pushed about by their links, on black, with names too small to read.)
  */
-export default function IdeaMap({ ideas, slideOf, topics, topicOf, selected, onSelect, neededIds, onClose, children }: {
+export default function IdeaMap({ ideas, slideOf, topics, topicOf, selected, onSelect, onStep, neededIds, quiz, onLearners, onClose, children }: {
   ideas: Concept[]; slideOf: Map<string, number>; topics: string[]; topicOf: (c: Concept) => string;
   selected: string | null; onSelect: (id: string | null) => void;
   /** Everything the chosen idea builds on, all the way back */
   neededIds: Set<string>;
+  /** The idea before or after, in the order they're taught */
+  onStep: (by: number) => void;
+  /** The end-of-lesson quiz, idea by idea: on each card, when it's been asked for */
+  quiz: QuizIdeasData | null; onLearners: (on: boolean) => void;
   onClose: () => void;
   /** The chosen idea's details */
   children: React.ReactNode;
@@ -68,10 +75,25 @@ export default function IdeaMap({ ideas, slideOf, topics, topicOf, selected, onS
     cards.current.get(selected)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [selected]);
 
+  const [find, setFind] = useState('');
+  const words = find.trim().toLowerCase();
+  const found = words ? ideas.filter((c) => `${c.name} ${c.means}`.toLowerCase().includes(words)) : null;
+  const scores = quiz && quiz !== 'loading' && quiz.by === 'ideas' ? new Map(quiz.ideas.map((s) => [s.id, s])) : null;
+  const learners = !quiz ? '' : quiz === 'loading' ? 'Working out the quiz…' : quiz.error ? quiz.error
+    : scores?.size ? 'Right answers in the quiz at the end, idea by idea' : quiz.quizOn === false ? 'The quiz at the end is switched off, so there’s nothing to show' : 'No quiz answers to show yet';
   const sel = selected ? ideas.find((c) => c.id === selected) ?? null : null;
   const nextIds = new Set(sel ? ideas.filter((c) => c.needs.includes(sel.id)).map((c) => c.id) : []);
   return (
-    <BigDialog name="ideas" title="Idea map" onClose={onClose} about={<>{ideas.length} ideas, in the order they’re taught. A line goes from an idea to one that builds on it.</>}>
+    <BigDialog name="ideas" title="Idea map" onClose={onClose} onStep={onStep} about={learners || <>A line goes from an idea to one that builds on it.</>}
+      actions={<>
+        <label className="h-9 w-48 flex items-center gap-2 rounded-md border border-slate-400 bg-white px-2.5 focus-within:border-cyan-700 focus-within:ring-1 focus-within:ring-cyan-700">
+          <Icon name="search" size={15} className="text-slate-600 shrink-0" />
+          <input value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && found?.length) onSelect(found[(found.findIndex((c) => c.id === selected) + 1) % found.length].id); }}
+            placeholder="Find an idea" aria-label="Find an idea (Enter: the next one found)" className="min-w-0 flex-1 text-sm outline-none" data-find-idea />
+          {found && <span className="text-xs text-slate-600 tabular-nums" role="status">{found.length}</span>}
+        </label>
+        <button className={`${btn} h-9 ${quiz ? '!bg-cyan-700 !text-white !border-cyan-700' : ''}`} aria-pressed={!!quiz} onClick={() => onLearners(!quiz)} data-idea-learners>How learners did</button>
+      </>}>
       <div className="flex-1 min-w-0 overflow-auto" onClick={() => onSelect(null)} data-idea-board>
         <div ref={board} className="relative min-h-full min-w-full w-fit grid items-start p-5 pt-4" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(128px, 1fr))`, columnGap: 30 }}>
           <svg className="absolute inset-0 pointer-events-none" width={lines.w} height={lines.h} aria-hidden>
@@ -89,14 +111,17 @@ export default function IdeaMap({ ideas, slideOf, topics, topicOf, selected, onS
               <h3 className="min-h-12 px-2.5 py-1.5 rounded-lg text-white text-[13px] leading-tight font-bold flex items-center" style={{ background: col.color }}>{col.topic || 'No slide any more'}</h3>
               {col.ideas.map((c) => {
                 const on = selected === c.id, needed = neededIds.has(c.id), next = nextIds.has(c.id);
+                const quiet = found ? !found.includes(c) : !!sel && !on && !needed && !next;
+                const score = scores?.get(c.id);
                 const at = slideOf.get(c.id);
                 return (
                   <button key={c.id} ref={(el) => { if (el) cards.current.set(c.id, el); else cards.current.delete(c.id); }} data-idea-card={c.id} aria-pressed={on}
                     onClick={(e) => { e.stopPropagation(); onSelect(on ? null : c.id); }}
-                    className={`text-left rounded-lg border-l-[5px] border-y border-r px-2.5 py-2 bg-white shadow-sm hover:shadow-md ${on ? 'border-cyan-700 ring-[3px] ring-cyan-700' : needed || next ? 'border-cyan-700' : 'border-slate-300 hover:border-slate-500'} ${sel && !on && !needed && !next ? '[&>*]:opacity-50 hover:[&>*]:opacity-100 shadow-none' : ''}`}
-                    style={{ borderLeftColor: sel && !on && !needed && !next ? `${col.color}66` : col.color }}>
+                    className={`text-left rounded-lg border-l-[5px] border-y border-r px-2.5 py-2 bg-white shadow-sm hover:shadow-md ${on ? 'border-cyan-700 ring-[3px] ring-cyan-700' : needed || next ? 'border-cyan-700' : 'border-slate-300 hover:border-slate-500'} ${quiet ? '[&>*]:opacity-50 hover:[&>*]:opacity-100 shadow-none' : ''}`}
+                    style={{ borderLeftColor: quiet ? `${col.color}66` : col.color }}>
                     <span className="block text-sm font-semibold leading-snug text-slate-900 [overflow-wrap:anywhere]">{c.name}</span>
                     <span className="block text-xs text-slate-600 mt-0.5">{at === undefined ? 'No slide' : `Slide ${at + 1}`}{needed && <b className="text-cyan-800"> · needed first</b>}{next && <b className="text-cyan-800"> · builds on this</b>}</span>
+                    {scores && (score ? <span className={`inline-block mt-1 px-1.5 py-0.5 rounded text-xs font-bold ${TONE[quizTone(score)]}`} title={`${score.right} of ${score.answers} answers right`}>{Math.round((score.right / score.answers) * 100)}% right</span> : <span className="block mt-1 text-xs text-slate-600">Not in the quiz</span>)}
                     {c.means && <span className="mt-1 text-xs leading-snug text-slate-700 line-clamp-3">{c.means}</span>}
                   </button>
                 );

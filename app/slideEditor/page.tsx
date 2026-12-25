@@ -220,6 +220,16 @@ function Editor({
   onCopyLesson: (translate: boolean) => void;
 }) {
   const ed = useEditorDeck(initial);
+  // Opened at a slide (?slide=<its id>: Lesson review's Edit)
+  useEffect(() => {
+    const url = new URL(window.location.href), id = url.searchParams.get('slide');
+    if (!id) return;
+    const i = initial.slides.findIndex((s) => s.id === id);
+    if (i > 0) ed.setSlideIdx(i);
+    url.searchParams.delete('slide');
+    window.history.replaceState(null, '', url);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // The saved draft this editor started from (or last saved). If someone else
   // saves in between, saving or publishing asks before overwriting.
   const baseRev = useRef<string | undefined>(initial.editRev);
@@ -339,6 +349,7 @@ function Editor({
   };
   // The end-of-lesson quiz, idea by idea (app/api/editor/quiz-ideas)
   const [quizIdeas, setQuizIdeas] = useState<QuizIdeasData | null>(null);
+  const [mapQuiz, setMapQuiz] = useState(false);   // …and on the idea map
   const loadQuizIdeas = () => {
     setQuizIdeas('loading');
     fetch('/api/editor/quiz-ideas', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-lesson': lessonId },
@@ -1353,7 +1364,7 @@ function Editor({
                 onSkip={(key) => ed.annotate((d) => { d.checks = { ...d.checks, repeatSkips: [...new Set([...(d.checks?.repeatSkips ?? []), key])] }; })} />
             </div>
             {panel === 'ideas' && (
-              <ConceptsPanel deck={deck} onGoTo={(i) => ed.setSlideIdx(i)}
+              <ConceptsPanel deck={deck} onGoTo={(i) => ed.setSlideIdx(i)} quiz={mapQuiz ? quizIdeas : null} onLearners={(on) => { setMapQuiz(on); if (on && !quizIdeas) loadQuizIdeas(); }}
                 onChange={(fn, group) => ed.change((d) => { d.concepts ??= { ideas: [], questions: {} }; d.concepts.ideas ??= []; d.concepts.questions ??= {}; for (const i of d.concepts.ideas) i.needs ??= []; fn(d.concepts); }, group)}
                 onDraft={(c) => ed.change((d) => { d.concepts = c; })} />
             )}
@@ -1419,7 +1430,7 @@ function Editor({
       </div>
 
       {heat && learnersOpen && (
-        <LearnersView all={heat} days={HEAT_DAYS} slides={deck.slides} start={slideIdx} asked={asked} quiz={quizIdeas} fixing={rewriteBusy} onClose={() => setLearnersOpen(false)}
+        <LearnersView title={deck.title} all={heat} days={HEAT_DAYS} slides={deck.slides} start={slideIdx} asked={asked} quiz={quizIdeas} fixing={rewriteBusy} onClose={() => setLearnersOpen(false)}
           onOpenSlide={(i) => { setLearnersOpen(false); goToRepeat(i); }} onFix={(g) => { setLearnersOpen(false); fixAsked(g); }} onDismiss={dismissAsked} />
       )}
       {shareOpen && <ShareLesson lessonId={lessonId} title={deck.title} published={!!live} onClose={() => setShareOpen(false)} />}

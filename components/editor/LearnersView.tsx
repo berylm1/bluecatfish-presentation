@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Icon, { type IconName } from '@/components/Icon';
 import SlideCanvas from '@/components/canvas/SlideCanvas';
 import type { SlideStats } from '@/lib/canvas/slideStats';
@@ -8,7 +8,7 @@ import type { QuestionGroup } from '@/lib/canvas/askedQuestions';
 import type { Deck } from '@/lib/canvas/types';
 import { shownWords } from '@/lib/canvas/queue';
 import BigDialog from './BigDialog';
-import { downloadCsv, MIN_LEARNERS, TONE, toneOf, trouble, type AskedData, type QuizIdeasData, type Tone } from './LearnerStats';
+import { downloadCsv, MIN_LEARNERS, quizTone, TONE, toneOf, trouble, type AskedData, type QuizIdeasData, type Tone } from './LearnerStats';
 import { btn, primary, segment, segments, small } from './ui';
 
 const BAR: Record<Tone, string> = { bad: '#dc2626', warn: '#f0b429', ok: '#6fbf9b', few: '#a3b1c2' };
@@ -26,7 +26,8 @@ const Empty = ({ children }: { children: ReactNode }) => <p className="py-6 text
  * boxes): each opens its list below. On the right, the slide picked in any of them: its picture and what happened there.
  * (Was: everything at once, small, in a strip squeezed under the slide.)
  */
-export default function LearnersView({ all, days, slides, start, asked, quiz, fixing, onOpenSlide, onFix, onDismiss, onClose }: {
+export default function LearnersView({ title, all, days, slides, start, asked, quiz, fixing, onOpenSlide, onFix, onDismiss, onClose }: {
+  title: string;
   all: Record<string, SlideStats>; days: number; slides: CanvasSlide[];
   /** The slide open in the editor: shown first if learners got stuck on it (else the one they got most stuck on) */
   start: number;
@@ -63,6 +64,17 @@ export default function LearnersView({ all, days, slides, start, asked, quiz, fi
     const first = id === 'slides' ? hard[0]?.i : id === 'hands' ? boxes[0]?.i : where.get((id === 'quiz' ? ideas[0] : groups[0])?.slide ?? '');
     if (id !== view && first !== undefined) setAt(first);
   };
+  const step = (by: number) => setAt((i) => Math.max(0, Math.min(slides.length - 1, i + by)));
+  // The four answers in a few lines, to paste in a message or the thesis's notes
+  const [copied, setCopied] = useState(false);
+  const summary = () => [
+    `How learners did on “${title}” (${s1(seen, 'learner')}, last ${days} days)`,
+    hard.length ? `Got stuck most: ${hard.slice(0, 5).map(({ s, i }) => `slide ${i + 1}${slides[i].topic ? `, ${slides[i].topic!.trim()}` : ''} (${s.struggled} of ${s.learners})`).join('; ')}.` : 'No slide stood out as hard.',
+    answers ? `Quiz at the end: ${pct(right, answers)}% right. Hardest: ${ideas.slice(0, 3).map((x) => `${x.name} (${pct(x.right, x.answers)}%)`).join(', ')}.` : 'Quiz at the end: no answers yet.',
+    groups.length ? `Questions that keep coming up: ${groups.map((g) => `${g.label} (${s1(g.learners, 'learner')}, slide ${where.get(g.slide)! + 1})`).join('; ')}.` : 'No question keeps coming up.',
+    boxes.length ? `Hands-on boxes most skipped or needing help: ${boxes.slice(0, 3).map((b) => `slide ${b.i + 1} (${Math.round(trouble(b.h) * 100)}%)`).join(', ')}.` : '',
+  ].filter(Boolean).join('\n');
+  const copy = async () => { try { await navigator.clipboard.writeText(summary()); setCopied(true); window.setTimeout(() => setCopied(false), 2000); } catch { window.prompt('Copy this:', summary()); } };
   const slideName = (i: number) => `Slide ${i + 1}`;
   /** A row of a list: click it to see its slide on the right */
   const row = (i: number | undefined, key: string, inside: ReactNode) => (
@@ -126,7 +138,7 @@ export default function LearnersView({ all, days, slides, start, asked, quiz, fi
                 <li key={s.id}>
                   <details>
                     <summary onClick={() => i !== undefined && setAt(i)} className={`flex items-center gap-3 px-3 py-2.5 cursor-pointer list-none ${i !== undefined && i === at ? 'bg-[#d5e6ef]' : 'hover:bg-slate-50'}`}>
-                      <Share tone={s.learners < MIN_LEARNERS ? 'few' : p < 50 ? 'bad' : p < 75 ? 'warn' : 'ok'}>{p}%</Share>
+                      <Share tone={quizTone(s)}>{p}%</Share>
                       <b className="truncate">{s.name}</b>
                       <span className="ml-auto shrink-0 text-slate-700">{s.right} of {s.answers} right{i !== undefined && ` · slide ${i + 1}`}</span>
                       <Icon name="chevron-down" size={14} className="shrink-0 text-slate-600" />
@@ -163,8 +175,8 @@ export default function LearnersView({ all, days, slides, start, asked, quiz, fi
   };
 
   return (
-    <BigDialog name="learners" title="How learners did" onClose={onClose} about={<>{seen ? `${s1(seen, 'learner')}, last ${days} days` : `Last ${days} days`}</>}
-      actions={<button className={`${btn} h-9`} onClick={() => downloadCsv(all, slides, days)} data-stats-csv title="Every slide’s numbers as a file that opens in Excel, Numbers or Google Sheets">Download as a spreadsheet</button>}>
+    <BigDialog name="learners" title="How learners did" onClose={onClose} onStep={step} about={<>{seen ? `${s1(seen, 'learner')}, last ${days} days` : `Last ${days} days`}</>}
+      actions={<><button className={`${btn} h-9`} onClick={copy} data-copy-summary title="The main points in a few lines, to paste in a message">{copied ? 'Copied' : 'Copy a summary'}</button><button className={`${btn} h-9`} onClick={() => downloadCsv(all, slides, days)} data-stats-csv title="Every slide’s numbers as a file that opens in Excel, Numbers or Google Sheets">Download as a spreadsheet</button></>}>
       <div className="flex-1 min-w-0 flex flex-col gap-3 p-4 overflow-y-auto">
         <div className="grid grid-cols-2 min-[1080px]:grid-cols-4 gap-3" role="tablist" aria-label="What to look at">
           {tiles.map((t) => (
@@ -178,18 +190,21 @@ export default function LearnersView({ all, days, slides, start, asked, quiz, fi
         </div>
         <section role="tabpanel" aria-label={tiles.find((t) => t.id === view)!.name} className="flex-1 rounded-xl bg-white border border-slate-300 p-4 flex flex-col gap-3 text-sm">{lists[view]}</section>
       </div>
-      {slides[at] && <SlideSide handsFirst={view === 'hands'} i={at} slide={slides[at]} stats={stats[at]} groups={groups.filter((g) => g.slide === slides[at].id)} fixing={fixing} onOpen={() => onOpenSlide(at)} onFix={onFix} onDismiss={onDismiss} />}
+      {slides[at] && <SlideSide last={slides.length - 1} onStep={step} handsFirst={view === 'hands'} i={at} slide={slides[at]} stats={stats[at]} groups={groups.filter((g) => g.slide === slides[at].id)} fixing={fixing} onOpen={() => onOpenSlide(at)} onFix={onFix} onDismiss={onDismiss} />}
     </BigDialog>
   );
 }
 
 /** One slide: its picture, how it went in a sentence, where learners got stuck on it, and everything else that was noticed */
-function SlideSide({ i, slide, stats: s, groups, fixing, handsFirst, onOpen, onFix, onDismiss }: {
+function SlideSide({ i, slide, stats: s, groups, fixing, handsFirst, last, onStep, onOpen, onFix, onDismiss }: {
   /** The hands-on box before the rest (it's what was asked about) */
   handsFirst: boolean;
+  last: number; onStep: (by: number) => void;
   i: number; slide: CanvasSlide; stats: SlideStats | undefined; groups: QuestionGroup[]; fixing: boolean; onOpen: () => void; onFix: (g: QuestionGroup) => void; onDismiss: (g: QuestionGroup) => void;
 }) {
   const h = s?.handsOn;
+  const side = useRef<HTMLElement>(null);
+  useEffect(() => { side.current?.scrollTo({ top: 0 }); }, [slide.id]);   // (another slide: from the top)
   const words = (box: string | null) => {
     const el = box ? slide.elements.find((e) => e.id === box) : null;
     const w = el ? shownWords(el).replace(/\s+/g, ' ').trim() : '';
@@ -215,8 +230,10 @@ function SlideSide({ i, slide, stats: s, groups, fixing, handsFirst, onOpen, onF
   const part = 'rounded-xl bg-white border border-slate-300 p-3.5 flex flex-col gap-2 text-sm';
   const most = Math.max(1, ...(s?.meter?.boxes ?? []).map((b) => b.avg));
   return (
-    <aside key={slide.id} className="w-[24rem] max-[1000px]:w-[19rem] shrink-0 border-l border-slate-300 bg-[#dfe7ef] p-4 overflow-y-auto flex flex-col gap-3" data-slide-side>
-      <div className="flex items-center gap-2"><h3 className="flex-1 text-base font-bold">Slide {i + 1}</h3><button className={primary} onClick={onOpen} data-open-slide>Edit this slide</button></div>
+    <aside ref={side} className="w-[24rem] max-[1000px]:w-[19rem] shrink-0 border-l border-slate-300 bg-[#dfe7ef] p-4 overflow-y-auto flex flex-col gap-3" data-slide-side>
+      <div className="flex items-center gap-2"><h3 className="text-base font-bold">Slide {i + 1}</h3><span className="flex-1 flex">
+        {([-1, 1] as const).map((by) => <button key={by} disabled={by < 0 ? i === 0 : i === last} onClick={() => onStep(by)} aria-label={by < 0 ? 'The slide before' : 'The next slide'} title={by < 0 ? 'The slide before (left arrow)' : 'The next slide (right arrow)'} className="w-8 h-8 rounded-md hover:bg-white disabled:opacity-35 flex items-center justify-center"><Icon name="chevron-right" size={16} className={by < 0 ? 'rotate-180' : ''} /></button>)}
+      </span><button className={primary} onClick={onOpen} data-open-slide>Edit this slide</button></div>
       <div className="shrink-0"><SlideCanvas slide={slide} width="100%" shadow={false} /></div>
       {!s || !s.learners ? <p className="text-sm text-slate-700">No learner has reached this slide yet.</p> : (
         <p className="text-base"><b>{s.struggled} of {s.learners}</b> learners got stuck here{s.learners < MIN_LEARNERS ? ' (too few to say much)' : ''}.</p>
