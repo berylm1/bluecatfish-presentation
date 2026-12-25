@@ -262,6 +262,9 @@ function Editor({
       second.current = !!o && e.timeStamp - o.at < 450 && Math.hypot(e.clientX - o.x, e.clientY - o.y) < 8;
       if (second.current) e.stopPropagation();   // (nothing else gets picked or dragged by it)
     },
+    // (…and if the words opened under the pointer, nothing in them gets pressed by it)
+    onMouseDownCapture: (e: React.MouseEvent) => { if (second.current) { e.preventDefault(); e.stopPropagation(); } },
+    onClickCapture: (e: React.MouseEvent) => { if (second.current) { e.preventDefault(); e.stopPropagation(); } },
     onDoubleClickCapture: (e: React.MouseEvent) => {
       if (!second.current) return;
       second.current = false;
@@ -332,31 +335,32 @@ function Editor({
   versionsOpen.current = versions !== null || confirmDelete !== null || conflict !== null || savedOpen || pullOpen;
   const [overflow, setOverflow] = useState<Record<string, string[]>>({});
   // Learners: how each slide went for learners (a heatmap on the slide list)
-  const HEAT_DAYS = 30;
+  const [heatDays, setHeatDays] = useState(30);
+  const heatRun = useRef(0);   // (other days asked for meanwhile: the earlier answer is dropped)
   const [heat, setHeat] = useState<Record<string, SlideStats> | null>(null);
   const [heatLoading, setHeatLoading] = useState(false);
   const [learnersOpen, setLearnersOpen] = useState(false);   // the window; closed, the marks stay on the slide list until they're hidden
   const hideHeat = () => { setHeat(null); setAsked(null); setQuizIdeas(null); setLearnersOpen(false); };
   // What learners asked (several different learners, the same thing: lib/canvas/askedQuestions.ts), with the stats
   const [asked, setAsked] = useState<AskedData | null>(null);
-  const loadAsked = (handled: string[] = deck.questionsHandled ?? []) => {
+  const loadAsked = (days: number, run: number, handled: string[] = deck.questionsHandled ?? []) => {
     setAsked('loading');
     fetch('/api/editor/questions', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-lesson': lessonId },
-      body: JSON.stringify({ lesson: lessonId, days: HEAT_DAYS, handled }) })
+      body: JSON.stringify({ lesson: lessonId, days, handled }) })
       .then(async (res) => { const d = await res.json().catch(() => ({})); if (!res.ok) throw new Error(d.error ?? `HTTP ${res.status}`); return d; })
-      .then((d) => setAsked({ groups: Array.isArray(d.groups) ? d.groups : [], min: d.min ?? 3 }))
-      .catch((e) => setAsked({ groups: [], min: 3, error: `What learners asked couldn’t be loaded (${e instanceof Error ? e.message : String(e)})` }));
+      .then((d) => run === heatRun.current && setAsked({ groups: Array.isArray(d.groups) ? d.groups : [], min: d.min ?? 3 }))
+      .catch((e) => run === heatRun.current && setAsked({ groups: [], min: 3, error: `What learners asked couldn’t be loaded (${e instanceof Error ? e.message : String(e)})` }));
   };
   // The end-of-lesson quiz, idea by idea (app/api/editor/quiz-ideas)
   const [quizIdeas, setQuizIdeas] = useState<QuizIdeasData | null>(null);
   const [mapQuiz, setMapQuiz] = useState(false);   // …and on the idea map
-  const loadQuizIdeas = () => {
+  const loadQuizIdeas = (days = heatDays, run = heatRun.current) => {
     setQuizIdeas('loading');
     fetch('/api/editor/quiz-ideas', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-lesson': lessonId },
-      body: JSON.stringify({ lesson: lessonId, days: HEAT_DAYS }) })
+      body: JSON.stringify({ lesson: lessonId, days }) })
       .then(async (res) => { const d = await res.json().catch(() => ({})); if (!res.ok) throw new Error(d.error ?? `HTTP ${res.status}`); return d; })
-      .then((d) => setQuizIdeas({ ideas: Array.isArray(d.ideas) ? d.ideas : [], answers: d.answers ?? 0, by: d.by === 'ideas' ? 'ideas' : 'topics', quizOn: d.quizOn !== false }))
-      .catch((e) => setQuizIdeas({ ideas: [], answers: 0, by: 'topics', error: `The quiz by idea couldn’t be loaded (${e instanceof Error ? e.message : String(e)})` }));
+      .then((d) => run === heatRun.current && setQuizIdeas({ ideas: Array.isArray(d.ideas) ? d.ideas : [], answers: d.answers ?? 0, by: d.by === 'ideas' ? 'ideas' : 'topics', quizOn: d.quizOn !== false }))
+      .catch((e) => run === heatRun.current && setQuizIdeas({ ideas: [], answers: 0, by: 'topics', error: `The quiz by idea couldn’t be loaded (${e instanceof Error ? e.message : String(e)})` }));
   };
   /** Its questions don't count again (kept in the lesson: saved with it) */
   const handleQuestions = (g: QuestionGroup) => (dd: Deck) => { dd.questionsHandled = [...new Set([...(dd.questionsHandled ?? []), ...g.keys])].slice(-1000); };
@@ -376,21 +380,25 @@ function Editor({
       if (ok) setAsked((a) => (a && a !== 'loading' ? { ...a, groups: a.groups.filter((x) => x !== g) } : a));
     });
   };
-  const openLearners = async () => {
-    if (heat) { setLearnersOpen(true); return; }
-    loadAsked();
-    loadQuizIdeas();
+  const openLearners = async (days = heatDays) => {
+    if (heat && days === heatDays) { setLearnersOpen(true); return; }
+    const run = ++heatRun.current;
+    setHeatDays(days);
+    loadAsked(days, run);
+    loadQuizIdeas(days, run);
     setHeatLoading(true);
     try {
-      const res = await fetch(`/api/editor/slide-stats?lesson=${encodeURIComponent(lessonId)}&days=${HEAT_DAYS}`);
+      const res = await fetch(`/api/editor/slide-stats?lesson=${encodeURIComponent(lessonId)}&days=${days}`);
       const d = await res.json();
       if (!res.ok) throw new Error(d.error ?? `Couldn't load learner data (${res.status})`);
+      if (run !== heatRun.current) return;
       setHeat(d.slides ?? {});
       setLearnersOpen(true);   // (nobody yet: the window says so)
     } catch (e) {
-      setNotice({ text: e instanceof Error ? e.message : String(e), tone: 'error' });
+      // (never other days' numbers under these days' name: the window shuts, and says why)
+      if (run === heatRun.current) { hideHeat(); setNotice({ text: e instanceof Error ? e.message : String(e), tone: 'error' }); }
     } finally {
-      setHeatLoading(false);
+      if (run === heatRun.current) setHeatLoading(false);
     }
   };
 
@@ -1156,7 +1164,7 @@ function Editor({
           onAddText={(text) => { addElement({ id: newId('el'), type: 'text', x: 8, y: 68, w: 84, h: 20, text, style: 'body', color: '#0f172a' }); flash('Added the sentence as a text box (Ctrl+Z undoes it)'); }} />}
         more={<MoreMenu lessonId={lessonId} lessons={lessons} editorName={editorName} dirty={ed.dirty} published={!!live} closed={!!deck.closed} heat={!!heat} heatLoading={heatLoading} pdfProgress={pdfProgress} autosave={autosave}
           on={{
-            share: () => setShareOpen(true), stats: openLearners, pdf: () => setPdfAsk(true), saved: () => setSavedOpen(true), reopen: reopenLesson, takeDown: () => setTakeDown({ busy: false }),
+            share: () => setShareOpen(true), stats: () => openLearners(), pdf: () => setPdfAsk(true), saved: () => setSavedOpen(true), reopen: reopenLesson, takeDown: () => setTakeDown({ busy: false }),
             startFromAi: openVersions, pull: () => setPullOpen(true), autosave: toggleAutosave, lock: lockEditor, remove: () => setConfirmDelete({ busy: false }), copy: onCopyLesson,
           }} />}
       />
@@ -1200,10 +1208,10 @@ function Editor({
           onCopy={duplicateElement} onDelete={deleteElement} onLayer={layer} placing={placingMark} onPlacePointer={setPlacingMark}
           slide={slide} cover={ed.layer === 'cover'} extra={ed.layer === 'helper'} slideNumber={slideIdx + 1} slideCount={deck.slides.length} updateSlide={(p) => ed.updateSlide(p)} onPickBackground={() => openTray('background')} newHere={newHere}
         />
-        <div className="flex flex-1 min-h-0">
+        <div className="flex flex-1 min-h-0" {...secondClick}>
 
         {/* canvas */}
-        <main className="relative z-0 flex-1 min-w-0 flex flex-col bg-[#dde4ec]" onPointerDown={() => pick(null)} {...secondClick}>
+        <main className="relative z-0 flex-1 min-w-0 flex flex-col bg-[#dde4ec]" onPointerDown={() => pick(null)}>
           <div ref={stage} className="flex-1 min-h-0 flex items-center justify-center overflow-hidden" data-stage>
           {ed.layer === 'helper' && (helperState === 'none' || helperState === 'off') ? (
             <div className="w-full max-w-2xl aspect-video rounded-xl border-2 border-dashed border-violet-300 bg-violet-50/60 flex flex-col items-center justify-center gap-3 p-6 text-center text-sm text-slate-700" onPointerDown={(e) => e.stopPropagation()}>
@@ -1364,7 +1372,7 @@ function Editor({
                 onSkip={(key) => ed.annotate((d) => { d.checks = { ...d.checks, repeatSkips: [...new Set([...(d.checks?.repeatSkips ?? []), key])] }; })} />
             </div>
             {panel === 'ideas' && (
-              <ConceptsPanel deck={deck} onGoTo={(i) => ed.setSlideIdx(i)} quiz={mapQuiz ? quizIdeas : null} onLearners={(on) => { setMapQuiz(on); if (on && !quizIdeas) loadQuizIdeas(); }}
+              <ConceptsPanel deck={deck} onGoTo={(i) => ed.setSlideIdx(i)} quiz={mapQuiz ? quizIdeas : null} onLearners={(on) => { setMapQuiz(on); if (on) loadQuizIdeas(); }}
                 onChange={(fn, group) => ed.change((d) => { d.concepts ??= { ideas: [], questions: {} }; d.concepts.ideas ??= []; d.concepts.questions ??= {}; for (const i of d.concepts.ideas) i.needs ??= []; fn(d.concepts); }, group)}
                 onDraft={(c) => ed.change((d) => { d.concepts = c; })} />
             )}
@@ -1430,7 +1438,7 @@ function Editor({
       </div>
 
       {heat && learnersOpen && (
-        <LearnersView title={deck.title} all={heat} days={HEAT_DAYS} slides={deck.slides} start={slideIdx} asked={asked} quiz={quizIdeas} fixing={rewriteBusy} onClose={() => setLearnersOpen(false)}
+        <LearnersView title={deck.title} all={heat} days={heatDays} loading={heatLoading} onDays={openLearners} slides={deck.slides} start={slideIdx} asked={asked} quiz={quizIdeas} fixing={rewriteBusy} onClose={() => setLearnersOpen(false)}
           onOpenSlide={(i) => { setLearnersOpen(false); goToRepeat(i); }} onFix={(g) => { setLearnersOpen(false); fixAsked(g); }} onDismiss={dismissAsked} />
       )}
       {shareOpen && <ShareLesson lessonId={lessonId} title={deck.title} published={!!live} onClose={() => setShareOpen(false)} />}

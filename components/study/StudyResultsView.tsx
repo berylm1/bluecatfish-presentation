@@ -22,7 +22,7 @@ import StudyChecklist from '@/components/study/StudyChecklist';
 import StudyTabs from '@/components/study/StudyTabs';
 import PilotReport from '@/components/study/PilotReport';
 import { btn, primary, segment, segments, small } from '@/components/editor/ui';
-import { compare, FEWEST } from '@/lib/study/compare';
+import { compare, FEWEST, peopleNeeded } from '@/lib/study/compare';
 import { POST_QUIZ, PRE_QUIZ, STUDIES, type StudyId } from '@/lib/study/content';
 import { REPORT_STEPS } from '@/lib/study/report';
 
@@ -140,6 +140,10 @@ export default function StudyResultsView({ which, children }: { which: StudyId; 
   // Each finished person's number, by group: for the sentence at the top, and the dots
   const [dots, setDots] = useState<'gain' | 'post_score'>('gain');
   const each = (key: string) => S.groups.map((g) => (data?.rows ?? []).filter((r) => r.finished && r.group === g).map((r) => r[key]).filter((v): v is number => typeof v === 'number'));
+  // The People list: finding someone, and only those who finished or stopped
+  const [who, setWho] = useState('');
+  const [only, setOnly] = useState<'all' | 'finished' | 'not'>('all');
+  const listed = (data?.rows ?? []).filter((r) => (only === 'all' || (only === 'finished') === !!r.finished) && `${r.code ?? ''} ${groupName(r.group)} ${r.interview_notes ?? ''}`.toLowerCase().includes(who.trim().toLowerCase())).reverse();
   const num = (v: number | null) => (v === null ? '–' : String(Math.round(v * 100) / 100).replace('-', '−'));
 
   return (
@@ -192,7 +196,7 @@ export default function StudyResultsView({ which, children }: { which: StudyId; 
                     <ul className="mt-1 divide-y divide-slate-200 border-t border-slate-200">
                       {m.rows.map((r) => {
                         const vs = groups.map((g) => (g[r.key] ?? null) as number | null);
-                        const lo = r.from ?? 0, hi = r.to ?? Math.max(0.1, ...vs.map((v) => v ?? 0));
+                        const lo = Math.min(r.from ?? 0, ...vs.map((v) => v ?? 0)), hi = r.to ?? Math.max(0.1, ...vs.map((v) => v ?? 0));
                         return (
                           <li key={r.key} className="py-3 grid gap-x-8 gap-y-2 md:grid-cols-[19rem_1fr] items-center text-sm">
                             <span><span className="block font-semibold">{r.name}</span><span className="block text-xs text-slate-600 leading-snug">{r.more}</span></span>
@@ -253,11 +257,17 @@ export default function StudyResultsView({ which, children }: { which: StudyId; 
                 {waiting > 0 && <p className="mt-2 text-sm text-slate-600">{waiting} {waiting === 1 ? 'isn’t' : 'aren’t'} in a group yet: they get one just before the lesson.</p>}
               </section>
               <section className={`${card} !p-0 overflow-hidden`} data-people>
-                <h2 className="px-5 pt-4 pb-2 text-lg font-bold">Everyone <span className="font-normal text-sm text-slate-600">(newest first; click one for the rest)</span></h2>
+                <div className="px-5 pt-4 pb-3 flex flex-wrap items-center gap-3">
+                  <h2 className="flex-1 text-lg font-bold">Everyone <span className="font-normal text-sm text-slate-600">(newest first; click one for the rest)</span></h2>
+                  {data.rows.length > 5 && <>
+                    <input type="search" value={who} onChange={(e) => setWho(e.target.value)} placeholder="Code, group or notes" aria-label="Find a person" className="h-9 w-52 px-3 rounded-md border border-slate-400 text-sm" data-find-person />
+                    <div className={segments} role="group" aria-label="Who to show">{([['all', 'All'], ['finished', 'Finished'], ['not', 'Not finished']] as const).map(([id, n]) => <button key={id} className={segment(only === id)} aria-pressed={only === id} onClick={() => setOnly(id)}>{n}</button>)}</div>
+                  </>}
+                </div>
                 {!data.rows.length ? <p className="px-5 pb-5 text-slate-600">Nobody has started yet.</p> : (
                   <table className="w-full text-sm">
                     <thead><tr className="text-left text-slate-700 bg-slate-100 border-y border-slate-300">{['Who', 'Group', 'Where they are', 'Quiz 1', 'Quiz 2', 'Lesson', 'Notes'].map((h, i) => <th key={h} className={`py-2 pr-3 font-semibold ${i ? '' : 'pl-5'}`}>{h}</th>)}<th className="w-10"><span className="sr-only">More</span></th></tr></thead>
-                    {data.rows.slice().reverse().map((r) => {
+                    {listed.map((r) => {
                       const id = String(r.id), on = person === id;
                       const flip = () => setPerson(on ? null : id);
                       const facts: [string, string][] = [
@@ -301,6 +311,7 @@ export default function StudyResultsView({ which, children }: { which: StudyId; 
                     })}
                   </table>
                 )}
+                {data.rows.length > 0 && !listed.length && <p className="px-5 py-4 text-slate-600">Nobody like that.</p>}
               </section>
             </>
           )}
@@ -309,6 +320,7 @@ export default function StudyResultsView({ which, children }: { which: StudyId; 
         <div className={part === 'ready' ? 'flex flex-col gap-5 print:hidden' : 'hidden'} role="tabpanel" aria-label="Get ready">
           <StudyVersionPicker which={which} onChange={() => setReadyKey((k) => k + 1)} />
           <StudyChecklist which={which} refreshKey={readyKey} onLeft={setLeft} />
+          {data && <HowMany groups={groups.map((g) => ({ name: groupName(g.group), n: g.finished }))} />}
         </div>
         {children && <div className={part === 'groups' ? 'flex flex-col gap-5 print:hidden' : 'hidden'} role="tabpanel" aria-label="The two groups">{children}</div>}
         {/* (always there when printing: it's what prints) */}
@@ -324,18 +336,40 @@ function Verdict({ names, gain }: { names: string[]; gain: number[][] }) {
   if (!a || !b) return null;
   const c = compare(a, b), r1 = (n: number) => String(Math.round(Math.abs(n) * 10) / 10);
   const box = 'mt-4 rounded-lg bg-[#e3eef4] px-4 py-3 text-[15px] leading-relaxed';
+  if (!c && a.length >= FEWEST && b.length >= FEWEST) return <p className={box} data-verdict><b>Too early to say.</b> Everyone in each group gained exactly the same, so there’s no telling how sure this is.</p>;
   if (!c) return <p className={box} data-verdict><b>Too early to say.</b> It takes at least {FEWEST} finished people in each group for a first look ({names[0]}: {a.length}, {names[1]}: {b.length}).</p>;
   const more = c.diff >= 0 ? names[1] : names[0], sure = c.low > 0 || c.high < 0;
-  const size = c.g === null ? '' : Math.abs(c.g) < 0.2 ? 'very small' : Math.abs(c.g) < 0.5 ? 'small' : Math.abs(c.g) < 0.8 ? 'medium' : 'large';
-  const sign = (n: number) => (n < 0 ? `−${r1(n)}` : r1(n));
+  const size = Math.abs(c.g) < 0.2 ? 'very small' : Math.abs(c.g) < 0.5 ? 'small' : Math.abs(c.g) < 0.8 ? 'medium' : 'large';
+  const sign = (n: number) => { const t = Math.abs(n).toFixed(2); return n < 0 && Number(t) ? `−${t}` : t; };
   return (
     <div className={box} data-verdict>
-      <p>{r1(c.diff) === '0' ? <b>So far both groups gained about the same.</b> : <><b>So far “{more}” gained {r1(c.diff)} more</b> of the {PRE} repeated questions, on average{size ? `, a ${size} difference` : ''}.</>}{' '}
-        {sure ? 'That’s more than chance alone would usually give.' : 'It could still be chance.'}</p>
+      <p>{r1(c.diff) === '0' ? <><b>So far both groups gained about the same.</b> {sure ? '' : 'More people could still change that.'}</>
+        : sure ? <><b>So far “{more}” gained {r1(c.diff)} more</b> of the {PRE} repeated questions, on average: a {size} difference, and more than chance alone would usually give.</>
+        : <><b>Not clear yet.</b> So far “{more}” gained {r1(c.diff)} more of the {PRE} repeated questions, on average, but that could still be chance.</>}</p>
       <details className="mt-1 text-sm"><summary className="cursor-pointer text-slate-700">How sure is that?</summary>
-        <p className="mt-1 text-slate-700">{names[1]} minus {names[0]}: {sign(c.diff)}, likely between {sign(c.low)} and {sign(c.high)} (95% confidence interval, Welch){c.g !== null && <>; Hedges’ g = {c.g < 0 ? '−' : ''}{Math.abs(c.g).toFixed(2)}</>}. {sure ? '' : 'That range includes 0, no difference. '}{a.length} and {b.length} people. This is a first look, not the thesis’s analysis. Decide how many people to have before you start: stopping when the result looks good makes chance look like an effect.</p>
+        <p className="mt-1 text-slate-700">{names[1]} minus {names[0]}: {sign(c.diff)}, likely between {sign(c.low)} and {sign(c.high)} (95% confidence interval, Welch); Hedges’ g = {sign(c.g)}. {sure ? '' : 'That range includes 0, no difference. '}{a.length} and {b.length} people. This is a first look, not the thesis’s analysis. Decide how many people to have before you start: stopping when the result looks good makes chance look like an effect.</p>
       </details>
     </div>
+  );
+}
+
+/** How many people to have, before the study starts: what each number of people can show */
+function HowMany({ groups }: { groups: { name: string; n: number }[] }) {
+  const fewest = groups.length ? Math.min(...groups.map((g) => g.n)) : 0;
+  return (
+    <section className={card} data-how-many>
+      <h2 className="text-lg font-bold">How many people?</h2>
+      <p className="text-sm text-slate-600">Finished so far: {groups.map((g) => `${g.name} ${g.n}`).join(', ')}. For an 80% chance of seeing a real difference between the groups (two-sided t-test, 5% level):</p>
+      <ul className="mt-3 grid gap-3 sm:grid-cols-3">
+        {([['A large difference', 0.8, 'about 8 in 10 of one group beat the other’s average'], ['A medium one', 0.5, 'about 7 in 10 of one group beat the other’s average'], ['A small one', 0.2, 'hard to see without a big study']] as const).map(([name, g, more]) => { const n = peopleNeeded(g); return (
+          <li key={name} className="rounded-lg border border-slate-300 px-4 py-3">
+            <h3 className="font-semibold">{name} <span className="font-normal text-sm text-slate-600">(d = {g})</span></h3>
+            <p className="mt-1"><b className="text-2xl tabular-nums">{n}</b> in each group</p>
+            <p className="text-sm text-slate-600">{fewest >= n ? 'You have enough.' : more}</p>
+          </li>); })}
+      </ul>
+      <p className="mt-3 text-sm text-slate-600">With fewer people, the study can still show how it works and what people think of it: say so in the thesis, and give the range, not only the average.</p>
+    </section>
   );
 }
 
@@ -348,14 +382,15 @@ function Dots({ values, names, from, to, what }: { values: number[][]; names: st
       {values.map((vs, g) => {
         const avg = vs.length ? vs.reduce((n, v) => n + v, 0) / vs.length : null;
         const most = Math.max(1, ...steps.map((s) => vs.filter((v) => v === s).length));
-        const size = most > 8 ? 7 : 11;
+        // (many people: smaller dots, side by side, so it stays about as tall)
+        const size = most > 8 ? 7 : 11, high = Math.min(most, 12), wide = Math.ceil(most / 12);
         return (
           <div key={names[g]} className="flex items-end gap-3">
             <span className="w-28 shrink-0 text-xs text-slate-600">{names[g]}</span>
-            <div className="relative flex-1 border-b border-slate-400" style={{ height: most * (size + 2) + 8 }} role="img" aria-label={`${names[g]}: ${steps.map((s) => [s, vs.filter((v) => v === s).length]).filter(([, n]) => n).map(([s, n]) => `${n} with ${s}`).join(', ') || 'nobody yet'} (${what})`}>
+            <div className="relative flex-1 border-b border-slate-400" style={{ height: high * (size + 2) + 8 }} role="img" aria-label={`${names[g]}: ${steps.map((s) => [s, vs.filter((v) => v === s).length]).filter(([, n]) => n).map(([s, n]) => `${n} with ${s}`).join(', ') || 'nobody yet'} (${what})`}>
               {avg !== null && <span className="absolute inset-y-0 w-0.5 bg-slate-700" style={{ left: `${x(avg)}%` }} title={`Average: ${Math.round(avg * 100) / 100}`} />}
               {steps.map((s) => Array.from({ length: vs.filter((v) => v === s).length }, (_, k) => (
-                <span key={`${s}-${k}`} className="absolute rounded-full ring-1 ring-white" title={`${s} ${what}`} style={{ width: size, height: size, left: `calc(${x(s)}% - ${size / 2}px)`, bottom: 2 + k * (size + 2), background: GROUP_COLORS[g] }} />
+                <span key={`${s}-${k}`} className="absolute rounded-full ring-1 ring-white" title={`${s} ${what}`} style={{ width: size, height: size, left: `calc(${x(s)}% + ${((k % wide) - wide / 2) * (size + 1)}px)`, bottom: 2 + Math.floor(k / wide) * (size + 2), background: GROUP_COLORS[g] }} />
               )))}
             </div>
           </div>

@@ -220,7 +220,7 @@ export default function ConceptsPanel({ deck, onChange, onDraft, onGoTo, quiz, o
             if (!mine.length) return null;
             return (
               <section key={t || '(none)'}>
-                <h4 className="flex items-center gap-2 mb-1.5 text-[13px] font-bold text-slate-900"><span className="w-3 h-3 rounded-sm shrink-0" style={{ background: colorOf(mine[0]) }} />{t || 'No slide any more'}</h4>
+                <h4 className="flex items-center gap-2 mb-1.5 text-[13px] font-bold text-slate-900"><span className="w-3 h-3 rounded-sm shrink-0" style={{ background: colorOf(mine[0]) }} />{t || (mine.some((c) => slideOf.has(c.id)) ? 'No topic yet' : 'No slide any more')}</h4>
                 <ol className="rounded-lg border border-slate-300 divide-y divide-slate-200 overflow-hidden">
                   {mine.map((c) => {
                     const at = slideOf.get(c.id);

@@ -7,8 +7,12 @@
 /** A text's sentences (a decimal point or "Dr." doesn't end one) */
 export const sentencesOf = (text: string): string[] =>
   (text.replace(/\s+/g, ' ').trim().replace(/\b(Dr|Mr|Mrs|Ms|St|vs|etc|e\.g|i\.e)\./gi, (m) => m.replace(/\./g, '\u0001'))
-    .match(/[^.!?]+(?:[.!?](?=\d)[^.!?]*)*[.!?]*["”’)]*/g) ?? []).map((s) => s.replace(/\u0001/g, '.').trim()).filter((s) => /\p{L}/u.test(s));
-export const wordsOf = (text: string): string[] => text.match(/[\p{L}\p{N}]+(?:[’'-][\p{L}\p{N}]+)*/gu) ?? [];
+    .match(/[^.!?。！？।؟]+(?:[.!?](?=\d)[^.!?。！？।؟]*)*[.!?。！？।؟]*["”’)」』]*/g) ?? []).map((s) => s.replace(/\u0001/g, '.').trim()).filter((s) => /\p{L}/u.test(s));
+/** …and its words. Chinese, Japanese and Thai don't put spaces between them: the browser's own dictionary finds them */
+const UNSPACED = /[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0eff]/;
+export const wordsOf = (text: string): string[] =>
+  UNSPACED.test(text) ? [...new Intl.Segmenter(undefined, { granularity: 'word' }).segment(text)].filter((s) => s.isWordLike).map((s) => s.segment)
+    : text.match(/[\p{L}\p{N}\p{M}]+(?:[’'-][\p{L}\p{N}\p{M}]+)*/gu) ?? [];
 
 /** Syllables in an English word, near enough: its groups of vowels, a silent e not counted */
 export function syllables(word: string): number {

@@ -29,6 +29,11 @@ async function search<T>(fn: string, old: string, args: { query_embedding: numbe
   return (data ?? []) as T[];
 }
 
+/** How many pieces the professor is handed for a question (about 300 characters each: lib/knowledgeChunks.ts; was 4 of
+    200, cut mid-sentence), and how close to the question each must be (1 = the same meaning) */
+export const KB_PIECES = 5;
+export const KB_MIN_SIMILARITY = 0.2;
+
 export type DocRow = { id?: number | string; content?: string; source?: string; metadata?: { source?: string }; similarity?: number };
 export type ImageRow = { id?: number; url: string; description?: string; credit?: string | null; license?: string | null; source_url?: string | null; similarity?: number };
 

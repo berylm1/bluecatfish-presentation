@@ -80,6 +80,7 @@ export default function IdeaMap({ ideas, slideOf, topics, topicOf, selected, onS
   const found = words ? ideas.filter((c) => `${c.name} ${c.means}`.toLowerCase().includes(words)) : null;
   const scores = quiz && quiz !== 'loading' && quiz.by === 'ideas' ? new Map(quiz.ideas.map((s) => [s.id, s])) : null;
   const learners = !quiz ? '' : quiz === 'loading' ? 'Working out the quiz…' : quiz.error ? quiz.error
+    : quiz.answers > 0 && !ideas.some((c) => scores?.has(c.id)) ? 'The quiz’s answers are for the saved lesson’s ideas: save the lesson, then try again'
     : scores?.size ? 'Right answers in the quiz at the end, idea by idea' : quiz.quizOn === false ? 'The quiz at the end is switched off, so there’s nothing to show' : 'No quiz answers to show yet';
   const sel = selected ? ideas.find((c) => c.id === selected) ?? null : null;
   const nextIds = new Set(sel ? ideas.filter((c) => c.needs.includes(sel.id)).map((c) => c.id) : []);
@@ -108,7 +109,7 @@ export default function IdeaMap({ ideas, slideOf, topics, topicOf, selected, onS
           </svg>
           {columns.map((col) => (
             <section key={col.topic || '(none)'} className="relative min-w-0 max-w-[300px] flex flex-col gap-3.5">
-              <h3 className="min-h-12 px-2.5 py-1.5 rounded-lg text-white text-[13px] leading-tight font-bold flex items-center" style={{ background: col.color }}>{col.topic || 'No slide any more'}</h3>
+              <h3 className="min-h-12 px-2.5 py-1.5 rounded-lg text-white text-[13px] leading-tight font-bold flex items-center" style={{ background: col.color }}>{col.topic || (col.ideas.some((c) => slideOf.has(c.id)) ? 'No topic yet' : 'No slide any more')}</h3>
               {col.ideas.map((c) => {
                 const on = selected === c.id, needed = neededIds.has(c.id), next = nextIds.has(c.id);
                 const quiet = found ? !found.includes(c) : !!sel && !on && !needed && !next;

@@ -26,8 +26,10 @@ const Empty = ({ children }: { children: ReactNode }) => <p className="py-6 text
  * boxes): each opens its list below. On the right, the slide picked in any of them: its picture and what happened there.
  * (Was: everything at once, small, in a strip squeezed under the slide.)
  */
-export default function LearnersView({ title, all, days, slides, start, asked, quiz, fixing, onOpenSlide, onFix, onDismiss, onClose }: {
+export default function LearnersView({ title, all, days, loading, onDays, slides, start, asked, quiz, fixing, onOpenSlide, onFix, onDismiss, onClose }: {
   title: string;
+  /** Other days to look at, and whether they're on their way */
+  loading: boolean; onDays: (days: number) => void;
   all: Record<string, SlideStats>; days: number; slides: CanvasSlide[];
   /** The slide open in the editor: shown first if learners got stuck on it (else the one they got most stuck on) */
   start: number;
@@ -51,11 +53,17 @@ export default function LearnersView({ title, all, days, slides, start, asked, q
   const bad = hard.filter((x) => x.s.share >= 0.35).length;
   const badBoxes = boxes.filter((b) => toneOf(trouble(b.h), b.h.started) === 'bad').length;
 
+  // (one or two learners say nothing about a slide: that's not the same as fine)
+  const enough = stats.some((s) => s && s.learners >= MIN_LEARNERS), enoughBoxes = boxes.some((b) => b.h.started >= MIN_LEARNERS);
+  const eye = hard.length - bad;
+  const quizFailed = !!quiz && quiz !== 'loading' && !!quiz.error, askedFailed = !!asked && asked !== 'loading' && !!asked.error;
+  const waiting = loading || !quiz || quiz === 'loading' || !asked || asked === 'loading';
+
   const tiles: { id: View; icon: IconName; name: string; big: string; line: string }[] = [
-    { id: 'slides', icon: 'confused', name: 'Slides', big: !seen ? 'No data yet' : bad ? `${bad} to look at` : 'All fine', line: hard.length > bad ? `and ${hard.length - bad} to keep an eye on` : seen ? 'where learners got stuck' : `in the last ${days} days` },
-    { id: 'quiz', icon: 'checklist', name: 'Quiz at the end', big: quiz === 'loading' ? 'Working it out…' : answers ? `${pct(right, answers)}% right` : 'No answers yet', line: ideas.length ? `hardest: ${ideas[0].name}` : 'which ideas they still miss' },
-    { id: 'asked', icon: 'raised-hand', name: 'Questions', big: asked === 'loading' ? 'Looking…' : groups.length ? `${groups.length} repeated` : 'None repeated', line: `by ${asked && asked !== 'loading' ? asked.min : 3} or more learners` },
-    { id: 'hands', icon: 'hands-on-activity', name: 'Hands-on', big: !boxes.length ? 'No data yet' : badBoxes ? `${badBoxes} to look at` : 'All fine', line: 'skipped, or needing help' },
+    { id: 'slides', icon: 'confused', name: 'Slides', big: !seen ? 'No data yet' : bad ? `${bad} to look at` : eye ? `${eye} to keep an eye on` : enough ? 'All fine' : 'Too few to say', line: bad && eye ? `and ${eye} to keep an eye on` : seen && !enough ? `it takes ${MIN_LEARNERS} learners on a slide` : seen ? 'where learners got stuck' : `in the last ${days} days` },
+    { id: 'quiz', icon: 'checklist', name: 'Quiz at the end', big: quiz === 'loading' ? 'Working it out…' : quizFailed ? 'Couldn’t load' : answers ? `${pct(right, answers)}% right` : 'No answers yet', line: ideas.length ? `hardest: ${ideas[0].name}` : 'which ideas they still miss' },
+    { id: 'asked', icon: 'raised-hand', name: 'Questions', big: asked === 'loading' ? 'Looking…' : askedFailed ? 'Couldn’t load' : groups.length ? `${groups.length} repeated` : 'None repeated', line: `by ${asked && asked !== 'loading' ? asked.min : 3} or more learners` },
+    { id: 'hands', icon: 'hands-on-activity', name: 'Hands-on', big: !boxes.length ? 'No data yet' : badBoxes ? `${badBoxes} to look at` : enoughBoxes ? 'All fine' : 'Too few to say', line: 'skipped, or needing help' },
   ];
 
   // Another list: the slide on the right is the first one in it
@@ -69,9 +77,9 @@ export default function LearnersView({ title, all, days, slides, start, asked, q
   const [copied, setCopied] = useState(false);
   const summary = () => [
     `How learners did on “${title}” (${s1(seen, 'learner')}, last ${days} days)`,
-    hard.length ? `Got stuck most: ${hard.slice(0, 5).map(({ s, i }) => `slide ${i + 1}${slides[i].topic ? `, ${slides[i].topic!.trim()}` : ''} (${s.struggled} of ${s.learners})`).join('; ')}.` : 'No slide stood out as hard.',
-    answers ? `Quiz at the end: ${pct(right, answers)}% right. Hardest: ${ideas.slice(0, 3).map((x) => `${x.name} (${pct(x.right, x.answers)}%)`).join(', ')}.` : 'Quiz at the end: no answers yet.',
-    groups.length ? `Questions that keep coming up: ${groups.map((g) => `${g.label} (${s1(g.learners, 'learner')}, slide ${where.get(g.slide)! + 1})`).join('; ')}.` : 'No question keeps coming up.',
+    hard.length ? `Got stuck most: ${hard.slice(0, 5).map(({ s, i }) => `slide ${i + 1}${slides[i].topic ? `, ${slides[i].topic!.trim()}` : ''} (${s.struggled} of ${s.learners})`).join('; ')}.` : enough ? 'No slide stood out as hard.' : 'Too few learners to say which slides were hard.',
+    quizFailed ? '' : answers ? `Quiz at the end: ${pct(right, answers)}% right. Hardest: ${ideas.slice(0, 3).map((x) => `${x.name} (${pct(x.right, x.answers)}%)`).join(', ')}.` : 'Quiz at the end: no answers yet.',
+    askedFailed ? '' : groups.length ? `Questions that keep coming up: ${groups.map((g) => `${g.label} (${s1(g.learners, 'learner')}, slide ${where.get(g.slide)! + 1})`).join('; ')}.` : 'No question keeps coming up.',
     boxes.length ? `Hands-on boxes most skipped or needing help: ${boxes.slice(0, 3).map((b) => `slide ${b.i + 1} (${Math.round(trouble(b.h) * 100)}%)`).join(', ')}.` : '',
   ].filter(Boolean).join('\n');
   const copy = async () => { try { await navigator.clipboard.writeText(summary()); setCopied(true); window.setTimeout(() => setCopied(false), 2000); } catch { window.prompt('Copy this:', summary()); } };
@@ -111,7 +119,7 @@ export default function LearnersView({ title, all, days, slides, start, asked, q
             );
           })}
         </div>
-        <h3 className="font-bold">{hard.length ? 'Look at these first' : 'Nothing stands out'}</h3>
+        <h3 className="font-bold">{hard.length ? 'Look at these first' : enough ? 'Nothing stands out' : 'Too few learners to say'}</h3>
         {hard.length > 0 && (
           <ul className={list} data-hard>
             {hard.map(({ s, i }) => row(i, slides[i].id, <>
@@ -121,7 +129,7 @@ export default function LearnersView({ title, all, days, slides, start, asked, q
             </>))}
           </ul>
         )}
-        <p className="text-slate-600">{hard.length ? 'The other slides went fine.' : 'Few learners got stuck on any slide.'}{stats.some((s) => s && s.learners > 0 && s.learners < MIN_LEARNERS) ? ` Grey: fewer than ${MIN_LEARNERS} learners, too few to say.` : ''}</p>
+        <p className="text-slate-600">{hard.length ? 'Nothing stands out on the others.' : enough ? 'Few learners got stuck on any slide.' : `It takes ${MIN_LEARNERS} learners on a slide before it says much.`}{stats.some((s) => s && s.learners > 0 && s.learners < MIN_LEARNERS) ? ` Grey: fewer than ${MIN_LEARNERS} learners, too few to say.` : ''}</p>
       </>
     ),
     quiz: quiz === 'loading' || !quiz ? <Empty>Working out the quiz…</Empty> : (
@@ -175,8 +183,11 @@ export default function LearnersView({ title, all, days, slides, start, asked, q
   };
 
   return (
-    <BigDialog name="learners" title="How learners did" onClose={onClose} onStep={step} about={<>{seen ? `${s1(seen, 'learner')}, last ${days} days` : `Last ${days} days`}</>}
-      actions={<><button className={`${btn} h-9`} onClick={copy} data-copy-summary title="The main points in a few lines, to paste in a message">{copied ? 'Copied' : 'Copy a summary'}</button><button className={`${btn} h-9`} onClick={() => downloadCsv(all, slides, days)} data-stats-csv title="Every slide’s numbers as a file that opens in Excel, Numbers or Google Sheets">Download as a spreadsheet</button></>}>
+    <BigDialog name="learners" title="How learners did" onClose={onClose} onStep={step} about={<span role="status">{loading ? 'Getting those days…' : s1(seen, 'learner')}</span>}
+      actions={<>
+        <select className="h-9 px-2 rounded-md border border-slate-400 bg-white text-sm font-semibold" value={days} disabled={loading} aria-label="Which days" onChange={(e) => onDays(Number(e.target.value))} data-days>
+          {[[7, 'Last 7 days'], [30, 'Last 30 days'], [90, 'Last 90 days'], [365, 'The last year']].map(([d, n]) => <option key={d} value={d}>{n}</option>)}
+        </select><button className={`${btn} h-9`} onClick={copy} disabled={waiting} data-copy-summary title="The main points in a few lines, to paste in a message">{copied ? 'Copied' : 'Copy a summary'}</button><button className={`${btn} h-9`} onClick={() => downloadCsv(all, slides, days)} data-stats-csv title="Every slide’s numbers as a file that opens in Excel, Numbers or Google Sheets">Download as a spreadsheet</button></>}>
       <div className="flex-1 min-w-0 flex flex-col gap-3 p-4 overflow-y-auto">
         <div className="grid grid-cols-2 min-[1080px]:grid-cols-4 gap-3" role="tablist" aria-label="What to look at">
           {tiles.map((t) => (

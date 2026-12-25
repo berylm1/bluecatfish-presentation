@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { lessonOf } from '@/lib/canvas/lessonProfiles';
 import { enterProfile } from '@/lib/canvas/lessonContext';
-import { matchDocuments } from '@/lib/canvas/kb';
+import { KB_MIN_SIMILARITY, KB_PIECES, matchDocuments } from '@/lib/canvas/kb';
 import { MAX, rateLimit, tooLarge } from '@/lib/rateLimit';
 import { lazySupabaseAdmin } from '@/lib/supabase/admin';
 import { classifyIntent } from '@/lib/tutorIntent';
@@ -15,10 +15,6 @@ import { LESSON_HEADER } from '@/lib/canvas/lessonProfiles';
 import { ASK_IN_OWN_LANGUAGE } from '@/lib/settings';
 import { NO_LONG_DASHES } from '@/lib/dashes';
 
-// The knowledge base: the closest pieces handed to the professor (lib/knowledgeChunks.ts: about 300 characters each;
-// was 4 pieces of 200, cut mid-sentence), and how close to the question a piece must be (1 = the same meaning)
-const KB_PIECES = 5;
-const KB_MIN_SIMILARITY = 0.2;
 // Static vs adaptive: the lesson it plays, as words (the frozen version, else the live lesson), kept a minute
 let lessonCache: { at: number; text: string } | null = null;
 async function studyLessonText(): Promise<string> {

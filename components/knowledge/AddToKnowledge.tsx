@@ -31,7 +31,7 @@ async function signedIn(): Promise<Record<string, string>> {
 
 /** One file on its way in */
 type Item = { key: number; file: File; preview?: string; state: 'waiting' | 'adding' | 'added' | 'failed'; note?: string };
-type Inside = { files: { name: string; pieces: number; at: string }[]; pictures: { url: string; description: string | null }[] };
+type Inside = { more?: boolean; files: { name: string; pieces: number; at: string }[]; pictures: { url: string; description: string | null }[] };
 let keys = 0;
 
 export default function AddToKnowledge({ kind }: { kind: 'text' | 'picture' }) {
@@ -85,10 +85,10 @@ export default function AddToKnowledge({ kind }: { kind: 'text' | 'picture' }) {
     // (one at a time: each can take a while, and one that fails doesn't stop the rest)
     for (const x of left) {
       set(x.key, { state: 'adding', note: undefined });
-      try { set(x.key, { state: 'added', note: await send(x.file, about) }); }
+      try { set(x.key, { state: 'added', note: await send(x.file, about) }); if (about) setDescription(''); }
       catch (e) { set(x.key, { state: 'failed', note: e instanceof Error ? e.message : String(e) }); }
     }
-    setDescription(''); setRound((n) => n + 1); setBusy(false);
+    setRound((n) => n + 1); setBusy(false);
   };
 
   const tab = (on: boolean) => `h-10 px-4 rounded-lg flex items-center gap-2 text-[15px] font-semibold ${on ? 'bg-white text-slate-950' : 'text-white hover:bg-white/15'}`;
@@ -162,9 +162,50 @@ export default function AddToKnowledge({ kind }: { kind: 'text' | 'picture' }) {
             </button>
           </div>
         </div>
-        <InsideIt key={`${kb}-${round}`} kb={kb} text={text} />
+        <div className="flex flex-col gap-4 lg:sticky lg:top-6">
+          {text && <TryIt key={`try-${kb}`} kb={kb} />}
+          <InsideIt key={`${kb}-${round}`} kb={kb} text={text} />
+        </div>
       </div>
     </main>
+  );
+}
+
+/** Ask it something, as a learner would: what the professor would be handed to answer with. An answer that isn't in here
+    comes from the slides, or not at all */
+function TryIt({ kb }: { kb: string }) {
+  const [ask, setAsk] = useState('');
+  const [got, setGot] = useState<{ ask: string; pieces?: { content: string; source: string | null; similarity: number | null }[]; error?: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    const q = ask.trim();
+    if (!q || busy) return;
+    setBusy(true);
+    try {
+      const d = await fetch(`/api/editor/knowledge-bases?kb=${encodeURIComponent(kb)}&ask=${encodeURIComponent(q)}`).then((r) => r.json());
+      setGot({ ask: q, pieces: Array.isArray(d.pieces) ? d.pieces : undefined, error: Array.isArray(d.pieces) ? undefined : d.error ?? 'The search didn’t work' });
+    } catch { setGot({ ask: q, error: 'The search didn’t work' }); }
+    setBusy(false);
+  };
+  return (
+    <aside className="rounded-2xl bg-white/10 p-4 flex flex-col gap-3" data-try>
+      <h2 className="text-base font-bold">Try a question</h2>
+      <p className="text-sm text-slate-200">See what the professor would find here.</p>
+      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); go(); }}>
+        <input value={ask} onChange={(e) => setAsk(e.target.value)} maxLength={500} placeholder="Do they eat crabs?" aria-label="A question to try" className="min-w-0 flex-1 h-10 px-3 rounded-md bg-white text-slate-950 placeholder:text-slate-500 text-sm outline-none focus:ring-4 focus:ring-cyan-400" />
+        <button disabled={!ask.trim() || busy} className="h-10 px-3 rounded-md bg-white text-slate-950 text-sm font-semibold hover:bg-slate-200 disabled:bg-white/15 disabled:text-slate-300">{busy ? 'Looking…' : 'Try'}</button>
+      </form>
+      <div role="status" className="empty:hidden flex flex-col gap-2 max-h-[45vh] overflow-y-auto">
+        {got?.error ? <p className="text-sm text-red-200">{got.error}</p>
+          : got?.pieces && !got.pieces.length ? <p className="text-sm"><b>Nothing about “{got.ask}”.</b> The professor would answer from the slides, or say it isn’t covered.</p>
+          : got?.pieces?.map((x, i) => (
+            <blockquote key={i} className="rounded-lg bg-white text-slate-950 px-3 py-2 text-sm">
+              <p>{x.content}</p>
+              <footer className="mt-1 text-xs text-slate-600">{x.source ?? 'Added without a name'}{x.similarity !== null && `, ${x.similarity >= 0.5 ? 'close match' : x.similarity >= 0.35 ? 'fair match' : 'loose match'}`}</footer>
+            </blockquote>
+          ))}
+      </div>
+    </aside>
   );
 }
 
@@ -180,14 +221,15 @@ function InsideIt({ kb, text }: { kb: string; text: boolean }) {
   }, [kb]);
   const files = inside && 'files' in inside ? inside.files.filter((f) => f.name.toLowerCase().includes(find.trim().toLowerCase())) : [];
   return (
-    <aside className="rounded-2xl bg-white/10 p-4 flex flex-col gap-3 lg:sticky lg:top-6" data-inside>
+    <aside className="rounded-2xl bg-white/10 p-4 flex flex-col gap-3" data-inside>
       <h2 className="text-base font-bold">Already in it</h2>
       {!inside ? <p className="text-sm text-slate-200">Looking…</p> : 'error' in inside ? <p className="text-sm text-red-200">{inside.error}</p>
         : text ? (inside.files.length ? (
           <>
             {inside.files.length > 8 && <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a document" aria-label="Find a document" className="h-9 px-3 rounded-md bg-white text-slate-950 text-sm outline-none focus:ring-4 focus:ring-cyan-400" />}
-            <ul className="flex flex-col divide-y divide-white/20 max-h-[60vh] overflow-y-auto">
+            <ul className="flex flex-col divide-y divide-white/20 max-h-[45vh] overflow-y-auto">
               {files.map((f) => <li key={f.name} className="py-2"><span className="block text-sm font-semibold [overflow-wrap:anywhere]">{f.name}</span><span className="block text-sm text-slate-200">{f.pieces} piece{f.pieces === 1 ? '' : 's'}, {new Date(f.at).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}</span></li>)}
+              {inside.more && <li className="py-2 text-sm text-slate-200">There’s more: only the newest 20,000 pieces are counted here.</li>}
               {!files.length && <li className="text-sm text-slate-200">No document’s name has that in it.</li>}
             </ul>
           </>

@@ -25,6 +25,14 @@ export default function BigDialog({ title, about, actions, onClose, onStep, chil
     // (first in line: Escape closes this, and none of the editor's own keys, Delete among them, act on the slide behind it)
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.stopPropagation(); close.current(); return; }
+      // (Tab goes round inside the window: the editor behind it can't be reached)
+      if (e.key === 'Tab' && box.current) {
+        const all = [...box.current.querySelectorAll<HTMLElement>('a[href],button,input,select,textarea,summary,[tabindex="0"]')].filter((x) => !x.matches(':disabled') && x.getClientRects().length);
+        const now = document.activeElement, inside = box.current.contains(now) && now !== box.current;
+        const to = e.shiftKey ? (!inside || now === all[0] ? all.at(-1) : null) : (!inside || now === all.at(-1) ? all[0] : null);
+        if (to) { e.preventDefault(); to.focus(); }
+        return;
+      }
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement)?.tagName ?? '');
       if (!typing && step.current && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); e.stopPropagation(); step.current(e.key === 'ArrowLeft' ? -1 : 1); return; }
       if (!typing && (/^(Delete|Backspace|Arrow|Page)/.test(e.key) || ((e.ctrlKey || e.metaKey) && /^[dv]$/i.test(e.key)))) e.stopPropagation();

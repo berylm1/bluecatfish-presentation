@@ -10,7 +10,7 @@ import { AiBadge } from '@/components/editor/AiBadge';
 import { btn, input, primary, segment, segments, small } from '@/components/editor/ui';
 import { loadDeck } from '@/lib/canvas/loadDeck';
 import { DEFAULT_LESSON } from '@/lib/canvas/lessons';
-import { speakingOrder, spokenText as spokenWords, topicIndexes } from '@/lib/canvas/queue';
+import { shownWords, speakingOrder, spokenText as spokenWords, topicIndexes } from '@/lib/canvas/queue';
 import type { Deck, SlideElement } from '@/lib/canvas/types';
 import { gradeLevel, sentencesOf, wordsOf } from '@/lib/readability';
 import { profileOf } from '@/lib/canvas/profile';
@@ -36,7 +36,10 @@ function minutes(words: number) {
 const shownText = (el: SlideElement) => (el.type === 'text' ? el.text : el.alt ? `Picture: ${el.alt}` : el.type === 'image' ? 'A picture' : 'A chart or activity');
 /** A picture's caption as the lesson shows it, or null (none, or turned off). */
 const captionOf = (el: SlideElement) => (el.type === 'image' && !el.captionOff && el.caption?.trim()) || null;
-const count = (t: string) => (t.trim() ? t.trim().split(/\s+/).length : 0);
+const count = (t: string) => wordsOf(t).length;
+
+/** A short stand-in for a text: another text, another number */
+const fingerprint = (t: string) => { let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 + t.charCodeAt(i)) | 0; return h.toString(36); };
 
 const LONG_SLIDE = 60;   // seconds of talking on one slide
 const LONG_SENTENCE = 30;   // words: hard to follow when it's heard, not read
@@ -52,6 +55,7 @@ export default function LessonReview() {
   const [simpler, setSimpler] = useState(false);
   const [details, setDetails] = useState(false);
   const [find, setFind] = useState('');
+  const [checked, setChecked] = useState<Record<string, string>>({});   // slide id → what it said when it was ticked
   const [allLooks, setAllLooks] = useState(false);
   const [here, setHere] = useState(0);   // the topic being read
 
@@ -69,13 +73,29 @@ export default function LessonReview() {
   useEffect(() => {
     if (!deck) return;
     const look = () => {
-      const tops = [...document.querySelectorAll<HTMLElement>('[data-topic]')].map((e) => e.getBoundingClientRect().top);
-      setHere(Math.max(0, tops.findLastIndex((t) => t < 160)));
+      const shown = [...document.querySelectorAll<HTMLElement>('[data-topic]')];
+      const at = shown.findLast((e) => e.getBoundingClientRect().top < 160) ?? shown[0];
+      if (at) setHere(Number(at.id.replace('topic-', '')) - 1);   // (searching: only some topics are on the page)
     };
     look();
     window.addEventListener('scroll', look, { passive: true });
     return () => window.removeEventListener('scroll', look);
-  }, [deck]);
+  }, [deck, find]);
+
+  // Slides ticked as checked, remembered in this browser; one that changes since needs another look
+  const checkedKey = deck ? `lessonReview:${deck.lessonId}` : null;
+  useEffect(() => {
+    if (!checkedKey) return;
+    try { setChecked(JSON.parse(localStorage.getItem(checkedKey) ?? '{}') ?? {}); } catch { setChecked({}); }
+  }, [checkedKey]);
+  const saidBy = useMemo(() => new Map((deck?.slides ?? []).map((s) => [s.id, fingerprint(JSON.stringify(s.elements.map((e) => [spokenWords(e), e.plain, shownText(e), captionOf(e)])))])), [deck]);
+  const tickSlide = (id: string, on: boolean) => {
+    const next = { ...checked };
+    if (on) next[id] = saidBy.get(id) ?? ''; else delete next[id];
+    setChecked(next);
+    try { localStorage.setItem(checkedKey!, JSON.stringify(next)); } catch { /* (private window: until it's closed) */ }
+  };
+  const isChecked = (id: string) => checked[id] !== undefined && checked[id] === saidBy.get(id);
 
   // Worth a look: [slide, what about it]
   const looks = useMemo(() => (deck?.slides ?? []).flatMap((s, i): { i: number; what: string; words?: string }[] => {
@@ -109,7 +129,9 @@ export default function LessonReview() {
   const where = (r: Repeat['a']) => `Topic ${r.section + 1}, slide ${r.step + 1}`;
   // The slides under their topics
   const needle = find.trim().toLowerCase();
-  const has = (i: number) => !needle || [introText(deck.slides[i]), ...deck.slides[i].elements.flatMap((e) => [spokenWords(e), e.plain ?? '', shownText(e)])].join('\n').toLowerCase().includes(needle);
+  const has = (i: number) => !needle || [introText(deck.slides[i]), deck.slides[i].topic ?? '', ...deck.slides[i].elements.flatMap((e) => [spokenWords(e), e.plain ?? '', shownWords(e), captionOf(e) ?? ''])].join('\n').toLowerCase().includes(needle);
+  /** Words that match but aren't on the page as it is: the simpler ones and what's in a picture or chart, shown while searching */
+  const hit = (t?: string | null) => !!needle && !!t && t.toLowerCase().includes(needle);
   const foundOn = needle ? deck.slides.map((_, i) => i).filter(has) : null;
   /** Words with what's searched for marked */
   const mark = (t: string): ReactNode => (needle ? t.split(new RegExp(`(${needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi')).map((x, k) => (k % 2 ? <mark key={k} className="bg-amber-200 rounded-sm">{x}</mark> : x)) : t);
@@ -128,7 +150,7 @@ export default function LessonReview() {
       <header className="bg-white border-b border-slate-300 print:border-0">
         <div className="max-w-[1360px] mx-auto px-6 py-4 flex flex-wrap items-center gap-x-6 gap-y-3">
           <div className="flex-1 min-w-64">
-            <h1 className="text-2xl font-bold">{deck.title}</h1>
+            <h1 className="text-2xl font-bold">{deck.title}<span className="hidden print:inline text-base font-normal"> ({VERSIONS.find(([id]) => id === which)![1].toLowerCase()})</span></h1>
             <p className="text-sm text-slate-600 mt-0.5">
               {topics.length} topics, {deck.slides.length} slides, about <b className="text-slate-900" title={`At ${WORDS_PER_MINUTE} spoken words a minute`}>{minutes(totalWords)}</b> of talking{grade !== null && <>, words at about <b className="text-slate-900" title="A US school grade, worked out from the length of the sentences and words. A rough guide: names like “Mississippi” count as hard words.">grade {grade}</b> level</>}
               {deck.updatedAt ? `. Changed ${new Date(deck.updatedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}${deck.updatedBy ? ` by ${deck.updatedBy}` : ''}` : ''}{deck.source === 'hand' ? '' : '. Made by the AI'}
@@ -147,14 +169,17 @@ export default function LessonReview() {
           <label className="block">
             <span className="sr-only">Find in the lesson</span>
             <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find in the lesson" className={input} data-find />
-            {foundOn && <span className="block mt-1 text-sm text-slate-700" role="status">{foundOn.length ? `On ${foundOn.length} slide${foundOn.length === 1 ? '' : 's'}: only ${foundOn.length === 1 ? 'it is' : 'those are'} shown` : 'Not said or shown anywhere'}</span>}
+            {foundOn && <span className="block mt-1 text-sm text-slate-700" role="status">{foundOn.length ? `On ${foundOn.length} slide${foundOn.length === 1 ? '' : 's'}: only ${foundOn.length === 1 ? 'it is' : 'those are'} shown` : hit(deck.recap) ? 'Only in the summing up, at the end' : 'Not said or shown anywhere'}</span>}
           </label>
           <nav aria-label="Topics" className="rounded-xl bg-white border border-slate-300 p-2">
             <ol className="flex flex-col gap-0.5">
               {topics.map((t, n) => (
-                <li key={n}><a href={`#topic-${n + 1}`} aria-current={here === n ? 'true' : undefined} className={`flex gap-2 px-2.5 py-2 rounded-lg text-sm leading-snug ${here === n ? 'bg-cyan-700 text-white font-semibold' : 'hover:bg-slate-100'}`}><span className="tabular-nums">{n + 1}.</span><span className="flex-1">{t.name}</span></a></li>
+                <li key={n}><a href={`#topic-${n + 1}`} aria-current={here === n ? 'true' : undefined} className={`flex gap-2 px-2.5 py-2 rounded-lg text-sm leading-snug ${here === n ? 'bg-cyan-700 text-white font-semibold' : 'hover:bg-slate-100'}`}><span className="tabular-nums">{n + 1}.</span><span className="flex-1">{t.name}</span>{t.slides.every((i) => isChecked(deck.slides[i].id)) && <span title="All checked" className="mt-0.5 shrink-0"><Icon name="check-mark" size={14} /><span className="sr-only">, all checked</span></span>}</a></li>
               ))}
             </ol>
+            {(() => { const n = deck.slides.filter((s) => isChecked(s.id)).length; return n > 0 && (
+              <div className="mt-2 px-2.5 pt-2.5 pb-1 border-t border-slate-200 text-sm" data-checked><b>{n} of {deck.slides.length}</b> slides checked
+                <div className="mt-1.5 h-1.5 rounded-full bg-slate-200 overflow-hidden"><div className="h-full bg-cyan-700" style={{ width: `${(n / deck.slides.length) * 100}%` }} /></div></div>); })()}
           </nav>
           <div className="rounded-xl bg-white border border-slate-300 p-3.5 flex flex-col gap-2.5">
             <h2 className="text-sm font-bold">Also show</h2>
@@ -170,7 +195,7 @@ export default function LessonReview() {
               <h2 className="font-bold flex items-center gap-2"><Icon name="warning" size={16} /> Worth a look ({repeats.length + looks.length})</h2>
               <ul className="mt-2 flex flex-col gap-2">
                 {repeats.map((r, k) => <li key={`r${k}`}><b>Said twice.</b> {where(r.a)}: “{r.a.text}” and {where(r.b).toLowerCase()}: “{r.b.text}” <span className="text-slate-700">({r.why})</span></li>)}
-                {(allLooks ? looks : looks.slice(0, 5)).map((l, k) => <li key={`l${k}`}><a href={`#slide-${l.i + 1}`} className="font-bold underline">Slide {l.i + 1}</a>: {l.what}{l.words && <span className="block text-slate-700">“{l.words}”</span>}</li>)}
+                {looks.map((l, k) => <li key={`l${k}`} className={allLooks || k < 5 ? '' : 'hidden print:list-item'}><a href={`#slide-${l.i + 1}`} className="font-bold underline">Slide {l.i + 1}</a>: {l.what}{l.words && <span className="block text-slate-700">“{l.words}”</span>}</li>)}
               </ul>
               {looks.length > 5 && <button className={`${small} mt-3 print:hidden`} onClick={() => setAllLooks(!allLooks)}>{allLooks ? 'Show fewer' : `Show all ${repeats.length + looks.length}`}</button>}
             </section>
@@ -183,7 +208,7 @@ export default function LessonReview() {
             const intro = introText(s0);
             return (
               <section key={n} id={`topic-${n + 1}`} data-topic className="flex flex-col gap-4 scroll-mt-6 !break-inside-auto">
-                <h2 className="text-xl font-bold mt-2">{n + 1}. {t.name}{details && <AiBadge show={t.byAI} short />}</h2>
+                <h2 className="text-xl font-bold mt-2">{n + 1}. {mark(t.name)}{details && <AiBadge show={t.byAI} short />}</h2>
                 {/* the topic's introduction: said before its first slide, with the title card */}
                 <div className="rounded-xl bg-[#f8eedb] border border-[#e5cf9b] px-4 py-3" data-intro>
                   <h3 className="text-sm font-bold text-[#6b3f0b]">The professor introduces it{details && <AiBadge show={s0.intro?.sayByAI} short />}</h3>
@@ -197,8 +222,12 @@ export default function LessonReview() {
                   return (
                     <article key={s.id} id={`slide-${i + 1}`} className="scroll-mt-6 rounded-xl bg-white border border-slate-300 p-4 grid gap-5 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] items-start break-inside-avoid-page" data-review-slide>
                       <div>
-                        <h3 className="text-sm font-bold mb-2 flex justify-between gap-2"><span>Slide {i + 1} <span className="ml-1 font-normal text-slate-600">{minutes(slideWords[i])}</span></span><a href={edit(s.id)} className={`${small} !min-h-7 flex items-center print:hidden`} data-edit-slide>Edit</a></h3>
+                        <h3 className="text-sm font-bold mb-2 flex justify-between gap-2"><span>Slide {i + 1} <span className="ml-1 font-normal text-slate-600">{minutes(slideWords[i])}</span></span><span className="flex items-center gap-3 print:hidden">
+                          <label className="flex items-center gap-1.5 font-medium cursor-pointer" title={checked[s.id] && !isChecked(s.id) ? 'It has changed since you checked it' : 'Tick it when you’ve read it (remembered in this browser)'}><input type="checkbox" className="w-4 h-4 accent-cyan-700" checked={isChecked(s.id)} onChange={(e) => tickSlide(s.id, e.target.checked)} data-check-slide />{checked[s.id] && !isChecked(s.id) ? <span className="text-amber-900 font-semibold">Changed since</span> : 'Checked'}</label>
+                          <a href={edit(s.id)} className={`${small} !min-h-7 flex items-center`} data-edit-slide>Edit</a></span></h3>
                         <SlideCanvas slide={s} width="100%" shadow={false} />
+                        {!details && s.elements.filter((e) => e.type !== 'text' && (hit(shownWords(e)) || hit(captionOf(e)))).map((e) => <p key={e.id} className="mt-2 text-xs text-slate-600"><b>On the slide:</b> {mark([shownWords(e), captionOf(e)].filter(Boolean).join('. Caption: '))}</p>)}
+                        {!details && s.elements.filter((e) => e.type === 'text' && hit(e.text) && !hit(spokenWords(e))).map((e) => <p key={e.id} className="mt-2 text-xs text-slate-600"><b>On the slide:</b> {mark(shownWords(e))}</p>)}
                         {details && silent.length > 0 && <p className="mt-2 text-xs text-slate-600"><b>Shown, not talked about:</b> {silent.map((e) => shownText(e) + (captionOf(e) ? ` (caption: ${captionOf(e)})` : '')).join(' · ')}</p>}
                       </div>
                       <div>
@@ -212,7 +241,7 @@ export default function LessonReview() {
                                 {details && <p className="text-xs text-slate-600 whitespace-pre-line mb-1"><b className="text-[#134e5e]">About:</b> {shownText(e)}{captionOf(e) && <><br /><b className="text-[#134e5e]">Caption:</b> {captionOf(e)}{e.type === 'image' && <AiBadge show={e.captionByAI} short />}</>}</p>}
                                 <p className="text-base leading-relaxed">{mark(spokenWords(e))}</p>
                                 {details && <p className="text-xs text-slate-600 mt-0.5">{count(spokenWords(e))} words{e.queue ? `, place ${e.queue}` : ''}{!e.say && ', the words shown (none written yet)'}<AiBadge show={e.sayByAI} short /></p>}
-                                {simpler && e.plain && <p className="mt-1.5 pl-3 border-l-[3px] border-[#8fb0be] text-[15px] leading-relaxed text-slate-700" data-simpler><b className="text-[#134e5e]">Simpler:</b> {mark(e.plain)}{details && <AiBadge show={e.plainByAI} short />}</p>}
+                                {(simpler || hit(e.plain)) && e.plain && <p className="mt-1.5 pl-3 border-l-[3px] border-[#8fb0be] text-[15px] leading-relaxed text-slate-700" data-simpler><b className="text-[#134e5e]">Simpler:</b> {mark(e.plain)}{details && <AiBadge show={e.plainByAI} short />}</p>}
                               </div>
                             </li>
                           ))}
@@ -225,9 +254,9 @@ export default function LessonReview() {
             );
           })}
 
-          {!needle && <section className="rounded-xl bg-[#f8eedb] border border-[#e5cf9b] px-4 py-3">
+          {(!needle || hit(deck.recap)) && <section className="rounded-xl bg-[#f8eedb] border border-[#e5cf9b] px-4 py-3">
             <h2 className="text-sm font-bold text-[#6b3f0b]">At the end, the professor sums up{details && <AiBadge show={deck.recapByAI} short />}</h2>
-            <p className="mt-1 text-base leading-relaxed">{deck.recap || <span className="text-slate-700">Not written yet: the AI writes it when the lesson is published.</span>}</p>
+            <p className="mt-1 text-base leading-relaxed">{deck.recap ? mark(deck.recap) : <span className="text-slate-700">Not written yet: the AI writes it when the lesson is published.</span>}</p>
           </section>}
         </main>
       </div>
