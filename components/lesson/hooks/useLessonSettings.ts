@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { loadVoiceSpeed, setVoiceSpeed, DEFAULT_VOLUME, loadVolume, setVolume, type VoiceSpeed } from '@/lib/voiceSpeed';
 import { useMedia } from '@/components/lesson/useMedia';
+import { CALM_MODE, EASIER_READING } from '@/lib/settings';
 import type { Lesson } from '@/components/lesson/hooks/useLessonSetup';
 
 /**
@@ -18,7 +19,7 @@ export function useLessonSettings({ lesson }: { lesson: Lesson }) {
   const showTranscript = chatOpen;   // (the old top-right transcript's switch: SHOW_FLOATING_TRANSCRIPT)
   const [pulled, setPulled] = useState<null | 'chat' | 'mates'>(null);   // a phone (or a small screen): the panel pulled out
   const desk = useMedia('(min-width: 1024px)');    // room for the chat beside the slide
-  const wide = useMedia('(min-width: 1600px)') && matesAllowed;    // room for the chat on the left and the classmates on the right
+  const roomForAll = useMedia('(min-width: 1600px)');    // room for the chat on the left and the classmates on the right
   const [optionsOpen, setOptionsOpen] = useState(false);          // the ⚙ Options menu
   const [optionsRoom, setOptionsRoom] = useState<number | null>(null);   // how tall it may be: the room above its button
   const optionsRef = useRef<HTMLDivElement>(null);
@@ -34,9 +35,17 @@ export function useLessonSettings({ lesson }: { lesson: Lesson }) {
   // previews), and over the lesson from ❓ (the lesson paused meanwhile)
   const [guideSeen, setGuideSeen] = useState(!!preview);
   const [guideOpen, setGuideOpen] = useState<{ wasPlaying: boolean } | null>(null);
-  const [classmateOn, setClassmateOn] = useState(matesAllowed);         // the AI classmates (Maya, Finn, Leo) ask at topic ends; Finn plays in hands-on boxes
+  const [classmatesWanted, setClassmateOn] = useState(matesAllowed);         // the AI classmates (Maya, Finn, Leo) ask at topic ends; Finn plays in hands-on boxes
   // Hands-on sounds (pop, bonk, chime): on unless turned off (remembered on this browser)
-  const [soundsOn, setSoundsOn] = useState(true);
+  const [soundsWanted, setSoundsOn] = useState(true);
+  // Calm mode (Options): the classmates and the sounds are off while it's on, and back as they were after it
+  const [calm, setCalm] = useState(false);
+  const calmRef = useRef(calm);
+  calmRef.current = calm;
+  const classmateOn = classmatesWanted && !calm;
+  const soundsOn = soundsWanted && !calm;
+  const matesHere = matesAllowed && !calm;   // (the classmates' faces, their button and the hello's "Maya, Finn and Leo")
+  const wide = roomForAll && matesHere;
   const soundsOnRef = useRef(soundsOn);
   soundsOnRef.current = soundsOn;
   // A phone held upright (the "turn it sideways" tip), and a short screen (a phone turned sideways)
@@ -65,18 +74,23 @@ export function useLessonSettings({ lesson }: { lesson: Lesson }) {
   const easierToSee = !/^blue-catfish/.test(deck.lessonId) && deck.lessonId !== 'sample';
   const [bigText, setBigText] = useState(false);
   const [highContrast, setHighContrast] = useState(false);
+  const [easyRead, setEasyRead] = useState(false);
+  const calmOffered = CALM_MODE && easierToSee && !study && !staticMode;
+  const easyReadOffered = EASIER_READING && easierToSee && !study;
   useEffect(() => {
     if (!easierToSee) return;
-    try { setBigText(localStorage.getItem('lessonBigText') === 'on'); setHighContrast(localStorage.getItem('lessonHighContrast') === 'on'); } catch { /* private mode */ }
-  }, [easierToSee]);
+    try { setBigText(localStorage.getItem('lessonBigText') === 'on'); setHighContrast(localStorage.getItem('lessonHighContrast') === 'on'); setCalm(calmOffered && localStorage.getItem('lessonCalm') === 'on'); setEasyRead(easyReadOffered && localStorage.getItem('lessonEasyRead') === 'on'); } catch { /* private mode */ }
+  }, [easierToSee, calmOffered, easyReadOffered]);
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('lesson-big', bigText);   // (the words only, a fifth bigger: globals.css)
     root.classList.toggle('lesson-hc', highContrast);
+    root.classList.toggle('lesson-calm', calm);
+    root.classList.toggle('lesson-read', easyRead);
     root.classList.toggle('lesson-keys', easierToSee);   // (the keyboard's place, ringed: globals.css)
-    return () => { root.classList.remove('lesson-big', 'lesson-hc', 'lesson-keys'); };
-  }, [bigText, highContrast, easierToSee]);
-  const toggleSee = (which: 'lessonBigText' | 'lessonHighContrast') => (which === 'lessonBigText' ? setBigText : setHighContrast)((on) => {
+    return () => { root.classList.remove('lesson-big', 'lesson-hc', 'lesson-calm', 'lesson-read', 'lesson-keys'); };
+  }, [bigText, highContrast, calm, easyRead, easierToSee]);
+  const toggleSee = (which: 'lessonBigText' | 'lessonHighContrast' | 'lessonCalm' | 'lessonEasyRead') => ({ lessonBigText: setBigText, lessonHighContrast: setHighContrast, lessonCalm: setCalm, lessonEasyRead: setEasyRead })[which]((on) => {
     try { localStorage.setItem(which, on ? 'off' : 'on'); } catch { /* private mode */ }
     return !on;
   });
@@ -87,7 +101,7 @@ export function useLessonSettings({ lesson }: { lesson: Lesson }) {
     interruptOn, setInterruptOn, cameraOn, setCameraOn, chatOpen, setChatOpen, showTranscript, pulled, setPulled, desk, wide, optionsOpen,
     setOptionsOpen, optionsRoom, setOptionsRoom, optionsRef, guideSeen, setGuideSeen, guideOpen, setGuideOpen, classmateOn, setClassmateOn, soundsOn,
     soundsOnRef, phonePortrait, shortScreen, sideways, rotateClosed, setRotateClosed, voiceSpeed, chooseSpeed, volume, chooseVolume, lastVolume,
-    toggleSounds, easierToSee, bigText, highContrast, toggleSee, classmateOnRef,
+    toggleSounds, easierToSee, bigText, highContrast, toggleSee, classmateOnRef, calm, calmRef, matesHere, calmOffered, easyRead, easyReadOffered,
   };
 }
 export type Screen = ReturnType<typeof useLessonSettings>;

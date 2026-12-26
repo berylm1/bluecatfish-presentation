@@ -25,6 +25,7 @@ export const UI_STRINGS = [
   'Maya, Finn and Leo: they ask questions, and Finn has a go at the hands-on activities',
   'Sounds', 'Little sounds in the hands-on activities', 'Class chat', 'The conversation beside the slide', 'The latest line under the slide (tap it for the whole chat)',
   'Larger text', 'Bigger words in the chat, the buttons and the questions', 'High contrast', 'Stronger colours and outlines, easier to see',
+  'Calm mode', 'Just you and the professor: no classmates, sounds or movement', 'Easier reading', 'More space between letters and lines, on a softer page',
   'Using the keyboard', 'Pause, or carry on', 'Skip ahead a little', 'Go back a little', 'Move between buttons', 'space',
   // checking in, your turn, Finn
   'Another way to see it?', 'Pick up the pace?', 'Yes, show me', 'Yes', 'No thanks', 'Your turn: try it on the slide', 'Skip',

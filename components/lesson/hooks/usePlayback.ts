@@ -20,9 +20,9 @@ import type { Screen } from '@/components/lesson/hooks/useLessonSettings';
  * the professor's answers (tutor), the record of what happened (tracking), and what is over the slide (variant).
  */
 export function usePlayback({ lesson, now, screen }: { lesson: Lesson; now: Memory; screen: Screen }) {
-  const { study, started, deck, topicOf, startAt, isStatic, learnerName, saysAi, matesAllowed } = lesson;
+  const { study, started, deck, topicOf, startAt, isStatic, learnerName, saysAi } = lesson;
   const { checked, topicEndRef, activitiesDone, midRef, setYourTurn, turnStarted, finnPlans, yourTurnRef, setFinnMoves, meter } = now;
-  const { classmateOnRef } = screen;
+  const { classmateOnRef, matesHere } = screen;
   const [toast, setToast] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
   const lessonStartedAt = useRef(0);   // for the end screen's "you stuck with it for N minutes"
@@ -98,9 +98,9 @@ export function usePlayback({ lesson, now, screen }: { lesson: Lesson; now: Memo
   useEffect(() => {
     const name = learnerName.trim();
     if (started || name.length < 2) return;
-    const t = setTimeout(() => preloadLine(saysAi ? helloFromAi(name, { mates: matesAllowed, ask: !isStatic }) : greeting(name)), 900);
+    const t = setTimeout(() => preloadLine(saysAi ? helloFromAi(name, { mates: matesHere, ask: !isStatic }) : greeting(name)), 900);
     return () => clearTimeout(t);
-  }, [learnerName, started, preloadLine, saysAi, matesAllowed, isStatic]);
+  }, [learnerName, started, preloadLine, saysAi, matesHere, isStatic]);
   const cuesRef = useRef(cues);
   cuesRef.current = cues;
   // The study's skip lock: a part can be skipped once it has played (so nobody clicks through the lesson unheard:

@@ -8,8 +8,8 @@ import type { LessonParts } from '@/components/lesson/useLesson';
  * Above the slide: the chat and Start over, where they are in the lesson, and the classmates.
  */
 export default function LessonHeader({ lesson, screen, play, begin, layout }: Pick<LessonParts, 'lesson' | 'screen' | 'play' | 'begin' | 'layout'>) {
-  const { study, preview, deck, matesAllowed } = lesson;
-  const { setPulled } = screen;
+  const { study, preview, deck } = lesson;
+  const { setPulled, matesHere } = screen;
   const { player } = play;
   const { startOver } = begin;
   const { sideDock, chatShown, edgeBtn, openChat, label, chatUnread, dot, matesShown, matesUnread } = layout;
@@ -39,7 +39,7 @@ export default function LessonHeader({ lesson, screen, play, begin, layout }: Pi
       </div>
     </div>
     <div className="flex-1 flex items-center justify-end min-w-0">
-      {!matesShown && matesAllowed && (
+      {!matesShown && matesHere && (
         <button className={edgeBtn} onClick={() => setPulled('mates')} aria-label={t('Classmates')} title={t('Classmates')}><Icon name="classmates" /><span className={label}> {t('Classmates')}</span>{matesUnread && dot}</button>
       )}
     </div>

@@ -56,11 +56,11 @@ export function useLesson(props: Parameters<typeof useLessonSetup>[0]) {
   const topicEnd = useTopicEnd({ lesson, now, screen, play, conf, chatLog, speech, answers, bank, mates, explain, section });
   const mic = useAsking({ lesson, now, screen, play, conf, chatLog, speech, floor, more, answers, bank, classTalk, section });
   const end = useLessonEnd({ lesson, now, play });
-  const check = useCheckIns({ lesson, now, play, conf, chatLog, speech, mates, mic });
+  const check = useCheckIns({ lesson, now, screen, play, conf, chatLog, speech, mates, mic });
   const cam = useCamera({ lesson, now, screen, play, chatLog, floor, mic, check });
   const hands = useHandsOn({ lesson, now, screen, play, conf, chatLog, speech, answers });
   const moves = useMoves({ lesson, now, play, conf, chatLog, speech, floor, answers, section });
-  const begin = useStartLesson({ lesson, now, play, conf, progress, chatLog, floor, answers, bank, mates, section, topicEnd, mic, end, check, hands });
+  const begin = useStartLesson({ lesson, now, screen, play, conf, progress, chatLog, floor, answers, bank, mates, section, topicEnd, mic, end, check, hands });
   const layout = useLessonLayout({ lesson, now, screen, play, chatLog });
 
   return { lesson, now, screen, play, conf, progress, chatLog, speech, floor, more, answers, bank, classTalk, mates, explain, section, topicEnd, mic, end, check, cam, hands, moves, begin, layout };

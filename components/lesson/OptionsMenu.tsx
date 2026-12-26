@@ -17,7 +17,7 @@ export default function OptionsMenu({ lesson, screen, speech, layout, onGuide }:
   const {
     optionsRef, optionsOpen, setOptionsRoom, setOptionsOpen, interruptOn, cameraOn, classmateOn, soundsOn, chatOpen, voiceSpeed, optionsRoom,
     chooseSpeed, volume, lastVolume, chooseVolume, setInterruptOn, setCameraOn, setClassmateOn, toggleSounds, desk, setChatOpen, easierToSee,
-    bigText, toggleSee, highContrast,
+    bigText, toggleSee, highContrast, calm, calmOffered, easyRead, easyReadOffered,
   } = screen;
   const { say } = speech;
   const { btn, label } = layout;
@@ -72,6 +72,7 @@ export default function OptionsMenu({ lesson, screen, speech, layout, onGuide }:
             </div>
           </div>
           {([
+            ...(calmOffered ? [['calm', t('Calm mode'), t('Just you and the professor: no classmates, sounds or movement'), calm, () => toggleSee('lessonCalm')] as const] : []),
             ...(isStatic ? [] : [['microphone', t('Interrupt'), t('Talk over the professor any time (uses the microphone)'), interruptOn, () => {
               setInterruptOn((on) => !on);
               if (!interruptOn) say(t('Interrupt on: just start talking and the professor will finish the sentence and listen.'));
@@ -81,13 +82,14 @@ export default function OptionsMenu({ lesson, screen, speech, layout, onGuide }:
               if (!cameraOn) say(t('Camera on: raise your hand to ask, and the professor notices if you look lost or step away. Nothing leaves your device.'));
             }]] as const),   // (static: nothing to interrupt or notice)
             // (not in the study: the group decides)
-            ...(study || isStatic ? [] : [['classmates', t('Classmates'), t('Maya, Finn and Leo: they ask questions, and Finn has a go at the hands-on activities'), classmateOn, () => setClassmateOn((v) => !v)] as const]),
-            ['bell', t('Sounds'), t('Little sounds in the hands-on activities'), soundsOn, toggleSounds],
+            ...(study || isStatic || calm ? [] : [['classmates', t('Classmates'), t('Maya, Finn and Leo: they ask questions, and Finn has a go at the hands-on activities'), classmateOn, () => setClassmateOn((v) => !v)] as const]),
+            ...(calm ? [] : [['bell', t('Sounds'), t('Little sounds in the hands-on activities'), soundsOn, toggleSounds] as const]),
             ['chat-bubble', t('Class chat'), desk ? t('The conversation beside the slide') : t('The latest line under the slide (tap it for the whole chat)'), chatOpen, () => setChatOpen((v) => !v)],
             ...(easierToSee ? [
               ['text-size', t('Larger text'), t('Bigger words in the chat, the buttons and the questions'), bigText, () => toggleSee('lessonBigText')] as const,
               ['contrast', t('High contrast'), t('Stronger colours and outlines, easier to see'), highContrast, () => toggleSee('lessonHighContrast')] as const,
             ] : []),
+            ...(easyReadOffered ? [['book', t('Easier reading'), t('More space between letters and lines, on a softer page'), easyRead, () => toggleSee('lessonEasyRead')] as const] : []),
           ] as const).map(([icon, name, hint, on, toggle]) => (
             <button key={name} role="menuitemcheckbox" aria-checked={on} onClick={toggle}
               className="flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-white/10 text-left">

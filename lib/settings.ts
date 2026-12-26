@@ -154,6 +154,12 @@ export const DIDNT_CATCH = true;
 export const DIDNT_CATCH_WAIT_MS = 6000;  // then the lesson waits this long for them to try again
 // The end quiz shows the question first; the choices come with "Show the choices" (remembering it first helps it stick)
 export const QUIZ_RECALL = true;
+// Two more switches for learners in Options (every lesson but Blue Catfish; off until a learner switches one on, then
+// remembered on their browser). false: not in the menu
+// Calm mode: no classmates, sounds or check-ins, and nothing on the screen moves unless they move it
+export const CALM_MODE = true;
+// Easier reading: more space between letters, words and lines, and a soft cream slide instead of a bright one
+export const EASIER_READING = true;
 
 /* ------------------------------------------------------------------ the study's pages */
 // The study is open: the home page's Start goes to it (consent, quizzes, survey), and /study and /study2 run.

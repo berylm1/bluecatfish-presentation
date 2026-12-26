@@ -163,6 +163,17 @@ body {
   .lesson-big main input { font-size: 1.05rem; }
 }
 
+/* The lesson's "Calm mode": nothing moves on its own (a card the learner drags still follows them). The hand that shows
+   how a hands-on box works stays still where to start. */
+.lesson-calm main :is(*, *::before, *::after) { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; transition-delay: 0ms !important; }
+.lesson-calm main :is([data-laser], [data-hint-hand], .shine-edge::before, .animate-pulse, .animate-bounce) { animation: none !important; }
+
+/* The lesson's "Easier reading": more space between letters, words and lines in the chat, the questions and the buttons,
+   and cream where the page was white. (The words on the slides: components/canvas/SlideCanvas.tsx, where they fit.) */
+.lesson-read main :is([data-class-chat], [data-quiz], [data-end-screen]) { letter-spacing: 0.04em; word-spacing: 0.12em; }
+.lesson-read main [data-chat-line], .lesson-read main [data-quiz] :is(h3, p, [data-choice]) { line-height: 1.6; }
+.lesson-read main :is([data-quiz], [data-end-screen]) { background: #fbf3e0 !important; }
+
 /* The lesson's Volume slider (Options): a cyan track filled up to the volume (--v), and a round handle */
 .lesson-volume { -webkit-appearance: none; appearance: none; height: 1.75rem; background: transparent; cursor: pointer; }
 .lesson-volume::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: linear-gradient(to right, #22d3ee var(--v, 70%), rgba(255, 255, 255, 0.18) var(--v, 70%)); }

@@ -26,7 +26,7 @@ import type { Classmates } from '@/components/lesson/hooks/useClassmates';
 export function useSectionCheck({ lesson, now, screen, play, conf, chatLog, speech, floor, answers, bank, mates }: { lesson: Lesson; now: Memory; screen: Screen; play: Playback; conf: Confusion; chatLog: ChatLog; speech: Speaking; floor: Floor; answers: Answers; bank: QuestionBank; mates: Classmates }) {
   const { topicOf, study, isStatic, deck, slideText } = lesson;
   const { meter, checked, finnBusy, midResume, detourBusy, setClassmateSaying, helperUsed, carried, mateTalkAt, classmateWho, shaky } = now;
-  const { classmateOnRef } = screen;
+  const { classmateOnRef, calmRef } = screen;
   const { tracking, cuesRef, playerRef, setSelfCheck, tutor, variantNow, setVariant, player, variant, selfCheck, cues } = play;
   const { meterNow, feel, noteStruggle } = conf;
   const { tutorBusyRef, addLine } = chatLog;
@@ -44,7 +44,8 @@ export function useSectionCheck({ lesson, now, screen, play, conf, chatLog, spee
     const studyByMeter = !!study && !SELF_CHECK && !isStatic;
     // (static: never the meter's call, no offer and no "smooth sailing" line, outside the study too. Was: ?mode=static
     // offered "That part looked a little tricky. Want me to show it a different way?" after a struggle, seen in a test run)
-    if (ADAPTIVE_SECTION_CHECK && !isStatic && (!study || studyByMeter)) {
+    // (calm mode: straight on, no question at the end of a topic)
+    if (ADAPTIVE_SECTION_CHECK && !isStatic && !calmRef.current && (!study || studyByMeter)) {
       const t = meter.current.topic(topic);
       const confusion = (Object.entries(t.signals) as [keyof typeof SIGNALS, number][]).some(([k, n]) => n > 0 && SIGNALS[k].points > 0);
       const good = (t.signals.solved ?? 0) + (t.signals.finn_caught ?? 0) > 0;
@@ -65,7 +66,7 @@ export function useSectionCheck({ lesson, now, screen, play, conf, chatLog, spee
       }
     }
     // (hidden: 28 of the first participants' 29 answers were "Got it", from people who then missed the quiz too)
-    if (!SELF_CHECK) {
+    if (!SELF_CHECK || calmRef.current) {
       checked.current.add(from);
       tracking.track('tutor_decision', { action: 'section_check_skipped', why: 'off' });
       playerRef.current.goToSlide(to);

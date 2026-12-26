@@ -19,7 +19,7 @@ import AnswerCards from '@/components/lesson/AnswerCards';
 export default function SlideStage(parts: LessonParts) {
   const { deck, quizRecall } = parts.lesson;
   const { activityHint, activitiesSolved, activitiesRevealed, activitiesDone, finnMoves, yourTurn } = parts.now;
-  const { soundsOn } = parts.screen;
+  const { soundsOn, calm, easyRead } = parts.screen;
   const { playCue, tracking, player, variant, selfCheck, toast } = parts.play;
   const { helperActive } = parts.answers;
   const { quizShowing, quiz, endQuiz } = parts.end;
@@ -37,7 +37,7 @@ export default function SlideStage(parts: LessonParts) {
         <EndScreen {...parts} />
       ) : (
         <ClipAudio.Provider value={variant ? null : player.getAudio}>
-        <SlideCanvas slide={shownSlide} width={SLIDE_WIDTH} activeId={variant ? helperActive : player.activeId} morph={MORPH_HELPERS} laser={laser} spotlight={SPOTLIGHT}
+        <SlideCanvas slide={shownSlide} width={SLIDE_WIDTH} activeId={variant ? helperActive : player.activeId} morph={MORPH_HELPERS && !calm} easyRead={easyRead} laser={laser} spotlight={SPOTLIGHT}
           interactive onActivityDone={onActivityDone} activityHint={activityHint}
           solvedActivities={activitiesSolved.current} revealedActivities={activitiesRevealed.current} settledActivities={activitiesDone.current} settledTick={settledTick} activitySounds={soundsOn} onActivityMistake={onActivityMistake}
           finnMoves={finnMoves} onFinn={onFinn} activityGuides={activityGuides} yourTurn={variant || selfCheck ? null : yourTurn} />

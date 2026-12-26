@@ -15,22 +15,56 @@ const STYLE_SIZE: Record<TextStyle, number> = { title: 7.5, body: 4.6, caption: 
 const STYLE_WEIGHT: Record<TextStyle, number> = { title: 800, body: 500, caption: 500, bigNumber: 900 };
 const MIN_SCALE = 0.5;   // text that doesn't fit shrinks, but never below half (was 60%: long text was still cut off at the box's edge)
 
+/** "Easier reading" (the lesson's Options): the slide's words with more space between them, on a soft page */
+const EasyRead = createContext(false);
+const EASY = { letter: '0.05em', word: '0.16em', line: 1.45 };
+const EASY_PAGE = '#fbf3e0';
+/** A light, plain background (the ones Easier reading softens): not a picture, not a dark colour */
+const isLight = (c: string) => {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c.trim());
+  if (!m) return false;
+  const h = m[1].length === 3 ? [...m[1]].map((x) => x + x).join('') : m[1];
+  return [0, 2, 4].every((i) => parseInt(h.slice(i, i + 2), 16) >= 200);
+};
+
 /** Text that wraps in its box and shrinks a little if it still overflows. */
 function FitText({ el }: { el: TextElement }) {
   const ref = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   const [overflow, setOverflow] = useState(false);
+  const easy = useContext(EasyRead) && el.style !== 'bigNumber';
+  const [spaced, setSpaced] = useState(false);
 
   useLayoutEffect(() => {
     const box = ref.current;
     if (!box) return;
     const fit = () => {
-      let s = 1;
-      box.style.fontSize = `${STYLE_SIZE[el.style]}cqh`;
-      while (s > MIN_SCALE && (box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1)) {
-        s = Math.round((s - 0.05) * 100) / 100;
-        box.style.fontSize = `${STYLE_SIZE[el.style] * s}cqh`;
+      const space = (on: boolean) => {
+        box.style.letterSpacing = on ? EASY.letter : 'normal';
+        box.style.wordSpacing = on ? EASY.word : 'normal';
+        box.style.lineHeight = String(on ? EASY.line : el.style === 'bigNumber' ? 1 : 1.25);
+      };
+      const shrink = () => {
+        let s = 1;
+        box.style.fontSize = `${STYLE_SIZE[el.style]}cqh`;
+        while (s > MIN_SCALE && (box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1)) {
+          s = Math.round((s - 0.05) * 100) / 100;
+          box.style.fontSize = `${STYLE_SIZE[el.style] * s}cqh`;
+        }
+        return s;
+      };
+      space(false);
+      let s = shrink();
+      // (spaced out only where the words stay about as big: small words with wide gaps aren't easier to read)
+      let roomy = false;
+      if (easy) {
+        const usual = s;
+        space(true);
+        s = shrink();
+        roomy = s >= usual * 0.85;
+        if (!roomy) { space(false); s = shrink(); }
       }
+      setSpaced(roomy);
       setScale(s);
       setOverflow(box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1);
     };
@@ -38,7 +72,7 @@ function FitText({ el }: { el: TextElement }) {
     const ro = new ResizeObserver(fit);
     ro.observe(box);
     return () => ro.disconnect();
-  }, [el.text, el.style, el.w, el.h, el.bold]);
+  }, [el.text, el.style, el.w, el.h, el.bold, easy]);
 
   const justify = el.align === 'center' ? 'center' : el.align === 'right' ? 'flex-end' : 'flex-start';
   return (
@@ -57,7 +91,9 @@ function FitText({ el }: { el: TextElement }) {
         textAlign: el.align ?? 'left',
         fontSize: `${STYLE_SIZE[el.style] * scale}cqh`,
         fontWeight: el.bold ? Math.max(700, STYLE_WEIGHT[el.style]) : STYLE_WEIGHT[el.style],
-        lineHeight: el.style === 'bigNumber' ? 1 : 1.25,
+        lineHeight: spaced ? EASY.line : el.style === 'bigNumber' ? 1 : 1.25,
+        letterSpacing: spaced ? EASY.letter : 'normal',
+        wordSpacing: spaced ? EASY.word : 'normal',
         color: el.color ?? '#0f172a',
         overflowWrap: 'break-word',
         whiteSpace: 'pre-wrap',
@@ -367,6 +403,7 @@ function SlideCanvas({
   onFinn,
   activityGuides,
   yourTurn,
+  easyRead = false,
   children,
 }: {
   slide: Slide;
@@ -405,12 +442,15 @@ function SlideCanvas({
   activityGuides?: Record<string, string>;
   /** The hands-on box whose turn it is (cards wait a moment for a guess) */
   yourTurn?: string | null;
+  /** "Easier reading" is on: more space in the words, a soft page */
+  easyRead?: boolean;
   /** Drawn on top of the slide (the editor's selection boxes) */
   children?: React.ReactNode;
 }) {
   const bg = slide.background ?? {};
   const { morph: morphing, settling } = useMorph(slide, morph);
   return (
+    <EasyRead.Provider value={easyRead}>
     <div
       data-slide-id={slide.id}
       data-no-intro={settling || undefined}
@@ -425,7 +465,7 @@ function SlideCanvas({
         overflow: 'hidden',
         borderRadius: '1.5cqh',
         boxShadow: shadow ? '0 20px 60px rgba(2, 6, 23, 0.35)' : undefined,
-        backgroundColor: bg.color ?? '#ffffff',
+        backgroundColor: easyRead && isLight(bg.color ?? '#ffffff') ? EASY_PAGE : bg.color ?? '#ffffff',
         backgroundImage: bg.image ? `url("${bg.image.replace(/["\\\n\r]/g, '')}")` : undefined,
         backgroundSize: 'cover',
         backgroundPosition: 'center',
@@ -439,5 +479,6 @@ function SlideCanvas({
       ))}
       {children}
     </div>
+    </EasyRead.Provider>
   );
 }

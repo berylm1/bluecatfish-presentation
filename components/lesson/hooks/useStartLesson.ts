@@ -15,6 +15,7 @@ import type { Floor } from '@/components/lesson/hooks/useFloor';
 import type { Answers } from '@/components/lesson/hooks/useAnswers';
 import type { QuestionBank } from '@/components/lesson/hooks/useQuestionBank';
 import type { Classmates } from '@/components/lesson/hooks/useClassmates';
+import type { Screen } from '@/components/lesson/hooks/useLessonSettings';
 import type { SectionCheck } from '@/components/lesson/hooks/useSectionCheck';
 import type { TopicEnd } from '@/components/lesson/hooks/useTopicEnd';
 import type { Asking } from '@/components/lesson/hooks/useAsking';
@@ -25,8 +26,9 @@ import type { HandsOn } from '@/components/lesson/hooks/useHandsOn';
 /**
  * Starting the lesson (from the beginning, or where they left off) and starting over.
  */
-export function useStartLesson({ lesson, now, play, conf, progress, chatLog, floor, answers, bank, mates, section, topicEnd, mic, end, check, hands }: { lesson: Lesson; now: Memory; play: Playback; conf: Confusion; progress: ProgressPart; chatLog: ChatLog; floor: Floor; answers: Answers; bank: QuestionBank; mates: Classmates; section: SectionCheck; topicEnd: TopicEnd; mic: Asking; end: LessonEnd; check: CheckIns; hands: HandsOn }) {
-  const { preview, deck, topicOf, setStarted, learnerName, study, profile, saysAi, matesAllowed, isStatic } = lesson;
+export function useStartLesson({ lesson, now, screen, play, conf, progress, chatLog, floor, answers, bank, mates, section, topicEnd, mic, end, check, hands }: { lesson: Lesson; now: Memory; screen: Screen; play: Playback; conf: Confusion; progress: ProgressPart; chatLog: ChatLog; floor: Floor; answers: Answers; bank: QuestionBank; mates: Classmates; section: SectionCheck; topicEnd: TopicEnd; mic: Asking; end: LessonEnd; check: CheckIns; hands: HandsOn }) {
+  const { preview, deck, topicOf, setStarted, learnerName, study, profile, saysAi, isStatic } = lesson;
+  const { matesHere } = screen;
   const {
     finnTurn, finnBusy, setClassmateSaying, checked, activitiesDone, activitiesSolved, activitiesRevealed, answersShown, classmateTopics,
     finnResults, classmateWho, lastMixUp, midTopics, shaky, carried, helperUsed, midResume, mateTalkAt, meter, setYourTurn, learnerQuestions,
@@ -94,7 +96,7 @@ export function useStartLesson({ lesson, now, play, conf, progress, chatLog, flo
     const name = learnerName.trim();
     if (!study) try { localStorage.setItem('learnerName', name); } catch { /* private mode */ }
     // A name: a personal hello (spoken live); otherwise the recorded intro. Coming back: "Welcome back"
-    (from ? cues.play({ text: welcomeBack(name) }) : saysAi ? cues.play({ text: helloFromAi(name, { mates: matesAllowed, ask: !isStatic }) }) : name ? cues.play({ text: greeting(name) }) : TEACHER.name === BLUE_CATFISH.teacher.name && isEnglish(profile.language) ? cues.play('cue_intro') : cues.play({ text: t("Hey! I'm {teacher}. Let's dive in.", { teacher: TEACHER.name }) })).finally(() => setIntroDone(true));
+    (from ? cues.play({ text: welcomeBack(name) }) : saysAi ? cues.play({ text: helloFromAi(name, { mates: matesHere, ask: !isStatic }) }) : name ? cues.play({ text: greeting(name) }) : TEACHER.name === BLUE_CATFISH.teacher.name && isEnglish(profile.language) ? cues.play('cue_intro') : cues.play({ text: t("Hey! I'm {teacher}. Let's dive in.", { teacher: TEACHER.name }) })).finally(() => setIntroDone(true));
   }
 
   return { startOver, startLesson };

@@ -9,6 +9,7 @@ import { SPEAKING } from '@/lib/lesson/playing';
 import { CHECK_IN_LINE, SMOOTH_LINE, REPLAY_ASK_SKIPPED } from '@/lib/lesson/lines';
 import type { Lesson } from '@/components/lesson/hooks/useLessonSetup';
 import type { Memory } from '@/components/lesson/hooks/useLessonMemory';
+import type { Screen } from '@/components/lesson/hooks/useLessonSettings';
 import type { Playback } from '@/components/lesson/hooks/usePlayback';
 import type { Confusion } from '@/components/lesson/hooks/useConfusion';
 import type { ChatLog } from '@/components/lesson/hooks/useChatLog';
@@ -19,13 +20,14 @@ import type { Asking } from '@/components/lesson/hooks/useAsking';
 /**
  * The professor notices ("that part seems a little tricky…"): from the camera, or from the confusion meter.
  */
-export function useCheckIns({ lesson, now, play, conf, chatLog, speech, mates, mic }: { lesson: Lesson; now: Memory; play: Playback; conf: Confusion; chatLog: ChatLog; speech: Speaking; mates: Classmates; mic: Asking }) {
+export function useCheckIns({ lesson, now, screen, play, conf, chatLog, speech, mates, mic }: { lesson: Lesson; now: Memory; screen: Screen; play: Playback; conf: Confusion; chatLog: ChatLog; speech: Speaking; mates: Classmates; mic: Asking }) {
   const { started, isStatic, topicOf, study } = lesson;
   const { yourTurnRef, setActivityHint, resumeAfterTurn, skipTranscript, meter, finnBusy, detourBusy } = now;
   const { tracking, playerRef, variant, cues, selfCheckRef, player, preloadCue } = play;
   const { feel, noteStruggle, onMeter, meterNow } = conf;
   const { tutorBusy, addLine } = chatLog;
   const { act } = speech;
+  const { calmRef } = screen;
   const { helped } = mates;
   const { micStatus, checkIn, checkInFor, setAskingHelp, talk, checkInAnswered, checkInYes } = mic;
   const [mood, setMood] = useState<LearnerEmotion | null>(null);
@@ -47,6 +49,7 @@ export function useCheckIns({ lesson, now, play, conf, chatLog, speech, mates, m
       setActivityHint((n) => n + 1);
       return;
     }
+    if (calmRef.current) return;   // (calm mode: noticed, but nobody stops the lesson for it)
     const p = playerRef.current;
     if (!started || tutorBusy || variant || checkIn.current || micBusy || !SPEAKING.includes(p.status)) return;
     setMood(state);
@@ -63,7 +66,7 @@ export function useCheckIns({ lesson, now, play, conf, chatLog, speech, mates, m
         talk();
       });
     });
-  }, [started, tutorBusy, variant, micStatus, tracking, cues, talk, noteStruggle, feel, checkIn, checkInFor, playerRef, resumeAfterTurn, setActivityHint, setAskingHelp, yourTurnRef]);
+  }, [started, tutorBusy, variant, micStatus, tracking, cues, talk, noteStruggle, feel, checkIn, checkInFor, playerRef, resumeAfterTurn, setActivityHint, setAskingHelp, yourTurnRef, calmRef]);
   /** The Yes / No buttons under a check-in (for learners without a working mic, or who'd rather click). */
   const answerCheckInButton = (yes: boolean) => {
     const asked = checkIn.current;
@@ -102,6 +105,7 @@ export function useCheckIns({ lesson, now, play, conf, chatLog, speech, mates, m
   useEffect(() => {
     const due = checkInDue.current;
     if (!due || !started) return;
+    if (calmRef.current) { checkInDue.current = null; return; }
     const p = playerRef.current;
     // (gone by, or a classmate's question helped with it meanwhile: never mind)
     if (Date.now() - due.at > CHECK_IN_EVERY_MS || p.slideIndex !== due.slide || checkInDone.current.has(due.key)) { checkInDue.current = null; return; }
@@ -122,7 +126,7 @@ export function useCheckIns({ lesson, now, play, conf, chatLog, speech, mates, m
         talk();
       });
     });
-  }, [started, player.activeId, player.status, tutorBusy, variant, micBusy, tracking, cues, talk, topicOf, meterNow, checkIn, checkInFor, detourBusy, finnBusy, playerRef, resumeAfterTurn, selfCheckRef, setAskingHelp, yourTurnRef]);
+  }, [started, player.activeId, player.status, tutorBusy, variant, micBusy, tracking, cues, talk, topicOf, meterNow, checkIn, checkInFor, detourBusy, finnBusy, playerRef, resumeAfterTurn, selfCheckRef, setAskingHelp, yourTurnRef, calmRef]);
   useEffect(() => { if (!started) return; preloadCue(CHECK_IN_LINE); if (ADAPTIVE_SECTION_CHECK && !study) { preloadCue(SMOOTH_LINE); preloadCue(REPLAY_ASK_SKIPPED); } }, [started, preloadCue, study]);
 
   return { mood, micBusy, onEmotion, answerCheckInButton, checkInDue, checkInDone };
