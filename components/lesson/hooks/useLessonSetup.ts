@@ -6,8 +6,8 @@ import type { Deck } from '@/lib/canvas/types';
 import { setLearnerLesson } from '@/lib/learnerSession';
 import { setTeacherName, setTeacherPicture } from '@/lib/teacher';
 import { enterProfile } from '@/lib/canvas/lessonContext';
-import { CLASSMATES_ON_SCREEN } from '@/lib/settings';
-import { profileOf, teacherPicture, usesMath } from '@/lib/canvas/profile';
+import { CLASSMATES_ON_SCREEN, QUIZ_RECALL, SAYS_ITS_AI } from '@/lib/settings';
+import { featureOn, profileOf, teacherPicture, usesMath } from '@/lib/canvas/profile';
 import { setMathText } from '@/lib/mathText';
 import { setUiText, isEnglish } from '@/lib/uiText';
 import type { StudyRecord } from '@/lib/study/client';
@@ -42,6 +42,11 @@ export function useLessonSetup({ deck, preview, startAt = 0, study = null, stati
   setLearnerLesson(deck.lessonId);
   // The classmates go by what's on the screen (the lesson on its own: the study is as it was, CLASSMATES_ON_SCREEN)
   const onScreen = CLASSMATES_ON_SCREEN && !study;
+  // From the research papers (lib/settings.ts): the teacher says what they are, better conversation, the quiz's question
+  // before its choices. Never in the study; off for Blue Catfish unless switched on there
+  const saysAi = SAYS_ITS_AI && !study && featureOn(profile, 'saysAi', deck.lessonId);
+  const betterTalk = !study && !isStatic && featureOn(profile, 'betterTalk', deck.lessonId);
+  const quizRecall = QUIZ_RECALL && !study && featureOn(profile, 'quizRecall', deck.lessonId);
   const [started, setStarted] = useState(false);
   // What to call the learner (optional, asked on the start screen; remembered on this browser)
   const [learnerName, setLearnerName] = useState('');
@@ -58,7 +63,7 @@ export function useLessonSetup({ deck, preview, startAt = 0, study = null, stati
 
   return {
     deck, preview, startAt, study, staticMode, cameraStart, matesAllowed, isStatic, profile, onScreen, started, setStarted, learnerName,
-    setLearnerName, topicOf, slideText,
+    setLearnerName, topicOf, slideText, saysAi, betterTalk, quizRecall,
   };
 }
 export type Lesson = ReturnType<typeof useLessonSetup>;

@@ -12,6 +12,7 @@ export const UI_STRINGS = [
   // the first screen
   'Turn your sound on.', 'The professor takes you through the slides.', 'Ask the professor anything, or say "repeat" or "simpler please" at any time.',
   'What should {teacher} call you? (optional)', 'Your first name', 'Start Lesson', 'Continue where you left off', 'Start from the beginning',
+  'Your teacher and classmates are computers (AI). They can be wrong sometimes.', 'Your teacher is a computer (AI). It can be wrong sometimes.',
   'Slide {n} of {total}', 'Topic {n} of {total}', 'In about {minutes} minutes you’ll learn:', 'Got it, continue',
   // the buttons under the slide
   'Back', 'Pause', 'Resume', 'Next', 'Next slide', 'Repeat', 'Simpler words', 'Show another way', 'Another way', 'Hold to ask',
@@ -49,6 +50,11 @@ export const UI_STRINGS = [
   'Activate mic', 'Allow it above…', 'That’s fine too: you can type your questions, or turn the mic on later.', 'This lesson isn’t open yet',
   'It may not be published yet. Check the link with your teacher.',
   // what the professor and the classmates say (the cue player translates these as they're said: tr())
+  "Hey {name}! I'm {teacher}.", "Hey! I'm {teacher}.", "I'm a computer, not a person, so I can be wrong sometimes.", 'If something sounds off, just ask me.',
+  'Maya, Finn and Leo are computers too.', "Let's dive in!",
+  'Hmm, let me think about that.', 'Ooh, give me a second on that one.', 'Let me work out how to say this.', 'Okay, let me think of another way to say it.',
+  "Sorry, I didn't catch that. Could you say it again?", "I still didn't catch that, sorry. You could try typing it.",
+  'Your turn! See if you can do this one.', 'Before you flip one, you could try guessing the answer in your head.', 'Hmm, almost! You could look again at where Finn put his.',
   'Ooh, I was thinking something like that too.', 'Hmm, I wasn’t sure about that one either.', 'I was wondering the same thing!', 'Good thinking, everyone. Here’s the answer.', 'Your turn! Give this one a go.', 'Oh! Right, thanks!', 'Ohh, I mixed that up. Thanks!', 'Got it. Thanks for catching that!', 'Okay, okay, I won’t mix that one up again!', 'Don’t worry, I remember now. No more mix-ups from me!', 'Oops, my bad!', 'Oh no, I got that one wrong. Sorry!', 'Ooh, I was wondering that too!', 'Thanks, that helped me too.', 'Oh, cool. I didn\'t know that!', 'No problem. Want to see that part a different way?', 'That\'s okay, it happens. Want me to show you that part a different way?', 'Great! That part had a few tricky bits, though. Want a quick look at it a different way, just in case?', 'Nice, that part went smoothly!', 'Now you\'ve seen how it goes. Let\'s keep going.', 'That part looked a little tricky. Want me to show it to you a different way?', 'Before you flip one, take a second to guess the answer in your head.', 'No problem. Here\'s how it goes.', 'What makes you say that?', 'Ooh, what do you think is actually true?', 'Interesting! What do you think the real answer is?', 'What makes you think he’s right?', 'Tell me more. Why do you think so?', 'That\'s okay! What\'s your best guess?', 'No problem. Which part are you not sure about?', 'Hey {name}! I\'m {teacher}. Let\'s dive in.', 'Hey! I\'m {teacher}. Let\'s dive in.', 'Welcome back, {name}! Let\'s pick up where we left off.', 'Welcome back! Let\'s pick up where we left off.', 'Nice work, {name}!', 'Nice work!', 'Hmm. {name}, what do you think? Is {mate} right?', 'Hmm. What do you think, is {mate} right?', 'Hmm, I’m not sure. {teacher}?', 'Good question. I don’t know! {teacher}?', 'Good catch{you}! That\'s exactly right.', 'Good catch{you}! You\'ve got it exactly right.', 'Spot on{you}! Good catch.', 'Easy mix-up, {mate}!', 'Nice try, {mate}. That one trips people up.', 'Don\'t worry, {mate}, easy one to mix up.',
   // the end (said, and on the end screen)
   'Great work, {name}!', 'Great work!', 'You covered {parts}.', '{list} and {last}', 'You {things}.',
@@ -70,7 +76,7 @@ export const UI_STRINGS = [
   'Tell me more', 'Go ahead: say it or type it', 'Anything else?', 'Ask another', 'Go on', 'View sources',
   '1 line', '{n} lines', '+{n} earlier',
   // The end-of-lesson quiz
-  'Quick quiz', 'Skip the quiz', "Quick quiz! {n} questions, then we're done.", "That's right!", 'Yes, exactly!', 'You got it!', 'Correct!',
+  'Quick quiz', 'Skip the quiz', 'Think of your answer first.', 'Show the choices', "Quick quiz! {n} questions, then we're done.", "That's right!", 'Yes, exactly!', 'You got it!', 'Correct!',
   'Not quite. The answer is: {answer}.', 'Not quite. The answer is:', 'That’s right!', 'See how you did →', 'Next question →',
   // A guiding question before the answer
   'Your turn: what do you think?', 'Just tell me',

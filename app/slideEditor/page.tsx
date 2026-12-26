@@ -24,6 +24,7 @@ import { useEditorDeck, blankDeck, blankSlide, cloneSlide, newId, elementsOf, he
 import SlideCanvas from '@/components/canvas/SlideCanvas';
 import { answersToLookAt, claimKey, factBasis, lessonBasis, slideWarnings, slidesToFactCheck, type Warning } from '@/lib/canvas/checks';
 import { shownWords, speakingOrder } from '@/lib/canvas/queue';
+import { emptyAnswers } from '@/lib/canvas/wordChecks';
 import { topicRepeats } from '@/lib/canvas/topicRuns';
 import { deckFromAnyVersion } from '@/lib/canvas/fromLegacy';
 import { growMedia } from '@/lib/canvas/fillSpace';
@@ -614,6 +615,7 @@ function Editor({
       factsOpen: open,
       pictures: picturesWithoutDescription(deck).length,
       answers: answersToLookAt(deck),
+      emptyAnswers: emptyAnswers(deck).length,
       orderMoves: openMoves(deck).length,
       pictureIdeas: openPictureIdeas(deck).length,
     };
@@ -1353,6 +1355,7 @@ function Editor({
                   warnings: () => { const i = allWarnings.findIndex((w) => w.some((x) => x.level === 'warn')); if (i >= 0) goToRepeat(i); setPanel('slide'); },
                   describe: describeAllPictures,
                   answers: () => { const is = (e: SlideElement) => e.type === 'activity' && answerState(e) === 'flagged'; const i = deck.slides.findIndex((sl) => sl.elements.some(is)); if (i >= 0) { goToRepeat(i, deck.slides[i].elements.find(is)?.id); setPanel('box'); } },
+                  emptyAnswers: () => { const topic = emptyAnswers(deck)[0]?.topic; const i = deck.slides.findIndex((sl) => sl.topic?.trim() === topic); if (i >= 0) goToRepeat(i); setPanel('slide'); },
                   facts: () => setPanel('check'), checkFacts: () => { setPanel('check'); setFactRun((n) => n + 1); }, order: () => setPanel('check'), pictures: () => setPanel('check'),
                   repeats: () => setPanel('repeats'), checkRepeats: () => { setPanel('repeats'); setRepeatRun((n) => n + 1); }, dashes: removeLongDashes, save: () => save(),
                 }} />}

@@ -7,7 +7,7 @@ import type { LearnerEmotion } from '@/components/hooks/useEmotionWatcher';
 import { learnerHeaders } from '@/lib/learnerSession';
 import { CLASSMATES, type ClassmateId } from '@/lib/classmates';
 import { lessonText } from '@/lib/canvas/lessonText';
-import { LIVE_CLASSMATES, HOLD_MIN_MS } from '@/lib/settings';
+import { DIDNT_CATCH, DIDNT_CATCH_WAIT_MS, LIVE_CLASSMATES, HOLD_MIN_MS } from '@/lib/settings';
 import { questionSignal } from '@/lib/confusion';
 import { MATE_UNSURE } from '@/lib/lesson/lines';
 import { GO_ON, YES, NO, addressed, CONFUSED } from '@/lib/lesson/heard';
@@ -31,15 +31,15 @@ import type { SectionCheck } from '@/components/lesson/hooks/useSectionCheck';
  * professor or a classmate), and the Hold to ask button.
  */
 export function useAsking({ lesson, now, screen, play, conf, chatLog, speech, floor, more, answers, bank, classTalk, section }: { lesson: Lesson; now: Memory; screen: Screen; play: Playback; conf: Confusion; chatLog: ChatLog; speech: Speaking; floor: Floor; more: AnythingElse; answers: Answers; bank: QuestionBank; classTalk: ClassQuestions; section: SectionCheck }) {
-  const { slideText, deck, isStatic, started } = lesson;
+  const { slideText, deck, isStatic, started, betterTalk } = lesson;
   const {
     learnerQuestions, mateTalkAt, learnerAskedAt, askTurn, classmateWho, finnCheck, yourTurnRef, resumeAfterTurn, detourBusy, skipTranscript, micRef,
   } = now;
   const { classmateOnRef, interruptOn } = screen;
-  const { tracking, playerRef, variantNow, selfCheck, variant, cues, setVariant, tutor, player, skipLock } = play;
+  const { tracking, playerRef, variantNow, selfCheck, variant, cues, cuesRef, setVariant, tutor, player, skipLock } = play;
   const { feel, noteStruggle } = conf;
-  const { waitingOn, addLine, tutorBusy } = chatLog;
-  const { finishThenPause, mateSays, act, simplerStick } = speech;
+  const { waitingOn, addLine, tutorBusy, tutorBusyRef } = chatLog;
+  const { finishThenPause, mateSays, act, simplerStick, playOwn } = speech;
   const { finnVerdict, takeOverFromFinn } = floor;
   const { offerMore, moreNext, endMore, moreMode } = more;
   const { confused, answer, variantMode, variantAfter, showSlide } = answers;
@@ -109,6 +109,7 @@ export function useAsking({ lesson, now, screen, play, conf, chatLog, speech, fl
   }, [deck, tracking, finishThenPause, mateSays, answer, offerMore, slideText, waitingOn, askTurn, classmateWho, learnerAskedAt, learnerQuestions, mateTalkAt, playerRef]);
 
   const handleText = useCallback((text: string) => {
+    missSeq.current++; missedInARow.current = 0;
     if (isStatic) return;   // (static: nothing to ask or tell; there's no box or mic for it either)
     // Their call on Finn's mistake (a command, like "next", calls it off and is done instead)
     addLine('you', text);
@@ -192,6 +193,37 @@ export function useAsking({ lesson, now, screen, play, conf, chatLog, speech, fl
     }
   }, [askMate, deck, player, act, askClass, confused, showSlide, tutor, tutorBusy, tracking, variant, cues, selfCheck, answerSelfCheck, finnVerdict, replayOffer, answerReplay, noteStruggle, feel, askTurn, classmateOnRef, finnCheck, lastSaid, moreNext, playerRef, setVariant, variantAfter, variantMode, variantNow, yourTurnRef]);
 
+  /**
+   * "Sorry, I didn't catch that" (DIDNT_CATCH): they spoke and no words could be made out. With the mic open it listens
+   * again; else they have a moment to hold Ask again, or type. A second time in a row: typing is suggested. Then, or when
+   * nothing more comes, the lesson carries on as it did before (was: at once, without a word).
+   */
+  const missedInARow = useRef(0);
+  const missSeq = useRef(0);              // a newer try, or anything typed: the older "didn't catch" is over
+  const keepResume = useRef(false);       // the lesson was playing before the turn that wasn't caught
+  const sayAgain = useCallback(async () => {
+    const n = ++missedInARow.current;
+    const my = ++missSeq.current;
+    const resume = resumeAfterTurn.current;
+    // (someone waits for their answer: Finn, a check-in, "anything else?", a hands-on box. That stays as it is)
+    const waited = () => finnCheck.current !== null || moreNext.current !== null || checkIn.current !== null || yourTurnRef.current !== null;
+    tracking.track('tutor_decision', { action: 'didnt_catch', again: n > 1 });
+    const ok = await playOwn(n === 1 ? 'cue_notHeard' : 'cue_notHeard2');
+    if (!ok || my !== missSeq.current) return;
+    // (a yes/no they were asked: it listens again too, whatever the setting, as it was listening for that)
+    const asked = moreNext.current !== null || checkIn.current !== null;
+    if ((interruptOn || asked) && n === 1 && ['idle', 'off'].includes(micRef.current.status)) { keepResume.current = resume; micRef.current.talk(); return; }
+    if (!resume) return;
+    const carryOn = () => {
+      if (my !== missSeq.current || waited()) return;
+      // (still typing it: it waits)
+      const box = document.activeElement as HTMLInputElement | null;
+      if ((box?.tagName === 'INPUT' || box?.tagName === 'TEXTAREA') && box.value.trim()) { setTimeout(carryOn, 3000); return; }
+      if (playerRef.current.status === 'paused' && !tutorBusyRef.current && !detourBusy.current && !variantNow.current && !cuesRef.current.saying) playerRef.current.resume();
+    };
+    setTimeout(carryOn, DIDNT_CATCH_WAIT_MS);
+  }, [tracking, playOwn, interruptOn, micRef, finnCheck, moreNext, yourTurnRef, playerRef, tutorBusyRef, detourBusy, variantNow, cuesRef, resumeAfterTurn]);
+
   // Barge-in: with interruptions on, starting to talk over the professor (or
   // over an answer) makes them finish the sentence, then stop and listen.
   const speakingNow = ['playing', 'loading', 'finishing'].includes(player.status) || tutor.speaking;
@@ -199,7 +231,9 @@ export function useAsking({ lesson, now, screen, play, conf, chatLog, speech, fl
     armed: interruptOn && started,
     bargeActive: speakingNow,
     onListenStart: () => {
-      resumeAfterTurn.current = playerRef.current.status !== 'paused' || checkIn.current !== null;
+      missSeq.current++;
+      resumeAfterTurn.current = keepResume.current || playerRef.current.status !== 'paused' || checkIn.current !== null;
+      keepResume.current = false;
       // (while answers to class questions are being given, a noise as the answer is still being written doesn't
       // cancel it: was the answer slide left up on "…". Words they actually say still take over, as a new question)
       const takeOver = () => {
@@ -214,8 +248,13 @@ export function useAsking({ lesson, now, screen, play, conf, chatLog, speech, fl
       if (wait > 0) { setTimeout(() => { if (heldSince.current) takeOver(); }, wait); return; }
       takeOver();
     },
-    onTranscript: (text) => {
+    onTranscript: (text, missed) => {
       if (skipTranscript.current) { skipTranscript.current = false; return; }
+      if (text) missedInARow.current = 0;
+      // (not over an answer, an answer slide or a line being said; twice in a row is enough)
+      else if (DIDNT_CATCH && betterTalk && missed === 'unclear' && missedInARow.current < (moreNext.current || checkIn.current ? 1 : 2) && !tutorBusyRef.current && !detourBusy.current
+        && !variantNow.current && !cuesRef.current.saying) { void sayAgain(); return; }
+      else missedInARow.current = 0;
       if (text && finnCheck.current && !parseCanvasCommand(text)) { finnVerdict(text, 'voice'); return; }   // their call on Finn's mistake
       const asked = checkIn.current;
       checkIn.current = null;

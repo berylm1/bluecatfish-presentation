@@ -8,8 +8,8 @@ import { learnerHeaders } from '@/lib/learnerSession';
 import { CLASSMATES, type ClassmateId } from '@/lib/classmates';
 import { playSound } from '@/lib/canvas/sounds';
 import { conceptsForTutor } from '@/lib/canvas/concepts';
-import { HEADS_UP_SOUND, SIMPLER_STICKS, SIMPLER_STICKS_AFTER } from '@/lib/settings';
-import { t } from '@/lib/uiText';
+import { HEADS_UP_SOUND, SIMPLER_STICKS, SIMPLER_STICKS_AFTER, WAIT_LINE, WAIT_LINE_AFTER_MS } from '@/lib/settings';
+import { isEnglish, t } from '@/lib/uiText';
 import { HEADS_UP_MS } from '@/lib/lesson/timings';
 import { SPEAKING } from '@/lib/lesson/playing';
 import type { Lesson } from '@/components/lesson/hooks/useLessonSetup';
@@ -24,8 +24,8 @@ import type { ChatLog } from '@/components/lesson/hooks/useChatLog';
  * professor is told about the slide when they answer.
  */
 export function useSpeaking({ lesson, now, screen, play, conf, chatLog }: { lesson: Lesson; now: Memory; screen: Screen; play: Playback; conf: Confusion; chatLog: ChatLog }) {
-  const { isStatic, deck, slideText, learnerName } = lesson;
-  const { setClassmateSaying, yourTurnRef } = now;
+  const { isStatic, deck, slideText, learnerName, betterTalk, profile } = lesson;
+  const { setClassmateSaying, yourTurnRef, askTurn, micRef } = now;
   const { soundsOnRef } = screen;
   const { setToast, cuesRef, simplerAsked, alwaysSimpler, setAlwaysSimpler, tracking, playerRef, cues, alwaysSimplerRef } = play;
   const { meterForTutor } = conf;
@@ -105,6 +105,45 @@ export function useSpeaking({ lesson, now, screen, play, conf, chatLog }: { less
     }
   }, []);
 
+  /** One of the page's own lines, in the lesson's language (recorded for English lessons, made on the spot for others) */
+  const playOwn = useCallback((key: CueKey) => cuesRef.current.play(isEnglish(profile.language) ? key : { text: CUE_TEXT[key] }), [cuesRef, profile.language]);
+
+  const waitLines = useRef(0);            // how many said (they take turns)
+  const lastWait = useRef({ ended: 0, waited: 0 });
+  /**
+   * The professor is about to work something out (WAIT_LINE): when nothing has been said WAIT_LINE_AFTER_MS after `quiet`,
+   * a short line ("Hmm, let me think about that."). Returns `ready`: await it before speaking (it calls the line off, or
+   * waits for the one being said to end). Two waits in a row for one question count as one.
+   */
+  const holdOn = useCallback((quiet: Promise<void>, another = false): (() => Promise<void>) => {
+    if (!WAIT_LINE || !betterTalk) return () => Promise.resolve();
+    const my = askTurn.current;
+    const carried = Date.now() - lastWait.current.ended < 500 ? lastWait.current.waited : 0;
+    let over = false, from = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let line: Promise<unknown> | null = null;
+    void quiet.then(() => {
+      if (over) return;
+      from = Date.now();
+      timer = setTimeout(() => {
+        // (something else is going on by now: a newer question, the lesson playing again, someone talking)
+        if (over || my !== askTurn.current || SPEAKING.includes(playerRef.current.status) || cuesRef.current.saying || micRef.current.status === 'listening') return;
+        const key: CueKey = another ? 'cue_waitAnother' : (['cue_wait1', 'cue_wait2', 'cue_wait3'] as const)[waitLines.current++ % 3];
+        tracking.track('tutor_decision', { action: 'wait_line' });
+        line = playOwn(key);
+      }, Math.max(0, WAIT_LINE_AFTER_MS - carried));
+    });
+    return async () => {
+      if (!over) {
+        over = true;
+        clearTimeout(timer);
+        // (a line was said: the next wait starts from nothing)
+        lastWait.current = { ended: Date.now(), waited: line || !from ? 0 : Date.now() - from + carried };
+      }
+      if (line) await line;
+    };
+  }, [betterTalk, askTurn, playerRef, cuesRef, micRef, tracking, playOwn]);
+
   /**
    * Lets the lesson finish the sentence it's in (at most a few seconds), then
    * pause; resolves once it's quiet. Resuming later replays that sentence.
@@ -129,6 +168,6 @@ export function useSpeaking({ lesson, now, screen, play, conf, chatLog }: { less
     return next;
   }, [whenQuiet]);
 
-  return { headsUp, mateSays, say, simplerStick, switchSimpler, act, slideContext, findVariant, finishThenPause, queueLine };
+  return { headsUp, mateSays, say, simplerStick, switchSimpler, act, slideContext, findVariant, finishThenPause, queueLine, holdOn, playOwn };
 }
 export type Speaking = ReturnType<typeof useSpeaking>;

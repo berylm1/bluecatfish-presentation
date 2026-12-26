@@ -248,6 +248,8 @@ export default function LessonPanel({ deck, part, onChange, onRecap, onQuiz }: {
           {feature('explainToFinn', 'Explain it to Finn', 'At the end of a topic (twice a lesson at most), Finn asks the learner to explain one of its ideas to him. He says what clicked, or asks once about the missing part, and the teacher fills in the rest. Not in the static version.')}
           {feature('guidingQuestions', 'A guiding question before the answer', 'Now and then, when a learner asks something they can work out, the teacher first asks one small question to get them thinking, then answers, building on what they said. “Just tell me” always gets the answer.')}
           {feature('workedExamples', 'Worked examples when stuck', 'When a learner is really stuck on a hands-on activity (wrong on several items, or the same one three times; never just one slip), the teacher walks through the one they got wrong most, step by step, on a board, once they’ve finished it.')}
+          {feature('betterTalk', 'Better conversation', 'The teacher invites (“you could try…”) instead of ordering, gives a clue or asks a question when a learner is stuck, uses some of the learner’s own words, says a short line while thinking, and says so when it didn’t catch what someone said. The classmates never act like a close friend.')}
+          {feature('saysAi', 'Says it’s a computer', 'At the start, the teacher says they and the classmates are computers and can be wrong sometimes. Asked, they say so too.')}
           {feature('ownLanguage', 'Questions in the learner’s own language', 'A learner who asks in another language (say Spanish, in an English lesson) gets the answer in that language. The lesson itself stays in its language.')}
           <div>
             {withSuggest('practical', 'Leo’s practical questions are about')}
@@ -266,6 +268,7 @@ export default function LessonPanel({ deck, part, onChange, onRecap, onQuiz }: {
       {part === 'ending' && (
         <>
           <LessonEnding deck={deck} onRecap={onRecap} onQuiz={onQuiz} />
+          {feature('quizRecall', 'Quiz: the question first', 'In the quiz at the end, learners see the question on its own and think of an answer, then press “Show the choices”.')}
           <div>
             {withSuggest('familyThings', '3 things to tell your family')}
             <TextList items={p.familyThings} onChange={(v) => set('familyThings', v)} add="Add one" max={5} placeholder="One thing worth telling at home…" />

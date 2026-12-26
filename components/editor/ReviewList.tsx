@@ -12,12 +12,13 @@ export type PublishCheck = {
   factsOpen: { bad: number; missing: number };   // / not marked fine, on checked slides
   pictures: number;                // pictures without a description
   answers: { flagged: number; fixed: number; unchecked: number };   // hands-on answer keys: not backed up by the knowledge base / fixed by the AI, not looked at / not checked yet
+  emptyAnswers: number;            // class questions whose answer only says the question again
   orderMoves: number;              // story-order moves suggested, not made or skipped
   pictureIdeas: number;            // slides the AI has a picture for, not added or skipped
 };
 
 /** What each line does */
-type On = Record<'warnings' | 'describe' | 'answers' | 'facts' | 'checkFacts' | 'order' | 'pictures' | 'repeats' | 'checkRepeats' | 'dashes' | 'save', () => void>;
+type On = Record<'warnings' | 'describe' | 'answers' | 'emptyAnswers' | 'facts' | 'checkFacts' | 'order' | 'pictures' | 'repeats' | 'checkRepeats' | 'dashes' | 'save', () => void>;
 type Look = { check: PublishCheck; longDashes: number; /** Still to write or record */ todoHere: number };
 
 /** One line. With a word at the end, the line does something (that word is its button); without, it goes to the thing */
@@ -29,6 +30,7 @@ const rowsOf = ({ check: r, longDashes, todoHere }: Look, on: Partial<On>): Row[
   r.answers.flagged ? ['bad', `${r.answers.flagged} hands-on box${r.answers.flagged === 1 ? '' : 'es'} with answers to check`, on.answers] : r.answers.unchecked ? ['warn', `${r.answers.unchecked} hands-on box${r.answers.unchecked === 1 ? '' : 'es'} not checked yet (checked when you save)`] : ['ok', 'Hands-on answers checked'],
   r.factsOpen.bad || r.factsOpen.missing ? [r.factsOpen.bad ? 'bad' : 'warn', `${r.factsOpen.bad + r.factsOpen.missing} fact${r.factsOpen.bad + r.factsOpen.missing === 1 ? '' : 's'} the sources don’t back up`, on.facts] : r.factsToCheck ? ['warn', `${r.factsToCheck} slide${r.factsToCheck === 1 ? '' : 's'} not fact-checked since ${r.factsToCheck === 1 ? 'it' : 'they'} changed`, on.checkFacts, 'Check'] : ['ok', 'Facts checked on every slide'],
   ...(r.pictureIdeas ? [['warn', `${r.pictureIdeas} slide${r.pictureIdeas === 1 ? '' : 's'} the AI has a picture for`, on.pictures] as Row] : []),
+  ...(r.emptyAnswers ? [['warn', `${r.emptyAnswers} class question${r.emptyAnswers === 1 ? ' has an answer that only says the question' : 's have answers that only say the question'} again`, on.emptyAnswers] as Row] : []),
   r.orderMoves ? ['warn', `${r.orderMoves} suggested move${r.orderMoves === 1 ? '' : 's'} for the story order`, on.order] : ['ok', 'Slides are in story order'],
   r.repeats ? ['warn', `${r.repeats} possible repeat${r.repeats === 1 ? '' : 's'} across topics`, on.repeats] : r.repeatsAi !== 'ok' ? ['warn', r.repeatsAi === 'none' ? 'Not checked yet for things said twice' : 'Not checked for things said twice since it changed', on.checkRepeats, 'Check'] : ['ok', 'No repeats found'],
   longDashes ? ['warn', `${longDashes} long dash${longDashes === 1 ? '' : 'es'} in the words`, on.dashes, 'Remove'] : ['ok', 'No long dashes'],

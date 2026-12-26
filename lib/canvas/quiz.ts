@@ -3,6 +3,7 @@ import { enterProfile } from './lessonContext';
 import { profileOf } from './profile';
 import { chat, knowledgeExcerpts, STYLE } from './ai';
 import { spokenText, shownWords } from './queue';
+import { givesItselfAway } from './wordChecks';
 import { quiz as cleanQuiz } from './sanitize';
 import { QUIZ_POOL } from './aiFields';
 
@@ -34,6 +35,7 @@ async function write(deck: Deck, count: number, avoid: QuizQuestion[]): Promise<
     `${STYLE}\nWrite ${count} multiple-choice quiz questions for the end of this lesson, for {{ages}} year olds. ` +
       'Each asks about one main idea the lesson TEACHES (nothing it doesn\'t say), in plain words, under 20 words. ' +
       '4 short choices, exactly one right; the wrong ones believable (common mix-ups), not silly; no "all of the above". ' +
+      'All the choices about the same length and equally plain: the right one never stands out by being longer. ' +
       'Spread them over the whole lesson. "why": one short sentence giving the reason or a fact from the lesson that backs the answer (not the answer said again). ' +
       'Reply as JSON: {"questions":[{"q":"...","choices":["...","...","...","..."],"answer":0,"why":"..."}]} (answer = index of the right choice)',
     `Lesson: ${deck.title}\n\n${lessonText(deck)}` + (avoid.length ? `\n\nAlready asked (don't repeat these):\n${avoid.map((q) => `- ${q.q}`).join('\n')}` : ''),
@@ -66,8 +68,8 @@ async function check(deck: Deck, qs: QuizQuestion[]): Promise<{ kept: QuizQuesti
   const kept: QuizQuestion[] = [];
   const dropped: string[] = [];
   qs.forEach((q, i) => {
-    if (answered.has(i + 1) && !bad.has(i + 1)) kept.push(q);
-    else dropped.push(`${q.q}${bad.get(i + 1) ? ` (${bad.get(i + 1)})` : ''}`);
+    if (answered.has(i + 1) && !bad.has(i + 1) && !givesItselfAway(q)) kept.push(q);
+    else dropped.push(`${q.q}${bad.get(i + 1) ? ` (${bad.get(i + 1)})` : givesItselfAway(q) ? ' (the right choice is much longer than the others)' : ''}`);
   });
   return { kept, dropped };
 }

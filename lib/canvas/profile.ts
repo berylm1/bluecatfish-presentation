@@ -10,6 +10,8 @@
 import type { Source } from '@/lib/sources';
 import { SOURCES } from '@/lib/sources';
 import { isTeacherVoice } from '@/lib/voice';
+import { SAYS_ITS_AI, TALK_RULES } from '@/lib/settings';
+import { AI_RULE, INVITE_RULE, MATE_RULES, TALKING_RULES } from '@/lib/lesson/talkRules';
 import { MATH_VISUALS_GUIDE } from './visualGuide';
 
 export interface LessonProfile {
@@ -62,6 +64,13 @@ export interface LessonProfile {
   guidingQuestions?: boolean;
   /** A worked example after a hands-on box the learner was really stuck on (WORKED_EXAMPLES). Not set: on, except for Blue Catfish */
   workedExamples?: boolean;
+  /** The teacher says they're a computer and can be wrong (SAYS_ITS_AI). Not set: on, except for Blue Catfish */
+  saysAi?: boolean;
+  /** Better conversation: the talking rules, the line while they think, "I didn't catch that" (TALK_RULES, WAIT_LINE,
+   * DIDNT_CATCH). Not set: on, except for Blue Catfish */
+  betterTalk?: boolean;
+  /** The end quiz shows the question before its choices (QUIZ_RECALL). Not set: on, except for Blue Catfish */
+  quizRecall?: boolean;
   /** The knowledge bases it searches (its source chunks and pictures: supabase/migrations/024_knowledge_bases.sql).
    * Pictures in 'shared' are offered to every lesson too */
   knowledgeBases: string[];
@@ -138,7 +147,7 @@ export const teacherPicture = (p: Pick<LessonProfile, 'teacher'>): string =>
 
 /** Does the lesson use math (stacked fractions, the math visuals)? What's set, else by its subject */
 /** The lesson's own switches for the newer parts of the lesson page (each also has a switch for every lesson, lib/settings.ts) */
-export type LessonFeature = 'explainToFinn' | 'ownLanguage' | 'guidingQuestions' | 'workedExamples';
+export type LessonFeature = 'explainToFinn' | 'ownLanguage' | 'guidingQuestions' | 'workedExamples' | 'saysAi' | 'betterTalk' | 'quizRecall';
 /** Is this part on for the lesson? Not set: on, except for Blue Catfish (the study's lesson stays as it was) */
 export const featureOn = (p: Partial<Pick<LessonProfile, LessonFeature>>, f: LessonFeature, lessonId: string): boolean =>
   p[f] ?? !/^blue-catfish/.test(lessonId);
@@ -150,7 +159,13 @@ export const usesMath = (p: Pick<LessonProfile, 'subject' | 'about' | 'mathText'
 
 /** The placeholders in the AI's instructions, and what each becomes for this lesson */
 export function placeholders(p: LessonProfile): Record<string, string> {
+  const talk = TALK_RULES && featureOn(p, 'betterTalk', p.lessonId ?? 'blue-catfish');
   return {
+    // (how the AI talks: lib/lesson/talkRules.ts. A lesson without them: nothing, its instructions are as they were)
+    aiRule: SAYS_ITS_AI && featureOn(p, 'saysAi', p.lessonId ?? 'blue-catfish') ? AI_RULE : '',
+    inviteRule: talk ? INVITE_RULE : '',
+    talkRules: talk ? `${INVITE_RULE}${TALKING_RULES}` : '',
+    mateRules: talk ? MATE_RULES : '',
     // (the math visuals' formats, for a lesson that uses math: lib/canvas/visualGuide.ts. Any other lesson: nothing, its instructions are as they were)
     mathVisuals: usesMath(p) ? MATH_VISUALS_GUIDE : '',
     teacher: p.teacher.name,
@@ -223,6 +238,9 @@ export function sanitizeProfile(raw: unknown): Partial<LessonProfile> | undefine
     ownLanguage: typeof r.ownLanguage === 'boolean' ? r.ownLanguage : undefined,
     guidingQuestions: typeof r.guidingQuestions === 'boolean' ? r.guidingQuestions : undefined,
     workedExamples: typeof r.workedExamples === 'boolean' ? r.workedExamples : undefined,
+    saysAi: typeof r.saysAi === 'boolean' ? r.saysAi : undefined,
+    betterTalk: typeof r.betterTalk === 'boolean' ? r.betterTalk : undefined,
+    quizRecall: typeof r.quizRecall === 'boolean' ? r.quizRecall : undefined,
     practical: str(r.practical, 200),
     jokesAt: str(r.jokesAt, 80),
     familyThings: list(r.familyThings, 5, 300),

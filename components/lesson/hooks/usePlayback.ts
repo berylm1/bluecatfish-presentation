@@ -10,7 +10,7 @@ import { activityReady } from '@/lib/canvas/queue';
 import { currentAudio } from '@/lib/canvas/aiFields';
 import { CONFUSED_PAUSE_MS } from '@/lib/settings';
 import { FINN_HANDS_ON_DELAY_MS } from '@/lib/lesson/timings';
-import { greeting } from '@/lib/lesson/lines';
+import { greeting, helloFromAi } from '@/lib/lesson/lines';
 import type { Lesson } from '@/components/lesson/hooks/useLessonSetup';
 import type { Memory } from '@/components/lesson/hooks/useLessonMemory';
 import type { Screen } from '@/components/lesson/hooks/useLessonSettings';
@@ -20,7 +20,7 @@ import type { Screen } from '@/components/lesson/hooks/useLessonSettings';
  * the professor's answers (tutor), the record of what happened (tracking), and what is over the slide (variant).
  */
 export function usePlayback({ lesson, now, screen }: { lesson: Lesson; now: Memory; screen: Screen }) {
-  const { study, started, deck, topicOf, startAt, isStatic, learnerName } = lesson;
+  const { study, started, deck, topicOf, startAt, isStatic, learnerName, saysAi, matesAllowed } = lesson;
   const { checked, topicEndRef, activitiesDone, midRef, setYourTurn, turnStarted, finnPlans, yourTurnRef, setFinnMoves, meter } = now;
   const { classmateOnRef } = screen;
   const [toast, setToast] = useState<string | null>(null);
@@ -98,9 +98,9 @@ export function usePlayback({ lesson, now, screen }: { lesson: Lesson; now: Memo
   useEffect(() => {
     const name = learnerName.trim();
     if (started || name.length < 2) return;
-    const t = setTimeout(() => preloadLine(greeting(name)), 900);
+    const t = setTimeout(() => preloadLine(saysAi ? helloFromAi(name, { mates: matesAllowed, ask: !isStatic }) : greeting(name)), 900);
     return () => clearTimeout(t);
-  }, [learnerName, started, preloadLine]);
+  }, [learnerName, started, preloadLine, saysAi, matesAllowed, isStatic]);
   const cuesRef = useRef(cues);
   cuesRef.current = cues;
   // The study's skip lock: a part can be skipped once it has played (so nobody clicks through the lesson unheard:

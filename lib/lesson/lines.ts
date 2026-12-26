@@ -30,6 +30,7 @@ export const ROOM_REACT = ['Ooh, I was thinking something like that too.', 'Hmm,
 export const ROOM_TO_ANSWER = 'Good thinking, everyone. Here’s the answer.';
 // After a question, straight to the slide's hands-on box when the learner seems to get it (no instructions again)
 export const QUICK_TURN = 'Your turn! Give this one a go.';
+export const QUICK_TURN_INVITE = 'Your turn! See if you can do this one.';   // (…_INVITE: with the talking rules, TALK_RULES)
 export const CHECK_IN_LINE = "Hmm, that part seems a little tricky. Want me to go over it a different way? Say yes, or tell me what's tripping you up.";
 // Short reactions, no AI: the classmates are in the room too
 export const FINN_THANKS = ['Oh! Right, thanks!', 'Ohh, I mixed that up. Thanks!', 'Got it. Thanks for catching that!'];
@@ -49,6 +50,7 @@ export const SHOWN_LINE = "Now you've seen how it goes. Let's keep going.";
 export const REPLAY_ASK_SKIPPED = 'That part looked a little tricky. Want me to show it to you a different way?';
 // Cards, when the instructions don't already ask for a guess (said once per box)
 export const THINK_LINE = 'Before you flip one, take a second to guess the answer in your head.';
+export const THINK_LINE_INVITE = 'Before you flip one, you could try guessing the answer in your head.';
 export const SKIP_LINE = "No problem. Here's how it goes.";
 
 /** What Finn says when he has a go in a hands-on box */
@@ -58,7 +60,19 @@ export function finnHandsOnLine(e: { item: string; group?: string; guess?: strin
 export const goodCatch = (item: string, group: string, name: string) => `Good catch${name ? `, ${name}` : ''}! ${item} goes in ${group}.`;
 export const NICE_TRY = `Nice try, ${CLASSMATE_NAME}! Not quite.`;
 export const TAKE_ANOTHER_LOOK = `Hmm, almost! Take another look at where ${CLASSMATE_NAME} put his.`;
+export const TAKE_ANOTHER_LOOK_INVITE = `Hmm, almost! You could look again at where ${CLASSMATE_NAME} put his.`;
 
 /** The hello with the learner's name: one clip, so there's no gap around the name. */
 export const greeting = (name: string) => t("Hey {name}! I'm {teacher}. Let's dive in.", { name, teacher: TEACHER.name });
+/**
+ * The hello that says what they are (SAYS_ITS_AI): computers, who can be wrong. mates: the classmates are in the lesson;
+ * ask: the learner can ask about it (not in the static version, where nobody answers)
+ */
+export const helloFromAi = (name: string, { mates, ask }: { mates: boolean; ask: boolean }) => [
+  name ? t("Hey {name}! I'm {teacher}.", { name, teacher: TEACHER.name }) : t("Hey! I'm {teacher}.", { teacher: TEACHER.name }),
+  t("I'm a computer, not a person, so I can be wrong sometimes."),
+  ...(ask ? [t('If something sounds off, just ask me.')] : []),
+  ...(mates ? [t('Maya, Finn and Leo are computers too.')] : []),
+  t("Let's dive in!"),
+].join(' ');
 export const welcomeBack = (name: string) => (name ? t("Welcome back, {name}! Let's pick up where we left off.", { name }) : t("Welcome back! Let's pick up where we left off."));

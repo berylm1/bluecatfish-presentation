@@ -10,7 +10,7 @@ import type { LessonParts } from '@/components/lesson/useLesson';
  * Before the lesson: what they will learn, their name, and Start (or Continue where you left off).
  */
 export default function StartScreen({ lesson, progress, begin }: Pick<LessonParts, 'lesson' | 'progress' | 'begin'>) {
-  const { deck, preview, isStatic, study, learnerName, setLearnerName } = lesson;
+  const { deck, preview, isStatic, study, learnerName, setLearnerName, saysAi, matesAllowed } = lesson;
   const { resume, forgetProgress } = progress;
   const { startLesson } = begin;
   const length = lessonLength(deck.slides);
@@ -37,6 +37,12 @@ export default function StartScreen({ lesson, progress, begin }: Pick<LessonPart
         </div>
       )}
       <p className="text-slate-300 text-center max-w-md"><Icon name="speaker" /> {t('Turn your sound on.')} {isStatic ? t('The professor takes you through the slides.') : t('Ask the professor anything, or say "repeat" or "simpler please" at any time.')}</p>
+      {/* (SAYS_ITS_AI: said at the start of the lesson too) */}
+      {saysAi && (
+        <p className="-mt-3 text-sm text-slate-300 text-center max-w-md" data-says-ai>
+          {matesAllowed ? t('Your teacher and classmates are computers (AI). They can be wrong sometimes.') : t('Your teacher is a computer (AI). It can be wrong sometimes.')}
+        </p>
+      )}
       {/* (the study: the name was asked on its own page before, app/study) */}
       {!study && <label className="flex flex-col items-center gap-1 text-sm text-slate-300">
         {t('What should {teacher} call you? (optional)', { teacher: TEACHER.name })}

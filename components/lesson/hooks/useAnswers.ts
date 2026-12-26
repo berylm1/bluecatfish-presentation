@@ -8,13 +8,13 @@ import { learnerHeaders } from '@/lib/learnerSession';
 import { ownHelper } from '@/lib/canvas/morph';
 import { currentAudio } from '@/lib/canvas/aiFields';
 import { lessonParts } from '@/lib/canvas/parts';
-import { GUIDING_QUESTIONS, GUIDE_MAX, GUIDE_GAP_MS, GUIDE_WAIT_MS, MORPH_HELPERS, HELPER_THEN_NEXT, RESUME_AFTER_ANSWER } from '@/lib/settings';
+import { GUIDING_QUESTIONS, GUIDE_MAX, GUIDE_GAP_MS, GUIDE_WAIT_MS, MORPH_HELPERS, HELPER_THEN_NEXT, RESUME_AFTER_ANSWER, TALK_RULES } from '@/lib/settings';
 import { featureOn } from '@/lib/canvas/profile';
 import { JUST_TELL } from '@/lib/lesson/heard';
 import { guideFor } from '@/lib/lesson/ask';
 import { MIN_VISUAL_MS, MORPH_BACK_MS, BACK_QUICK_MS } from '@/lib/lesson/timings';
 import { SPEAKING } from '@/lib/lesson/playing';
-import { QUICK_TURN } from '@/lib/lesson/lines';
+import { QUICK_TURN, QUICK_TURN_INVITE } from '@/lib/lesson/lines';
 import type { Lesson } from '@/components/lesson/hooks/useLessonSetup';
 import type { Memory } from '@/components/lesson/hooks/useLessonMemory';
 import type { Screen } from '@/components/lesson/hooks/useLessonSettings';
@@ -30,7 +30,7 @@ import type { AnythingElse } from '@/components/lesson/hooks/useAnythingElse';
  * a slide asked for, and going back to the lesson after.
  */
 export function useAnswers({ lesson, now, screen, play, conf, chatLog, speech, floor, more }: { lesson: Lesson; now: Memory; screen: Screen; play: Playback; conf: Confusion; chatLog: ChatLog; speech: Speaking; floor: Floor; more: AnythingElse }) {
-  const { deck, isStatic, study, profile, topicOf, slideText, learnerName } = lesson;
+  const { deck, isStatic, study, profile, topicOf, slideText, learnerName, betterTalk } = lesson;
   const {
     yourTurnRef, meter, finnCheck, setFinnWaiting, resumeAfterTurn, micRef, setFinnReply, finnHow, learnerQuestions, learnerAskedAt, finnBusy,
     setActivityHint, midResume, askTurn, activitiesDone,
@@ -39,7 +39,7 @@ export function useAnswers({ lesson, now, screen, play, conf, chatLog, speech, f
   const { playerRef, tracking, cuesRef, setVariant, tutor, skipLock, cues, variant, playCue } = play;
   const { feel, noteStruggle } = conf;
   const { waitingOn, tutorBusyRef, answerTo } = chatLog;
-  const { finishThenPause, slideContext, findVariant, act, queueLine } = speech;
+  const { finishThenPause, slideContext, findVariant, act, queueLine, holdOn } = speech;
   const { finnVerdict, takeOverFromFinn } = floor;
   const { setMore, offerMore } = more;
 
@@ -97,7 +97,9 @@ export function useAnswers({ lesson, now, screen, play, conf, chatLog, speech, f
     const at = playerRef.current.slideIndex;
     const taught = deck.slides.slice(Math.max(0, at - 6), at).map((_, k, list) => slideText(at - list.length + k)).filter(Boolean).join(' | ').slice(-1500);
     // (the moment it takes: "… thinking" in the chat, as for any answer)
+    const ready = holdOn(quiet);   // ("let me think", when it takes a while)
     const ask = await waitingOn('professor', guideFor(question, `${slideContext()}${taught ? `\nTaught just before: ${taught}` : ''}`));
+    await ready();
     if (!ask || finnCheck.current !== null) return null;
     guidesUsed.current++;
     lastGuideAt.current = Date.now();
@@ -124,7 +126,7 @@ export function useAnswers({ lesson, now, screen, play, conf, chatLog, speech, f
       ? `They answered: "${mine.slice(0, 400)}". Now answer their question, building on what they said: if they worked it out, tell them so ` +
         'warmly and confirm it in a sentence; if partly, say what they got right and finish it; if not, kindly give the answer. Never say "wrong".'
       : 'They wanted the answer straight away, or said nothing: just answer it, warmly, without asking again.');
-  }, [finishThenPause, slideContext, tracking, interruptOn, deck, slideText, waitingOn, cuesRef, finnCheck, finnHow, micRef, playerRef, resumeAfterTurn, setFinnReply, setFinnWaiting]);
+  }, [finishThenPause, slideContext, tracking, interruptOn, deck, slideText, waitingOn, cuesRef, finnCheck, finnHow, micRef, playerRef, resumeAfterTurn, setFinnReply, setFinnWaiting, holdOn]);
   const answer = useCallback(async (question: string, opts: {
     /** A classmate asked it (their name): not counted as the learner's question */
     asker?: string;
@@ -187,7 +189,9 @@ export function useAnswers({ lesson, now, screen, play, conf, chatLog, speech, f
       ? `\nThis question is from ${opts.asker}, a classmate (not the learner). Answer ${opts.asker} by name, as a teacher answers a student in class.` +
         (learnerName.trim() ? ` Don't call ${opts.asker} ${learnerName.trim()}: ${learnerName.trim()} is the learner, not who asked.` : '')
       : '') + (opts.note ? `\n${opts.note}` : '') + guided;
-    const { decision, superseded } = await tutor.ask(question, context, { holdUntil: quiet, asker: opts.asker });
+    const ready = opts.asker ? undefined : holdOn(quiet);
+    const { decision, superseded } = await tutor.ask(question, context, { holdUntil: quiet, asker: opts.asker, before: ready });
+    void ready?.();   // (talked over before a word was said: no "let me think" now)
     answering = false;
     // A drawing that arrived near the end of the answer stays up a moment before the slide turns back
     const left = shownAt && !superseded ? MIN_VISUAL_MS - (Date.now() - shownAt) : 0;
@@ -208,7 +212,7 @@ export function useAnswers({ lesson, now, screen, play, conf, chatLog, speech, f
     // the learner's own question: "Anything else, or shall we go on?" first, with "Tell me more" (a classmate's: straight on)
     if (opts.asker) carryOn(); else { setMore([{ key: 'live', label: '', kind: 'live', question }]); void offerMore(carryOn); }
     return true;
-  }, [tutor, slideContext, tracking, findVariant, finishThenPause, deck, slideText, learnerName, composeSlide, offerMore, skipLock, setMore, guidingOk, guideFirst, learnerAskedAt, learnerQuestions, playerRef, setVariant, yourTurnRef]);
+  }, [tutor, slideContext, tracking, findVariant, finishThenPause, deck, slideText, learnerName, composeSlide, offerMore, skipLock, setMore, guidingOk, guideFirst, learnerAskedAt, learnerQuestions, playerRef, setVariant, yourTurnRef, holdOn]);
 
   /**
    * The learner is lost: show a reviewed variant slide for this topic if there
@@ -282,7 +286,9 @@ export function useAnswers({ lesson, now, screen, play, conf, chatLog, speech, f
       presentVariant({ title: '', body: '', narration: '', slide: own, variant: 'helper' }, after);
       return;
     }
+    const ready = holdOn(Promise.resolve(), true);
     const found = await findVariant(state, s?.topic ?? '', slideText(p.slideIndex), true);
+    await ready();
     if (found) {
       tracking.track('tutor_decision', { action: 'variant', variant: found.variant, title: found.title, state });
       presentVariant(found, after);
@@ -290,7 +296,7 @@ export function useAnswers({ lesson, now, screen, play, conf, chatLog, speech, f
     }
     tracking.track('tutor_decision', { action: 'plain' });
     act('cmd_simplify', () => playerRef.current.simplify());
-  }, [deck, slideText, tracking, act, findVariant, presentVariant, helperFor, noteStruggle, feel, finnBusy, playerRef, setActivityHint, tutorBusyRef, yourTurnRef]);
+  }, [deck, slideText, tracking, act, findVariant, presentVariant, helperFor, noteStruggle, feel, finnBusy, playerRef, setActivityHint, tutorBusyRef, yourTurnRef, holdOn]);
 
   /** "show me the slide (on X)": the authored slide for X (or this topic), narrated, then back to the lesson. */
   const showSlide = useCallback(async (query: string) => {
@@ -374,7 +380,7 @@ export function useAnswers({ lesson, now, screen, play, conf, chatLog, speech, f
       const getsIt = !st.confusion_marks && !st.simplify_requests && !st.repeats && st.self_check !== 'lost' && st.self_check !== 'kind';
       tracking.track('tutor_decision', { action: 'to_hands_on', quick: getsIt });
       p.jumpTo(box.id, getsIt);
-      if (getsIt) queueLine(() => playCue({ text: QUICK_TURN }));
+      if (getsIt) queueLine(() => playCue({ text: betterTalk && TALK_RULES ? QUICK_TURN_INVITE : QUICK_TURN }));
       return;
     }
     p.endSlide();

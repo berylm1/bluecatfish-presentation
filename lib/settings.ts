@@ -138,6 +138,23 @@ export const GUIDE_WAIT_MS = 45_000;      // the learner says nothing for this l
 export const WORKED_EXAMPLES = true;
 export const WORKED_MAX = 2;
 
+/* From the research papers (branch Research-improve). Each is off for Blue Catfish (the study's lesson stays as it was)
+ * and never in the study; a lesson can switch them on or off (Lesson panel). false here: never, in any lesson */
+// The teacher says at the start that they (and the classmates) are computers and can be wrong; asked, they say so too
+export const SAYS_ITS_AI = true;
+// How the AI talks: the teacher invites ("you could try") instead of ordering, points or asks when a learner is stuck
+// (never only cheers), uses a few of the learner's own words, and never answers by only saying the question again; the
+// classmates never act like a close friend (lib/lesson/talkRules.ts)
+export const TALK_RULES = true;
+// A short line ("Hmm, let me think about that.") when an answer takes longer than this to come: was silence
+export const WAIT_LINE = true;
+export const WAIT_LINE_AFTER_MS = 2000;
+// "Sorry, I didn't catch that": when a learner spoke and it couldn't be made out. Was: the lesson just carried on
+export const DIDNT_CATCH = true;
+export const DIDNT_CATCH_WAIT_MS = 6000;  // then the lesson waits this long for them to try again
+// The end quiz shows the question first; the choices come with "Show the choices" (remembering it first helps it stick)
+export const QUIZ_RECALL = true;
+
 /* ------------------------------------------------------------------ the study's pages */
 // The study is open: the home page's Start goes to it (consent, quizzes, survey), and /study and /study2 run.
 // false (after data collection): Start offers the lesson as adaptive or static, nothing is saved to the study, and

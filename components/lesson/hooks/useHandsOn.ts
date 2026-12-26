@@ -8,10 +8,10 @@ import type { ActivityMistake, FinnEvent } from '@/components/canvas/Activity';
 import { stuckMistake } from '@/lib/canvas/stuck';
 import { answerBasis } from '@/lib/canvas/aiFields';
 import { activePointer } from '@/lib/canvas/laser';
-import { WORKED_EXAMPLES, WORKED_MAX } from '@/lib/settings';
+import { TALK_RULES, WORKED_EXAMPLES, WORKED_MAX } from '@/lib/settings';
 import { featureOn } from '@/lib/canvas/profile';
 import { t } from '@/lib/uiText';
-import { SHOWN_LINE, goodCatch, NICE_TRY, TAKE_ANOTHER_LOOK, finnHandsOnLine, SKIP_LINE, THINK_LINE } from '@/lib/lesson/lines';
+import { SHOWN_LINE, goodCatch, NICE_TRY, TAKE_ANOTHER_LOOK, finnHandsOnLine, SKIP_LINE, THINK_LINE, THINK_LINE_INVITE, TAKE_ANOTHER_LOOK_INVITE } from '@/lib/lesson/lines';
 import { STEP_IN_AFTER, STEP_IN_MAX, MORPH_BACK_MS, SKIP_LOOK_MS } from '@/lib/lesson/timings';
 import type { Lesson } from '@/components/lesson/hooks/useLessonSetup';
 import type { Memory } from '@/components/lesson/hooks/useLessonMemory';
@@ -27,7 +27,7 @@ import type { Answers } from '@/components/lesson/hooks/useAnswers';
  * professor stepping in, finishing or skipping one, worked examples. Also the laser pointer.
  */
 export function useHandsOn({ lesson, now, screen, play, conf, chatLog, speech, answers }: { lesson: Lesson; now: Memory; screen: Screen; play: Playback; conf: Confusion; chatLog: ChatLog; speech: Speaking; answers: Answers }) {
-  const { deck, learnerName, isStatic, study, profile, topicOf, slideText } = lesson;
+  const { deck, learnerName, isStatic, study, profile, topicOf, slideText, betterTalk } = lesson;
   const {
     yourTurn, yourTurnRef, setActivityHint, finnMoves, setClassmateSaying, setFinnMoves, finnPlans, activitiesDone, activitiesSolved, answersShown,
     turnStarted, meter, setYourTurn, activitiesRevealed,
@@ -150,7 +150,7 @@ export function useHandsOn({ lesson, now, screen, play, conf, chatLog, speech, a
       track('tutor_decision', { action: 'activity_finn', item: e.item.slice(0, 80) });
       // the professor's replies, ready for when the learner gets to it
       if (e.correct) cuesRef.current.preload(goodCatch(e.item, e.correct, name));
-      cuesRef.current.preload(e.guess ? NICE_TRY : TAKE_ANOTHER_LOOK);
+      cuesRef.current.preload(e.guess ? NICE_TRY : betterTalk && TALK_RULES ? TAKE_ANOTHER_LOOK_INVITE : TAKE_ANOTHER_LOOK);
       queueLine(async () => {
         if (!onBox(id)) return;
         setClassmateSaying('finn');
@@ -166,7 +166,7 @@ export function useHandsOn({ lesson, now, screen, play, conf, chatLog, speech, a
       if (isStatic) return;   // (static: no hints)
       feel('hint', { box: id });
       setActivityHint((h) => h + 1);
-      queueLine(() => (onBox(id) ? cuesRef.current.play({ text: TAKE_ANOTHER_LOOK }) : undefined));
+      queueLine(() => (onBox(id) ? cuesRef.current.play({ text: betterTalk && TALK_RULES ? TAKE_ANOTHER_LOOK_INVITE : TAKE_ANOTHER_LOOK }) : undefined));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [learnerName, track, queueLine, feel]);
@@ -268,7 +268,7 @@ export function useHandsOn({ lesson, now, screen, play, conf, chatLog, speech, a
     if (!yourTurn) return;
     const el = deck.slides[player.slideIndex]?.elements.find((e) => e.id === yourTurn);
     if (el?.type !== 'activity' || el.kind !== 'cards' || /\bguess/i.test(spokenText(el))) return;
-    queueLine(() => (yourTurnRef.current === yourTurn ? playCue({ text: THINK_LINE }) : undefined));
+    queueLine(() => (yourTurnRef.current === yourTurn ? playCue({ text: betterTalk && TALK_RULES ? THINK_LINE_INVITE : THINK_LINE }) : undefined));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [yourTurn]);
   // Back on a hands-on slide (going back, or starting over): the lesson waits for it again

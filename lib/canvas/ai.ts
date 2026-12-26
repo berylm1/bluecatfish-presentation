@@ -30,7 +30,7 @@ const MIN_COMPLETION_TOKENS = 1000;   // chat()'s floor for max_completion_token
 export const STYLE =
   'You are {{teacher}}, a fun {{subject}} teacher talking to {{ages}} year olds about {{about}}. ' +
   'Upbeat and conversational, like telling a story. A little goofy, with light, dry, ' +
-  'playful sarcasm aimed at {{jokesAt}}, never at the learner. Facts must be exactly right.';
+  'playful sarcasm aimed at {{jokesAt}}, never at the learner. Facts must be exactly right.{{inviteRule}}';
 
 /**
  * Ask in your own language (ASK_IN_OWN_LANGUAGE, lib/settings.ts): the professor's answer to a question asked in another

@@ -5,7 +5,8 @@ import { chat, knowledge, STYLE } from './ai';
 import { autoFix, formatGuide, imagesFor, markAi, problems, toSlide, type LibImage } from './generate';
 import { hasWords } from './pictures';
 import { BANK_PER_TOPIC, fingerprint, slideBasis } from './aiFields';
-import { spokenText } from './queue';
+import { speakingOrder, spokenText } from './queue';
+import { onlyRepeats } from './wordChecks';
 import { slidesOnly } from '@/lib/study/content';
 import { CLASSMATES_ON_SCREEN } from '@/lib/settings';
 
@@ -155,6 +156,7 @@ export async function writeBankTopic(deck: Deck, topic: string,
         } catch { /* kept as it was */ }
       }
       if (!slide.elements.some((e) => !e.silent && e.say?.trim())) return null;   // nothing said: no answer
+      if (onlyRepeats(a.q, speakingOrder(slide).map(spokenText).join(' '))) return null;   // only says the question again: no answer either
       autoFix(slide);
       markAi(slide);
       return { id, topic, q: a.q, asker: KIND_ASKER[a.kind] ?? 'maya', slide, byAI: true, ...(a.anchor ? { anchor: a.anchor } : {}) };

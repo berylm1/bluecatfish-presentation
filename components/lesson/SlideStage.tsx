@@ -17,7 +17,7 @@ import AnswerCards from '@/components/lesson/AnswerCards';
  * The middle of the page: the slide (or the quiz, or the end screen) and what comes up over it.
  */
 export default function SlideStage(parts: LessonParts) {
-  const { deck } = parts.lesson;
+  const { deck, quizRecall } = parts.lesson;
   const { activityHint, activitiesSolved, activitiesRevealed, activitiesDone, finnMoves, yourTurn } = parts.now;
   const { soundsOn } = parts.screen;
   const { playCue, tracking, player, variant, selfCheck, toast } = parts.play;
@@ -29,7 +29,7 @@ export default function SlideStage(parts: LessonParts) {
     <div className="relative" data-bubble-avoid data-bubble-slide>
       {quizShowing ? (
         quiz.state === 'asking' && (
-          <Quiz questions={quiz.questions} width={SLIDE_WIDTH} say={(text) => playCue({ text })}
+          <Quiz questions={quiz.questions} width={SLIDE_WIDTH} recall={quizRecall} say={(text) => playCue({ text })}
             onAnswer={(i, right) => tracking.track('tutor_decision', { action: 'quiz_answer', right, q: quiz.questions[i]?.q.slice(0, 120) })}
             onDone={(right) => endQuiz('done', right)} onSkip={() => endQuiz('skipped')} />
         )

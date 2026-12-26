@@ -49,6 +49,8 @@ export function useTutor(lessonOnly = false) {
   const ask = useCallback(async (question: string, slideContext: string, opts: {
     /** Don't start speaking before this settles (the lesson finishing its sentence); the answer is written meanwhile */
     holdUntil?: Promise<void>;
+    /** Awaited just before the first word is said (the "let me think" line finishing: useSpeaking.ts holdOn) */
+    before?: () => Promise<void>;
     /** Asked by a classmate (their name), not the learner */
     asker?: string;
     /** How the turn is remembered in the conversation (default: the question, or a classmate's line as theirs) */
@@ -86,6 +88,8 @@ export function useTutor(lessonOnly = false) {
       if (seq !== askSeq.current) { res.body?.cancel().catch(() => {}); return { decision: null, superseded: true }; }   // talked over: drop the answer
       if (res.status === 429 || res.status === 413) {
         // Rate-limited or too long (lib/rateLimit.ts): say so kindly, then carry on
+        await opts.before?.();
+        if (seq !== askSeq.current) return { decision: null, superseded: true };
         const line = res.status === 413
           ? t('That’s a long one! Could you ask it in a shorter way?')
           : t('Let’s slow down a bit. Ask me again in a moment.');
@@ -106,6 +110,7 @@ export function useTutor(lessonOnly = false) {
       speech.beginStream();
       let raw = '';
       let pending = '';
+      let begun = false;
       // What's shown as it comes in: LaTeX the model slipped in ("\\(1/2\\)") as plain 1/2, and no long dashes. A dash at
       // the very end waits for the words after it (they may not have arrived yet)
       const shown = (t: string, over = false) => {
@@ -116,6 +121,11 @@ export function useTutor(lessonOnly = false) {
         const { done, value } = await reader.read();
         stillComing();
         if (done || seq !== askSeq.current) break;
+        if (!begun && opts.before) {
+          begun = true;
+          await opts.before();
+          if (seq !== askSeq.current) break;
+        }
         const chunk = decoder.decode(value, { stream: true });
         raw += chunk;
         full = shown(raw);
@@ -139,6 +149,7 @@ export function useTutor(lessonOnly = false) {
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       reportError('tutor', msg);
+      await opts.before?.();
       if (seq === askSeq.current) {
         // The connection failed: said in the professor's words, not the browser's ("Failed to fetch"), after whatever of the
         // answer came. The speech is ended either way. Was: an answer cut off halfway left it waiting for more for ever,

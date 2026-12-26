@@ -23,6 +23,7 @@ const GAP_MS = 200;
 const END_SILENCE_MS = 1100;    // quiet this long after speaking ends the turn
 const MAX_TURN_MS = 15000;
 const NO_SPEECH_MS = 6000;      // Talk pressed, nothing said: give up
+const UNCLEAR_MS = 700;         // this much sound, and no words made out: they said something that wasn't caught (not a cough)
 const MIN_LEVEL = 0.012;        // never trigger below this RMS
 const TRIGGER_MULT = 2.5;       // speech: this many times the background
 const SUSTAIN_MULT = 1.6;       // still speaking (lower, so soft word endings aren't cut)
@@ -32,6 +33,8 @@ const NOISE = /^(?:thank you|thanks|thanks for watching|thank you for watching|y
 
 /** The mic's level now, and the level that counts as speech (for the on-screen meter: read by polling, so it never redraws the page) */
 export type MicLevel = { level: number; threshold: number };
+/** A turn with no words: 'nothing' (silence, a cough, "hmm") or 'unclear' (they spoke, or held the button, and it couldn't be made out) */
+export type Missed = 'nothing' | 'unclear';
 export type ListenStatus = 'off' | 'idle' | 'listening' | 'processing';
 
 function encodeWav(chunks: Float32Array[], inRate: number): Blob {
@@ -76,7 +79,7 @@ export function useListener({
 }: {
   armed: boolean;
   bargeActive: boolean;
-  onTranscript: (text: string) => void;
+  onTranscript: (text: string, missed?: Missed) => void;
   onListenStart?: () => void;
 }) {
   const [status, setStatus] = useState<ListenStatus>('off');
@@ -86,7 +89,7 @@ export function useListener({
   // Latest values for the audio callback
   const live = useRef({ bargeActive, onTranscript, onListenStart });
   live.current = { bargeActive, onTranscript, onListenStart };
-  const turnRef = useRef<{ chunks: Float32Array[]; startedAt: number; lastVoice: number; spoke: boolean; manual: boolean; stop?: boolean; hold?: boolean; drop?: boolean } | null>(null);
+  const turnRef = useRef<{ chunks: Float32Array[]; startedAt: number; lastVoice: number; voiced: number; spoke: boolean; manual: boolean; stop?: boolean; hold?: boolean; drop?: boolean } | null>(null);
   const manualRequest = useRef(false);
   const holdRequest = useRef(false);   // the turn asked for is held (hold to talk): it ends when let go, not at a pause
 
@@ -128,7 +131,9 @@ export function useListener({
           turnRef.current = null;
           // (called off (talk({ drop })): nothing to send, not even to the transcriber; nothing said: nothing to send)
           if (turn.drop) { setStatus('idle'); return; }   // (called off: as if it never happened, nothing reported)
-          if (!turn.spoke) { setStatus('idle'); live.current.onTranscript(''); return; }
+          // (held the button, or spoke for a moment: they meant to say something)
+          const missed: Missed = turn.hold || turn.voiced >= UNCLEAR_MS ? 'unclear' : 'nothing';
+          if (!turn.spoke) { setStatus('idle'); live.current.onTranscript('', missed); return; }
           setStatus('processing');
           try {
             const form = new FormData();
@@ -136,16 +141,16 @@ export function useListener({
             const res = await fetch('/api/transcribe', { method: 'POST', body: form, headers: learnerHeaders(), signal: AbortSignal.timeout(25_000) });
             const data = await res.json();
             const text = String(data.text ?? '').trim();
-            live.current.onTranscript(text.length > 2 && !NOISE.test(text) ? text : '');
+            live.current.onTranscript(text.length > 2 && !NOISE.test(text) ? text : '', text ? 'nothing' : missed);
           } catch {
-            live.current.onTranscript('');
+            live.current.onTranscript('', missed);
           } finally {
             if (!stopped) setStatus('idle');
           }
         };
 
         const beginTurn = (isManual: boolean, now: number) => {
-          turnRef.current = { chunks: [...ring], startedAt: now, lastVoice: now, spoke: !isManual, manual: isManual, hold: isManual && holdRequest.current };
+          turnRef.current = { chunks: [...ring], startedAt: now, lastVoice: now, voiced: 0, spoke: !isManual, manual: isManual, hold: isManual && holdRequest.current };
           holdRequest.current = false;
           ring.length = 0;
           ringLen = 0;
@@ -160,7 +165,8 @@ export function useListener({
           for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
           const rms = Math.sqrt(sum / input.length);
           const now = performance.now();
-          if (floor < 0) floor = rms;
+          // (capped as below: someone already talking as the mic opens isn't the background. Was: their words counted as it, and were dropped)
+          if (floor < 0) floor = Math.min(0.03, rms);
           const trigger = Math.max(MIN_LEVEL, floor * TRIGGER_MULT);
           const sustain = Math.max(MIN_LEVEL * 0.6, floor * SUSTAIN_MULT);
           levelRef.current = { level: rms, threshold: trigger };
@@ -168,7 +174,7 @@ export function useListener({
           const turn = turnRef.current;
           if (turn) {
             turn.chunks.push(input);
-            if (rms > sustain) { turn.lastVoice = now; turn.spoke = true; }
+            if (rms > sustain) { turn.lastVoice = now; turn.spoke = true; turn.voiced += (input.length / rate) * 1000; }
             const quiet = now - turn.lastVoice;
             // (a held turn: only letting go, or the longest a turn can be, ends it; a pause to think doesn't)
             if (turn.stop || now - turn.startedAt > MAX_TURN_MS ||

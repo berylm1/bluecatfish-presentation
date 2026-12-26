@@ -4,6 +4,8 @@ import SlideCanvas from '@/components/canvas/SlideCanvas';
 import { BANK_PER_TOPIC } from '@/lib/canvas/aiFields';
 import type { Warning } from '@/lib/canvas/checks';
 import type { DeckBank, Slide } from '@/lib/canvas/types';
+import { speakingOrder, spokenText } from '@/lib/canvas/queue';
+import { onlyRepeats } from '@/lib/canvas/wordChecks';
 import { CLASSMATES } from '@/lib/classmates';
 import { AiBadge } from './AiBadge';
 import Card from './Card';
@@ -101,6 +103,7 @@ function BankSection({ bank, topic, pending, onBank, slides = [] }: {
   const off = !!bank?.off;
   const mine = (bank?.questions ?? []).filter((q) => q.topic === topic);
   const total = bank?.questions.length ?? 0;
+  const empty = new Set(mine.filter((q) => onlyRepeats(q.q, speakingOrder(q.slide).map(spokenText).join(' '))).map((q) => q.id));
   const topicSlides = slides.map((s, n) => ({ s, n })).filter(({ s }) => s.topic?.trim() === topic);
   const edit = (id: string, change: (q: DeckBank['questions'][number]) => DeckBank['questions'][number] | null) =>
     onBank((b) => b && { ...b, questions: b.questions.flatMap((q) => (q.id === id ? (change(q) ? [change(q)!] : []) : [q])) });
@@ -134,6 +137,7 @@ function BankSection({ bank, topic, pending, onBank, slides = [] }: {
                         <button className="shrink-0 w-6 h-6 rounded text-slate-600 hover:bg-red-50 hover:text-red-700" title="Take this question out" aria-label="Take this question out"
                           onClick={() => edit(q.id, () => null)}>✕</button>
                       </div>
+                      {empty.has(q.id) && <p className="rounded bg-amber-50 border border-amber-300 text-amber-950 px-1.5 py-1" data-empty-answer>The answer only says the question again. Ask it another way, or take it out.</p>}
                       {topicSlides.length > 0 && (
                         <label className="flex items-center gap-1.5 text-slate-600" title="The classmate asks it while this slide is up (or later in the topic)">
                           Asked on

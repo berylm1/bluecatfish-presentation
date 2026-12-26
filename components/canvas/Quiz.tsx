@@ -12,8 +12,10 @@ import { t } from '@/lib/uiText';
  * pick was right; a tap (or 1–4) answers. "Skip the quiz" is there the whole time, easy to see (and Esc).
  * Its words are the lesson's language's (lib/uiText.ts).
  */
-export default function Quiz({ questions, width, say, onAnswer, onDone, onSkip }: {
+export default function Quiz({ questions, width, recall = false, say, onAnswer, onDone, onSkip }: {
   questions: QuizQuestion[];
+  /** The question alone first, then "Show the choices" (QUIZ_RECALL, lib/settings.ts) */
+  recall?: boolean;
   /** CSS width (the slide's); the height follows at 16:9 on big screens */
   width: string;
   /** Professor Marine says it (resolves when done, or when cut off) */
@@ -24,6 +26,8 @@ export default function Quiz({ questions, width, say, onAnswer, onDone, onSkip }
 }) {
   const [at, setAt] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
+  const [shownAt, setShownAt] = useState(-1);   // the question whose choices are out (recall)
+  const choicesOut = !recall || shownAt === at;
   const [right, setRight] = useState(0);
   const q = questions[at];
   const last = at === questions.length - 1;
@@ -38,7 +42,7 @@ export default function Quiz({ questions, width, say, onAnswer, onDone, onSkip }
   }, [at]);
 
   const pick = (k: number) => {
-    if (picked !== null || !q) return;
+    if (picked !== null || !q || !choicesOut) return;
     setPicked(k);
     const ok = k === q.answer;
     if (ok) setRight((n) => n + 1);
@@ -46,14 +50,16 @@ export default function Quiz({ questions, width, say, onAnswer, onDone, onSkip }
     // ("The answer is: …", not "It's …": a choice can start with a capital, like "For fishing")
     sayRef.current(ok ? t(pickOne([...RIGHT])) : `${t('Not quite. The answer is: {answer}.', { answer: q.choices[q.answer] })}${q.why ? ` ${q.why}` : ''}`);
   };
+  const show = () => setShownAt(at);
   const next = () => {
+    if (!choicesOut) { show(); return; }
     if (picked === null) return;
     if (last) { onDone(right); return; }
     setAt((n) => n + 1);
     setPicked(null);
   };
 
-  // 1–4 (or A–D) answers; Enter goes on
+  // 1–4 (or A–D) answers; Enter goes on (or shows the choices)
   const keys = useRef({ pick, next });
   keys.current = { pick, next };
   const skipRef = useRef(onSkip);
@@ -88,7 +94,15 @@ export default function Quiz({ questions, width, say, onAnswer, onDone, onSkip }
         </button>
       </div>
       <h3 key={at} className="text-xl sm:text-2xl font-bold leading-snug animate-[pop-in_350ms_ease-out_both]">{q.q}</h3>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
+      {!choicesOut ? (
+        <div className="flex flex-col items-start gap-3" data-quiz-recall>
+          <p className="text-base sm:text-lg text-slate-600">{t('Think of your answer first.')}</p>
+          <button onClick={show} data-show-choices data-run-on
+            className="px-5 py-2.5 rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white font-semibold">
+            {t('Show the choices')}
+          </button>
+        </div>
+      ) : <div className={`grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3 ${recall && picked === null ? 'animate-[pop-in_300ms_ease-out_both]' : ''}`}>
         {q.choices.map((c, k) => {
           const isRight = k === q.answer;
           const tone = picked === null ? 'bg-white border-slate-200 hover:border-cyan-500 hover:bg-cyan-50'
@@ -105,7 +119,7 @@ export default function Quiz({ questions, width, say, onAnswer, onDone, onSkip }
             </button>
           );
         })}
-      </div>
+      </div>}
       {picked !== null && (
         <div className="flex flex-wrap items-center gap-3 animate-[pop-in_300ms_ease-out_both]" role="status">
           <p className={`flex-1 min-w-[12rem] text-sm sm:text-base ${picked === q.answer ? 'text-emerald-700 font-semibold' : 'text-slate-700'}`}>

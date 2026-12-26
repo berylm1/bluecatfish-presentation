@@ -32,7 +32,7 @@ export function useClassQuestions({ lesson, now, screen, play, chatLog, speech, 
   const { classmateOnRef } = screen;
   const { tutor, tracking, cues, setVariant, variantNow, playerRef } = play;
   const { answerTo, exchangeRef, waitingOn, addLine } = chatLog;
-  const { slideContext, headsUp, finishThenPause, mateSays } = speech;
+  const { slideContext, headsUp, finishThenPause, mateSays, holdOn } = speech;
   const { answeredAt, setMore, moreAbout, offerMore, moreNext, moreTimer, setMoreOffer } = more;
   const { helperSeq, variantMode, variantAfter, detourAt, setHelperActive, answer, guidingOk, guideFirst, moveOn } = answers;
   const { together, bankAsked, prepLine, lineFor, bankList, pictureFor, matchBank, runDetour, endDetour } = bank;
@@ -45,13 +45,13 @@ export function useClassQuestions({ lesson, now, screen, play, chatLog, speech, 
    * is lit while it's said. Resolves true when all were said; false when cut short.
    */
   const runTogether = useCallback(async (question: string, best: BankQuestion | null, related: BankQuestion[],
-    picture: Promise<{ url: string; description: string } | null>): Promise<boolean> => {
+    picture: Promise<{ url: string; description: string } | null>, ready?: () => Promise<void>): Promise<boolean> => {
     const seq = ++helperSeq.current;
     const live = () => seq === helperSeq.current;
     // the live answer is written while the classmates ask, and said after them
     let release = () => {};
     const gate = new Promise<void>((r) => { release = r; });
-    const liveAnswer = best ? null : tutor.ask(question, slideContext() + (related.length ? '\nAnswer in 1 or 2 short sentences: classmates asked questions too, and you answer theirs next.' : ''), { holdUntil: gate });
+    const liveAnswer = best ? null : tutor.ask(question, slideContext() + (related.length ? '\nAnswer in 1 or 2 short sentences: classmates asked questions too, and you answer theirs next.' : ''), { holdUntil: gate, before: ready });
     together.current = { question, live: !best };
     detourBusy.current = true;
     const turn = askTurn.current;
@@ -150,10 +150,14 @@ export function useClassQuestions({ lesson, now, screen, play, chatLog, speech, 
     if (cooling && classmateOnRef.current && budget.followUps > 0) tracking.track('tutor_decision', { action: 'follow_up_cooldown' });
     // (the wait, the lesson finishing its sentence and the bank looked up: "Professor Marine … thinking" in the chat;
     // was nothing for up to ~9 s, seen live)
+    const ready = holdOn(quiet);   // ("let me think", when it takes a while)
     const { best, related } = await waitingOn('professor', (async () => { const r = await matchBank(question, followUps); await quiet; return r; })());
-    if (my !== askTurn.current) return;   // another question (or command) came meanwhile
+    if (my !== askTurn.current) { void ready(); return; }   // another question (or command) came meanwhile
+    // (a recorded answer, or a classmate, speaks next; the professor's live answer waits for `ready` itself)
+    if (best || related.length) { await ready(); if (my !== askTurn.current) return; }
     if (best) tracking.track('tutor_decision', { action: 'bank_match', q: best.q.slice(0, 120) }, { bank_answers: 1 });
-    const done = best && !related.length ? await runDetour([{ q: best, ask: false }], true) : await runTogether(question, best, related, picture);
+    const done = best && !related.length ? await runDetour([{ q: best, ask: false }], true) : await runTogether(question, best, related, picture, ready);
+    void ready();
     if (done) {
       // what each answer was about ("Tell me more"): one per question; on a slide of several, each on its own area
       const many = related.length > 0;
