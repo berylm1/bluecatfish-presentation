@@ -30,7 +30,7 @@ export const UI_STRINGS = [
   // checking in, your turn, Finn
   'Another way to see it?', 'Pick up the pace?', 'Yes, show me', 'Yes', 'No thanks', 'Your turn: try it on the slide', 'Skip',
   'Is {name} right?', 'Not quite!', 'He’s right', 'Not sure', 'Or say what you think, and why…', 'Say it instead',
-  'Class discussion', 'Your turn: say it, or type it below. There’s no wrong answer.', 'I’m not sure', 'Type what you think…',
+  'Class discussion', '{name} asks', 'You', 'Your turn: say it, or type it below. There’s no wrong answer.', 'I’m not sure', 'Type what you think…',
   // hands-on boxes: the hints (lib/canvas/hintLadder.ts)
   'Hint', 'Bigger hint', 'Explain it', 'Close the hint', 'Thinking of a hint…',
   'Think about what has to happen before the others can.', 'Look at the last step you got. What could only happen right after it?', 'Which one could happen with nothing before it? Start there.',
