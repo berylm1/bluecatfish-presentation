@@ -121,7 +121,7 @@ function BankSection({ bank, topic, pending, onBank, slides = [] }: {
             ({total} in the lesson{pending.length ? `; ${pending.length} topic${pending.length === 1 ? '' : 's'} still to write` : ''}).
           </p>
           {!topic ? <p className="text-xs text-slate-600 mt-1">This slide has no topic yet.</p> : (
-            <details className="mt-1.5 rounded-md border border-slate-200" open={mine.length > 0 && mine.length <= 3}>
+            <details className="mt-1.5 rounded-md border border-slate-200" open={(mine.length > 0 && mine.length <= 3) || empty.size > 0}>
               <summary className="cursor-pointer px-2 py-1.5 text-xs font-semibold text-slate-700">
                 “{topic}”: {mine.length ? `${mine.length} question${mine.length === 1 ? '' : 's'}` : pending.includes(topic) ? 'written when you save' : 'none'}
               </summary>
