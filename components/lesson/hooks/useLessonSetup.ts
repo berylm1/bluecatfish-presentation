@@ -6,7 +6,7 @@ import type { Deck } from '@/lib/canvas/types';
 import { setLearnerLesson } from '@/lib/learnerSession';
 import { setTeacherName, setTeacherPicture } from '@/lib/teacher';
 import { enterProfile } from '@/lib/canvas/lessonContext';
-import { CLASSMATES_ON_SCREEN, QUIZ_RECALL, SAYS_ITS_AI } from '@/lib/settings';
+import { CLASSMATES_ON_SCREEN, HINT_LADDER, QUIZ_RECALL, SAYS_ITS_AI } from '@/lib/settings';
 import { featureOn, profileOf, teacherPicture, usesMath } from '@/lib/canvas/profile';
 import { setMathText } from '@/lib/mathText';
 import { setUiText, isEnglish } from '@/lib/uiText';
@@ -47,6 +47,7 @@ export function useLessonSetup({ deck, preview, startAt = 0, study = null, stati
   const saysAi = SAYS_ITS_AI && !study && featureOn(profile, 'saysAi', deck.lessonId);
   const betterTalk = !study && !isStatic && featureOn(profile, 'betterTalk', deck.lessonId);
   const quizRecall = QUIZ_RECALL && !study && featureOn(profile, 'quizRecall', deck.lessonId);
+  const hintLadder = HINT_LADDER && !study && !isStatic && featureOn(profile, 'hintLadder', deck.lessonId);
   const [started, setStarted] = useState(false);
   // What to call the learner (optional, asked on the start screen; remembered on this browser)
   const [learnerName, setLearnerName] = useState('');
@@ -63,7 +64,7 @@ export function useLessonSetup({ deck, preview, startAt = 0, study = null, stati
 
   return {
     deck, preview, startAt, study, staticMode, cameraStart, matesAllowed, isStatic, profile, onScreen, started, setStarted, learnerName,
-    setLearnerName, topicOf, slideText, saysAi, betterTalk, quizRecall,
+    setLearnerName, topicOf, slideText, saysAi, betterTalk, quizRecall, hintLadder,
   };
 }
 export type Lesson = ReturnType<typeof useLessonSetup>;

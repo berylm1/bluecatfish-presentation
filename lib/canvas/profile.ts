@@ -71,6 +71,8 @@ export interface LessonProfile {
   betterTalk?: boolean;
   /** The end quiz shows the question before its choices (QUIZ_RECALL). Not set: on, except for Blue Catfish */
   quizRecall?: boolean;
+  /** Hands-on activities: a small hint, a bigger one, then the explanation (HINT_LADDER). Not set: on, except for Blue Catfish */
+  hintLadder?: boolean;
   /** The knowledge bases it searches (its source chunks and pictures: supabase/migrations/024_knowledge_bases.sql).
    * Pictures in 'shared' are offered to every lesson too */
   knowledgeBases: string[];
@@ -147,7 +149,7 @@ export const teacherPicture = (p: Pick<LessonProfile, 'teacher'>): string =>
 
 /** Does the lesson use math (stacked fractions, the math visuals)? What's set, else by its subject */
 /** The lesson's own switches for the newer parts of the lesson page (each also has a switch for every lesson, lib/settings.ts) */
-export type LessonFeature = 'explainToFinn' | 'ownLanguage' | 'guidingQuestions' | 'workedExamples' | 'saysAi' | 'betterTalk' | 'quizRecall';
+export type LessonFeature = 'explainToFinn' | 'ownLanguage' | 'guidingQuestions' | 'workedExamples' | 'saysAi' | 'betterTalk' | 'quizRecall' | 'hintLadder';
 /** Is this part on for the lesson? Not set: on, except for Blue Catfish (the study's lesson stays as it was) */
 export const featureOn = (p: Partial<Pick<LessonProfile, LessonFeature>>, f: LessonFeature, lessonId: string): boolean =>
   p[f] ?? !/^blue-catfish/.test(lessonId);
@@ -241,6 +243,7 @@ export function sanitizeProfile(raw: unknown): Partial<LessonProfile> | undefine
     saysAi: typeof r.saysAi === 'boolean' ? r.saysAi : undefined,
     betterTalk: typeof r.betterTalk === 'boolean' ? r.betterTalk : undefined,
     quizRecall: typeof r.quizRecall === 'boolean' ? r.quizRecall : undefined,
+    hintLadder: typeof r.hintLadder === 'boolean' ? r.hintLadder : undefined,
     practical: str(r.practical, 200),
     jokesAt: str(r.jokesAt, 80),
     familyThings: list(r.familyThings, 5, 300),

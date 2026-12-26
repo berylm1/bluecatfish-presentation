@@ -3,7 +3,7 @@
 import { createContext, memo, useContext, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { Slide, SlideElement, TextElement, TextStyle } from '@/lib/canvas/types';
 import { ChartView, DiagramView } from './Visuals';
-import ActivityView, { type ActivityMistake, type FinnEvent, type FinnMove } from './Activity';
+import ActivityView, { type ActivityHints, type ActivityMistake, type FinnEvent, type FinnMove } from './Activity';
 import { planMorph, sameBase, type MorphPlan } from '@/lib/canvas/morph';
 import { contentRect, pictureStyle } from '@/lib/canvas/laser';
 import { typeset } from '@/lib/mathText';
@@ -134,7 +134,7 @@ function LaserDot({ el, p, imgRef }: { el: SlideElement; p: Pointer; imgRef: Rea
   );
 }
 
-function ElementView({ el, active, laser, dim = 1, interactive = false, onActivityDone, activityHint, solvedActivities, revealedActivities, settledActivities, activitySounds, onActivityMistake, finnMoves, onFinn, activityGuides, yourTurn }: {
+function ElementView({ el, active, laser, dim = 1, interactive = false, onActivityDone, activityHint, solvedActivities, revealedActivities, settledActivities, activitySounds, onActivityMistake, finnMoves, onFinn, activityGuides, yourTurn, hints }: {
   el: SlideElement; active: boolean; laser?: Pointer | null; dim?: number; interactive?: boolean; onActivityDone?: (id: string, shown?: boolean) => void; activityHint?: number;
   solvedActivities?: ReadonlySet<string>; settledActivities?: ReadonlySet<string>; activitySounds?: boolean;
   /** Skipped boxes: drawn again, solved (the answers shown) */
@@ -143,6 +143,7 @@ function ElementView({ el, active, laser, dim = 1, interactive = false, onActivi
   finnMoves?: Record<string, FinnMove>; onFinn?: (elementId: string, e: FinnEvent) => void; activityGuides?: Record<string, string>;
   /** The hands-on box whose turn it is (the professor has said what to do) */
   yourTurn?: string | null;
+  hints?: ActivityHints;
 }) {
   const imgRef = useRef<HTMLImageElement>(null);
   const decorative = el.type === 'image' && el.silent && !el.alt;
@@ -180,7 +181,8 @@ function ElementView({ el, active, laser, dim = 1, interactive = false, onActivi
         <ActivityView key={JSON.stringify([el.kind, el.items, el.groups, el.slider, el.src, !!revealedActivities?.has(el.id)])} el={el} interactive={interactive} onDone={(shown) => onActivityDone?.(el.id, shown)} hintNonce={activityHint}
           solved={solvedActivities?.has(el.id)} quiet={settledActivities?.has(el.id)} sounds={activitySounds}
           onMistake={(m) => onActivityMistake?.(el.id, m)}
-          finnMove={finnMoves?.[el.id] ?? null} onFinn={(e) => onFinn?.(el.id, e)} guide={activityGuides?.[el.id]} turn={yourTurn === el.id} />
+          finnMove={finnMoves?.[el.id] ?? null} onFinn={(e) => onFinn?.(el.id, e)} guide={activityGuides?.[el.id]} turn={yourTurn === el.id}
+          ladder={hints?.on} onNow={(now) => hints?.onNow(el.id, now)} onGot={(item) => hints?.onGot(el.id, item)} />
       ) : (
         // (its own clipping box: a picture zoomed in on a part stays inside its place)
         <span style={{ position: 'absolute', inset: 0, overflow: 'hidden', borderRadius: 'inherit', display: 'block' }}>
@@ -403,6 +405,7 @@ function SlideCanvas({
   onFinn,
   activityGuides,
   yourTurn,
+  hints,
   easyRead = false,
   children,
 }: {
@@ -442,6 +445,8 @@ function SlideCanvas({
   activityGuides?: Record<string, string>;
   /** The hands-on box whose turn it is (cards wait a moment for a guess) */
   yourTurn?: string | null;
+  /** The hint ladder (components/lesson/hooks/useHintLadder.ts) */
+  hints?: ActivityHints;
   /** "Easier reading" is on: more space in the words, a soft page */
   easyRead?: boolean;
   /** Drawn on top of the slide (the editor's selection boxes) */
@@ -475,7 +480,7 @@ function SlideCanvas({
         <ElementView key={el.id} el={el} active={el.id === activeId} laser={laser?.elementId === el.id ? laser.pointer : null}
           dim={activeId && slide.elements.some((e) => e.id === activeId) ? spotlight : 1}
           interactive={interactive} onActivityDone={onActivityDone} activityHint={activityHint} solvedActivities={solvedActivities} revealedActivities={revealedActivities} settledActivities={settledActivities} activitySounds={activitySounds} onActivityMistake={onActivityMistake}
-          finnMoves={finnMoves} onFinn={onFinn} activityGuides={activityGuides} yourTurn={yourTurn} />
+          finnMoves={finnMoves} onFinn={onFinn} activityGuides={activityGuides} yourTurn={yourTurn} hints={hints} />
       ))}
       {children}
     </div>

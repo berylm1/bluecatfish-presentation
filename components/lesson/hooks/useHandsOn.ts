@@ -20,6 +20,7 @@ import type { Playback } from '@/components/lesson/hooks/usePlayback';
 import type { Confusion } from '@/components/lesson/hooks/useConfusion';
 import type { ChatLog } from '@/components/lesson/hooks/useChatLog';
 import type { Speaking } from '@/components/lesson/hooks/useSpeaking';
+import { useHintLadder } from '@/components/lesson/hooks/useHintLadder';
 import type { Answers } from '@/components/lesson/hooks/useAnswers';
 
 /**
@@ -38,6 +39,7 @@ export function useHandsOn({ lesson, now, screen, play, conf, chatLog, speech, a
   const { tutorBusyRef } = chatLog;
   const { slideContext, queueLine } = speech;
   const { helperActive, fetchBoard, variantMode } = answers;
+  const ladder = useHintLadder({ lesson, now, play, conf, speech });
   const [settledTick, setSettledTick] = useState(0);   // bumped when a box is done or skipped (redraws it without its hand)
   const [activityGuides, setActivityGuides] = useState<Record<string, string>>({});   // the item the professor is explaining, by box
 
@@ -80,6 +82,7 @@ export function useHandsOn({ lesson, now, screen, play, conf, chatLog, speech, a
     mistakeCounts.current.set(key, n);
     feel(n >= 2 ? 'wrong_again' : 'wrong_move', { box: id, same: m.item });
     if (isStatic) return;   // (static: the box's own right and wrong only; the professor doesn't step in)
+    if (ladder.on) { ladder.wrong(id, m); return; }   // (a small hint, a bigger one, then explained: useHintLadder)
     const done = steppedIn.current.get(id) ?? new Set<string>();
     if (n < STEP_IN_AFTER || done.has(m.item) || done.size >= STEP_IN_MAX || yourTurnRef.current !== id || tutorBusyRef.current) return;
     done.add(m.item);
@@ -99,13 +102,39 @@ export function useHandsOn({ lesson, now, screen, play, conf, chatLog, speech, a
       { asker: 'Hands-on', remember: `(The learner kept getting "${m.item}" wrong in the hands-on activity; the professor explained it.)` })
       .finally(() => { if (stepInFor.current === id) stepInFor.current = null; });
   }, [track, deck, tutor, slideContext, noteStruggle, feel, cuesRef, playerRef, setActivityHint, tutorBusyRef, yourTurnRef]);
+  /** The top of the hint ladder: the professor explains the item. false: not now (busy, or enough explained on this box) */
+  ladder.explainRef.current = (id, at, chosen, tries) => {
+    const done = steppedIn.current.get(id) ?? new Set<string>();
+    if (done.has(at.item) || done.size >= STEP_IN_MAX || yourTurnRef.current !== id || tutorBusyRef.current) return false;
+    done.add(at.item);
+    steppedIn.current.set(id, done);
+    const box = deck.slides[playerRef.current.slideIndex]?.elements.find((e) => e.id === id);
+    const kind = box?.type === 'activity' ? box.kind : 'sort';
+    const right = at.correct.split('|')[0].trim();
+    track('tutor_decision', { action: 'activity_help', item: at.item.slice(0, 80) }, { confusion_marks: 1 });
+    feel('stepped_in', { box: id, same: at.item });
+    setActivityGuides((g) => ({ ...g, [id]: at.item }));
+    setActivityHint((h) => h + 1);
+    cuesRef.current.stop();
+    stepInFor.current = id;
+    const what = kind === 'order' ? `what comes next. It is "${at.item}": explain why it has to happen now`
+      : kind === 'answer' || kind === 'blank' ? `"${at.item}". The answer is "${right}": say it, and explain how to get there`
+        : kind === 'cards' ? `the card "${at.item}". Its back says "${right}": say it, and explain it`
+          : `"${at.item}". It goes with "${right}": say so, and explain WHY`;
+    void tutor.ask(`${kind === 'order' ? 'What comes next' : at.item.replace(/\?+$/, '')}? (stuck, ${tries} times)`,
+      slideContext() + `\nThe learner is doing the hands-on activity, has had two hints and is still stuck on ${what}` +
+        `${chosen && chosen !== at.item ? ` (they tried "${chosen}")` : ''}. This time it's fine to give it away: 1-2 short, kind sentences. Then invite them to finish it. No question at the end.`,
+      { asker: 'Hands-on', remember: `(The learner was stuck on "${at.item}" in the hands-on activity; after two hints the professor explained it.)` })
+      .finally(() => { if (stepInFor.current === id) stepInFor.current = null; });
+    return true;
+  };
   const stepInFor = useRef<string | null>(null);   // the box the professor is explaining right now (after repeated mistakes)
 
   // Worked examples (WORKED_EXAMPLES): a box the learner was really stuck on gets one, once it's done
   const boxMistakes = useRef(new Map<string, ActivityMistake[]>());   // box → its wrong moves, in order
   const workedDone = useRef(new Set<string>());
   /** The mistake to walk through, if the learner was really stuck on the box (never for one slip), else null */
-  const stuckOn = useCallback((id: string): ActivityMistake | null => stuckMistake(boxMistakes.current.get(id) ?? []), []);
+  const stuckOn = useCallback((id: string): ActivityMistake | null => stuckMistake(boxMistakes.current.get(id) ?? [], ladder.on ? 4 : 3), [ladder.on]);
   /** The professor walks through it, step by step, on a board drawn for it; resolves when it's over (or cut short) */
   const workedExample = useCallback(async (id: string, m: ActivityMistake) => {
     if (!WORKED_EXAMPLES || isStatic || study || !featureOn(profile, 'workedExamples', deck.lessonId)) return;
@@ -178,9 +207,11 @@ export function useHandsOn({ lesson, now, screen, play, conf, chatLog, speech, a
     // a fresh visit: no move from last time, no guide, mistakes counted again
     setFinnMoves((m) => { const n = { ...m }; for (const b of boxes) delete n[b.id]; return n; });
     setActivityGuides((g) => { const n = { ...g }; for (const b of boxes) delete n[b.id]; return n; });
+    ladder.forget(boxes.map((b) => b.id));
     for (const b of boxes) {
       finnPlans.current.delete(b.id);
       steppedIn.current.delete(b.id);
+      boxMistakes.current.delete(b.id);
       for (const k of [...mistakeCounts.current.keys()]) if (k.startsWith(`${b.id}|`)) mistakeCounts.current.delete(k);
       if (!classmateOnRef.current) continue;
       // Finn plays against the answer key: not on a box whose key the knowledge base didn't back up
@@ -211,6 +242,7 @@ export function useHandsOn({ lesson, now, screen, play, conf, chatLog, speech, a
     // Solved while the professor explains the item they kept getting wrong: the explanation stops (they've got
     // it), so it doesn't carry on over the praise and what comes next (was: the two overlapped)
     if (stepInFor.current === id) { stepInFor.current = null; tutor.cancel(); }
+    ladder.steppedPast(id);
     activitiesDone.current.add(id);
     activitiesSolved.current.add(id);
     // (finished with an answer given away, "Show me": not one they solved themselves on the end screen.
@@ -282,6 +314,6 @@ export function useHandsOn({ lesson, now, screen, play, conf, chatLog, speech, a
     if (yourTurn && player.activeId !== yourTurn) { setYourTurn(null); cuesRef.current.stop(); }   // (and Finn's hands-on line, if still going)
   }, [yourTurn, player.activeId, player.slideIndex, cuesRef, setYourTurn]);
 
-  return { settledTick, activityGuides, laser, mistakeCounts, steppedIn, onActivityMistake, finnSpoken, onFinn, onActivityDone, skipActivity };
+  return { settledTick, activityGuides, laser, mistakeCounts, steppedIn, onActivityMistake, finnSpoken, onFinn, onActivityDone, skipActivity, ladder };
 }
 export type HandsOn = ReturnType<typeof useHandsOn>;

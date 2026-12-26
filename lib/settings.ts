@@ -161,6 +161,11 @@ export const CALM_MODE = true;
 // Easier reading: more space between letters, words and lines, and a soft cream slide instead of a bright one
 export const EASIER_READING = true;
 
+// The hint ladder: stuck on an item of a hands-on activity, a learner gets a small hint, then a bigger one, then the
+// professor explains it. The wrong moves climb it, and a "Hint" button (or saying "hint"). Never in the static version.
+// false: as before (no hints in most activities; the second wrong move on an item, and the professor explains it)
+export const HINT_LADDER = true;
+
 /* ------------------------------------------------------------------ the study's pages */
 // The study is open: the home page's Start goes to it (consent, quizzes, survey), and /study and /study2 run.
 // false (after data collection): Start offers the lesson as adaptive or static, nothing is saved to the study, and

@@ -6,6 +6,7 @@ import Icon from '@/components/Icon';
 import { areaIds } from '@/lib/canvas/together';
 import { MORPH_HELPERS } from '@/lib/settings';
 import { t } from '@/lib/uiText';
+import { typeset } from '@/lib/mathText';
 import type { LessonParts } from '@/components/lesson/useLesson';
 
 /**
@@ -21,7 +22,8 @@ export default function SlidePrompts({ now, play, more, answers, classTalk, sect
   const { closedByLearner, answerSelfCheck, replayOffer, answerReplay } = section;
   const { micStatus, talk, askingHelp } = mic;
   const { answerCheckInButton } = check;
-  const { skipActivity } = hands;
+  const { skipActivity, ladder } = hands;
+  const { hint } = ladder;
   const { sideDock } = layout;
   return (
     <>
@@ -101,7 +103,22 @@ export default function SlidePrompts({ now, play, more, answers, classTalk, sect
         <div className={`absolute top-full left-1/2 -translate-x-1/2 mt-1 z-20 flex items-center gap-2 pl-4 pr-1 py-1 rounded-full bg-cyan-950/90 border border-cyan-300/30 text-white text-sm shadow-lg whitespace-nowrap
           [@media(max-height:500px)]:fixed [@media(max-height:500px)]:top-2 [@media(max-height:500px)]:right-2 [@media(max-height:500px)]:left-auto [@media(max-height:500px)]:translate-x-0 [@media(max-height:500px)]:mt-0${sideDock ? ' [@media(max-height:500px)]:!left-2 [@media(max-height:500px)]:!right-auto' : ''}`} role="status" data-your-turn>
           <span><Icon name="hands-on-activity" /> {t('Your turn: try it on the slide')}</span>
+          {ladder.canHint && (
+            <button className="px-3 py-1 rounded-full bg-amber-300 hover:bg-amber-200 text-slate-900 font-semibold inline-flex items-center gap-1 disabled:opacity-60" onClick={() => ladder.askHint()} disabled={!!hint && !hint.text} data-hint-button>
+              <Icon name="lightbulb" /> {!hint?.text || hint.top ? t('Hint') : hint.step === 'small' ? t('Bigger hint') : t('Explain it')}
+            </button>
+          )}
           <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={skipActivity} data-skip>{t('Skip')}</button>
+        </div>
+      )}
+      {/* The hint, across the slide's top edge (it grows upwards: the title and the box stay clear) */}
+      {hint && !variant && !selfCheck && (
+        <div className="absolute bottom-full translate-y-6 max-sm:translate-y-2 left-1/2 -translate-x-1/2 z-20 w-max max-w-[92%] flex items-start gap-2 pl-4 pr-1.5 py-2 rounded-2xl bg-amber-50 border-2 border-amber-300 text-slate-900 shadow-xl animate-[fade-in_300ms_ease_both]" role="status" data-hint-card={hint.step}>
+          <span className="text-amber-600 text-lg leading-6"><Icon name="lightbulb" /></span>
+          <p className="text-base leading-6 font-medium text-balance">
+            {hint.text ? <>{hint.label && <b className="font-bold">{typeset(hint.label)}: </b>}{typeset(hint.text)}</> : t('Thinking of a hint…')}
+          </p>
+          <button className="shrink-0 w-7 h-7 -mt-0.5 rounded-full text-slate-600 hover:bg-amber-200" onClick={ladder.closeHint} aria-label={t('Close the hint')}>✕</button>
         </div>
       )}
       {/* top-left: the bottom of the slide is where hands-on boxes have their controls (was: Finn's chip covered the slider) */}

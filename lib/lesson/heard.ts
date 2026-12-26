@@ -34,3 +34,5 @@ export function addressed(text: string): { who: ClassmateId; text: string } | nu
   const back = t.match(/^(.{4,}?)[,\s]+(maya|finn|leo)[?.!]*$/i);
   return back ? { who: back[2].toLowerCase() as ClassmateId, text: back[1].trim() } : null;
 }
+// In a hands-on box: they want a hint, not an answer to a question
+export const HINT_WANTED = /\b(hint|clue)s?\b|^\s*(please )?(can you )?help( me)?( please)?\s*[.!?]*\s*$|\bi'?m stuck\b/i;

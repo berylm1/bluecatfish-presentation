@@ -10,6 +10,7 @@ import { learnerHeaders } from '@/lib/learnerSession';
 import { playSound, type HandsOnSound } from '@/lib/canvas/sounds';
 import Icon from '@/components/Icon';
 import { mathTextOn, typeset } from '@/lib/mathText';
+import type { OnItem } from '@/lib/canvas/hintLadder';
 import { t } from '@/lib/uiText';
 
 /**
@@ -54,10 +55,16 @@ function FitBox({ fitKey, min = 2.2, max = 6.4, style, children }: { fitKey: str
 const IDLE_HINT_MS = 9000;   // stopped this long before finishing: the hand shows again
 const INK = '#0f172a';
 
-export default function ActivityView({ el, interactive, onDone, hintNonce = 0, solved = false, quiet = false, sounds = false, onMistake, finnMove, onFinn, guide, turn = false }: {
+export default function ActivityView({ el, interactive, onDone, hintNonce = 0, solved = false, quiet = false, sounds = false, onMistake, finnMove, onFinn, guide, turn = false, ladder = false, onNow, onGot }: {
   el: ActivityElement; interactive: boolean; onDone?: (shown?: boolean) => void;
   /** It's the learner's turn on this box now (the professor has said what to do) */
   turn?: boolean;
+  /** The lesson gives the hints here (the hint ladder): no hint of the box's own under a typed answer */
+  ladder?: boolean;
+  /** Hands over how to ask which item the learner is on (null: the box is gone) */
+  onNow?: (now: ((last?: string) => OnItem | null) | null) => void;
+  /** An item is right now */
+  onGot?: (item: string) => void;
   /** A wrong move: what it was about ("Blue catfish → Native"), for the learner stats and for stepping in when it repeats */
   onMistake?: (m: ActivityMistake) => void;
   /** Finn takes a turn (a new nonce = a new move): a sort item in the wrong group, or a wrong guess on a card */
@@ -92,6 +99,17 @@ export default function ActivityView({ el, interactive, onDone, hintNonce = 0, s
   const onMistakeRef = useRef(onMistake);
   onMistakeRef.current = onMistake;
   const mistake = useCallback((m: ActivityMistake) => { onMistakeRef.current?.(m); }, []);
+  const onGotRef = useRef(onGot);
+  onGotRef.current = onGot;
+  const got = useCallback((item: string) => { onGotRef.current?.(item); }, []);
+  const now = useRef<(last?: string) => OnItem | null>(() => null);
+  const onNowRef = useRef(onNow);
+  onNowRef.current = onNow;
+  useEffect(() => {
+    if (!interactive) return;
+    onNowRef.current?.((last) => (doneRef.current ? null : now.current(last)));
+    return () => onNowRef.current?.(null);
+  }, [interactive]);
   const onFinnRef = useRef(onFinn);
   onFinnRef.current = onFinn;
   const finnEvent = useCallback((e: FinnEvent) => { onFinnRef.current?.(e); }, []);
@@ -122,7 +140,7 @@ export default function ActivityView({ el, interactive, onDone, hintNonce = 0, s
 
   const ready = activityReady(el);
   const hint = interactive && ready && !touched && !done && !quiet;
-  const kit: Kit = { live: interactive && ready, interactive: interactive && ready && !done, hint, touch, finish, solved, sound, mistake, finnMove: interactive ? finnMove : null, finnEvent, guide, turn: interactive && turn };
+  const kit: Kit = { live: interactive && ready, interactive: interactive && ready && !done, hint, touch, finish, solved, sound, mistake, finnMove: interactive ? finnMove : null, finnEvent, guide, turn: interactive && turn, ladder, got, now };
   // A half-made box: the editor shows what's missing; learners see nothing (it isn't waited on either)
   if (!ready && interactive) return null;
   return (
@@ -163,10 +181,20 @@ type Kit = {
   sound: (k: HandsOnSound) => void; mistake: (m: ActivityMistake) => void;
   finnMove?: FinnMove | null; finnEvent: (e: FinnEvent) => void; guide?: string;
   turn: boolean;
+  ladder: boolean;
+  got: (item: string) => void;
+  /** Set by each kind of box: the item the learner is on (the one picked up, else `last`, the one hinted at or got wrong, else the next) */
+  now: React.RefObject<(last?: string) => OnItem | null>;
 };
 
 /** A wrong move: the item, where it went (or what was tapped instead), and where it belongs (or what comes next) */
 export type ActivityMistake = { label: string; item: string; chosen: string; correct: string };
+/** What the lesson's hint ladder needs from the boxes: which item the learner is on, and when one is right */
+export type ActivityHints = {
+  on: boolean;
+  onNow: (id: string, now: ((last?: string) => OnItem | null) | null) => void;
+  onGot: (id: string, item: string) => void;
+};
 /** Finn's turn in a hands-on box. item/group: a sort item and the (wrong) group; guess: his guess on card `item`. */
 export type FinnMove = { nonce: number; item: number; group?: number; guess?: string };
 export type FinnEvent =
@@ -244,6 +272,14 @@ function Sort({ el, kit }: { el: ActivityElement; kit: Kit }) {
   const guided = kit.guide !== undefined ? items.findIndex((it, i) => it.text === kit.guide && placed[i] !== correct(i)) : -1;
   const hintItem = guided >= 0 ? guided : left.length ? left[0] : finn ? finn.item : undefined;
 
+  useEffect(() => {
+    kit.now.current = (last) => {
+      const open = items.map((_, i) => i).filter((i) => placed[i] !== correct(i));
+      const i = selected ?? open.find((k) => items[k].text === last) ?? hintItem ?? open[0];
+      return i === undefined || !items[i] ? null : { item: items[i].text, correct: groups[correct(i)] ?? '' };
+    };
+  });
+
   // Finn's turn: he puts one item (still in the tray) in a wrong group
   const finnNonce = kit.finnMove?.nonce;
   useEffect(() => {
@@ -265,6 +301,7 @@ function Sort({ el, kit }: { el: ActivityElement; kit: Kit }) {
     if (correct(i) === bin) {
       const next = { ...placed, [i]: bin };
       setPlaced(next);
+      kit.got(items[i].text);
       const fixedFinn = finn?.item === i;
       if (fixedFinn) { setFinn(null); kit.finnEvent({ type: 'fixed', item: items[i].text, group: groups[bin] }); }
       // done = every item in its right group (Finn's mistake included)
@@ -409,6 +446,7 @@ function TypeAnswer({ el, kit }: { el: ActivityElement; kit: Kit }) {
   const answer = (item?.back ?? '').split('|')[0].trim();
   const last = at >= items.length - 1;
   const canType = fresh ? kit.live && !over : kit.interactive;
+  useEffect(() => { kit.now.current = () => (item && !fresh && result !== 'right' && result !== 'shown' ? { item: item.text, correct: item.back ?? '' } : null); });
   // Fill in the blank: the sentence is shown with its gap; with a word bank (the box's extra words) the learner taps a word
   const gap = el.kind === 'blank';
   const bank = useMemo(() => {
@@ -444,16 +482,17 @@ function TypeAnswer({ el, kit }: { el: ActivityElement; kit: Kit }) {
     if (answerMatches(value, item.back ?? '', gap ? '' : item.text)) {
       kit.sound('good');
       setResult('right'); setHint('');
+      if (!fresh) kit.got(item.text);
       window.setTimeout(next, 1100);
     } else {
       kit.sound('bad');
       if (!fresh) kit.mistake({ label: `${item.text} → ${value.trim()}`, item: item.text, chosen: value.trim(), correct: answer });
       setTries((t) => t + 1);
       setResult('wrong');
-      if (kit.live) askHint(value.trim());
+      if (kit.live && (fresh || !kit.ladder)) askHint(value.trim());
     }
   };
-  const show = () => { anyShown.current = true; setResult('shown'); setHint(''); setValue(answer); window.setTimeout(next, 2200); };
+  const show = () => { if (!fresh) kit.got(item.text); anyShown.current = true; setResult('shown'); setHint(''); setValue(answer); window.setTimeout(next, 2200); };
   // The same questions with other numbers (each checked on the server: one whose sum doesn't add up is left out)
   const practise = async () => {
     setFreshBusy(true); setFreshNote('');
@@ -564,6 +603,13 @@ function Match({ el, kit }: { el: ActivityElement; kit: Kit }) {
   const [made, setMade] = useState<Set<number>>(() => new Set(kit.solved ? items.map((_, i) => i) : []));
   const [left, setLeft] = useState<number | null>(null);
   const [wrong, setWrong] = useState<number | null>(null);   // the right-hand one just tried, wrongly
+  useEffect(() => {
+    kit.now.current = (last) => {
+      const open = items.map((_, i) => i).filter((i) => !made.has(i));
+      const i = left ?? open.find((k) => items[k].text === last) ?? open[0];
+      return i === undefined ? null : { item: items[i].text, correct: items[i].back ?? '' };
+    };
+  });
   const pick = (tapped: number) => {
     let r = tapped;
     if (!kit.interactive || left === null || made.has(r)) return;
@@ -580,6 +626,7 @@ function Match({ el, kit }: { el: ActivityElement; kit: Kit }) {
       kit.sound('good');
       const next = new Set(made).add(r);
       setMade(next); setLeft(null); setWrong(null);
+      kit.got(items[r].text);
       if (next.size === items.length) window.setTimeout(() => kit.finish(), 500);
     } else {
       kit.sound('bad');
@@ -616,11 +663,13 @@ function Order({ el, kit }: { el: ActivityElement; kit: Kit }) {
   const order = useMemo(() => shuffled(items.length, el.id + items.map((i) => i.text).join('|')), [el.id, items]);
   const [next, setNext] = useState(kit.solved ? items.length : 0);
   const [wrong, setWrong] = useState<number | null>(null);
+  useEffect(() => { kit.now.current = () => (items[next] ? { item: items[next].text, correct: items[next].text } : null); });
   const tap = (k: number) => {
     if (!kit.interactive || k < next) return;
     kit.touch();
     if (k === next) {
       setNext(next + 1);
+      kit.got(items[k].text);
       if (next + 1 === items.length) kit.finish();
       else kit.sound('good');
     } else {
@@ -686,11 +735,19 @@ function Cards({ el, kit }: { el: ActivityElement; kit: Kit }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kit.turn]);
   const first = items.findIndex((_, i) => !flipped.has(i));
+  useEffect(() => {
+    kit.now.current = (last) => {
+      const open = items.findIndex((it, i) => !flipped.has(i) && it.text === last);
+      const it = items[open >= 0 ? open : first];
+      return it && it.back ? { item: it.text, correct: it.back } : null;
+    };
+  });
   const flip = (i: number) => {
     if (!kit.interactive || flipped.has(i) || thinking) return;
     kit.touch();
     const next = new Set(flipped).add(i);
     setFlipped(next);
+    kit.got(items[i].text);
     kit.sound('good');
     if (finn?.item === i) kit.finnEvent({ type: 'revealed', item: items[i].text, guess: finn.guess });
     if (next.size === items.length) setTimeout(kit.finish, 900);   // a moment to read the last one

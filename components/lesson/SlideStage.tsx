@@ -23,7 +23,7 @@ export default function SlideStage(parts: LessonParts) {
   const { playCue, tracking, player, variant, selfCheck, toast } = parts.play;
   const { helperActive } = parts.answers;
   const { quizShowing, quiz, endQuiz } = parts.end;
-  const { laser, onActivityDone, settledTick, onActivityMistake, onFinn, activityGuides } = parts.hands;
+  const { laser, onActivityDone, settledTick, onActivityMistake, onFinn, activityGuides, ladder } = parts.hands;
   const { shownSlide } = parts.layout;
   return (
     <div className="relative" data-bubble-avoid data-bubble-slide>
@@ -40,7 +40,7 @@ export default function SlideStage(parts: LessonParts) {
         <SlideCanvas slide={shownSlide} width={SLIDE_WIDTH} activeId={variant ? helperActive : player.activeId} morph={MORPH_HELPERS && !calm} easyRead={easyRead} laser={laser} spotlight={SPOTLIGHT}
           interactive onActivityDone={onActivityDone} activityHint={activityHint}
           solvedActivities={activitiesSolved.current} revealedActivities={activitiesRevealed.current} settledActivities={activitiesDone.current} settledTick={settledTick} activitySounds={soundsOn} onActivityMistake={onActivityMistake}
-          finnMoves={finnMoves} onFinn={onFinn} activityGuides={activityGuides} yourTurn={variant || selfCheck ? null : yourTurn} />
+          finnMoves={finnMoves} onFinn={onFinn} activityGuides={activityGuides} yourTurn={variant || selfCheck ? null : yourTurn} hints={ladder.boxes} />
         </ClipAudio.Provider>
       )}
       {/* A topic's introduction is being said: a small title card for the part that's starting */}

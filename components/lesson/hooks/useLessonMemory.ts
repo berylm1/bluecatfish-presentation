@@ -76,6 +76,9 @@ export function useLessonMemory() {
   const resumeAfterTurn = useRef(true);
   const skipTranscript = useRef(false);   // answered with a button: drop what the mic heard
 
+  // "Give me a hint", said or typed (useHandsOn sets it): false when there's nothing to hint at
+  const hintWanted = useRef<() => boolean>(() => false);
+
   // Finn's plan for each hands-on box on a slide, made when the slide starts (so his line is ready to say)
   const finnPlans = useRef(new Map<string, Omit<FinnMove, 'nonce'>>());
 
@@ -84,7 +87,7 @@ export function useLessonMemory() {
     turnStarted, yourTurn, setYourTurn, yourTurnRef, activityHint, setActivityHint, finnMoves, setFinnMoves, checked, meter, detourBusy, askTurn,
     learnerQuestions, topicsSeen, classmateWho, lastMixUp, midTopics, mateTalkAt, shaky, carried, midResume, classmateTopics, finnResults, finnTurn,
     finnBusy, finnCheck, micRef, finnWaiting, setFinnWaiting, finnReply, setFinnReply, finnHow, helperUsed, resumeAfterTurn, skipTranscript,
-    finnPlans,
+    finnPlans, hintWanted,
   };
 }
 export type Memory = ReturnType<typeof useLessonMemory>;

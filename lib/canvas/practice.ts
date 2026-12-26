@@ -1,5 +1,6 @@
 import { chat } from './ai';
 import { parseNumber, acceptedAnswers } from './answerMatch';
+import { tellsAnswer, type HintAsk, type Hints } from './hintLadder';
 
 /*
  * Help with a "Type the answer" question, for the lesson page:
@@ -64,6 +65,36 @@ export async function hintFor(question: string, key: string, tried: string): Pro
   )).trim().replace(/^hint:\s*/i, '');
   const gives = acceptedAnswers(key).some((a) => a.length > 1 && new RegExp(`(^|[^\\w/.])${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\w/])`, 'i').test(out));
   return gives ? '' : out.slice(0, 240);
+}
+
+const ABOUT: Partial<Record<HintAsk['kind'], string>> = {
+  sort: 'Put each item in the group it belongs in.', match: 'Find what goes with each item.', order: 'Tap the steps in the right order.',
+  cards: 'Guess what is on the back of the card before flipping it.', answer: 'Type the answer to the question.', blank: 'Find the word missing from the sentence.',
+};
+/** Two hints for one item of a hands-on box (the hint ladder: lib/canvas/hintLadder.ts), neither says the answer. One that does: '' */
+export async function hintSteps(ask: HintAsk, slide: string): Promise<Hints> {
+  const o = JSON.parse(await chat(
+    'A learner aged {{ages}} is stuck on ONE item of a hands-on activity. Write two hints for it, in {{language}}. ' +
+      '"small": a nudge, under 18 words: what to notice first, or one small question that gets them thinking about it. ' +
+      '"big": a much stronger clue, under 30 words: the key fact or the next step, so only the last bit is left for them. ' +
+      'Neither says the answer, or which group, partner, word or step is right. Both are about this item, from the slide or plain facts you are sure of; ' +
+      'never make anything up. If they already tried something, help with that slip in "big". ' +
+      'Kind and plain, as a good teacher says it out loud. Never "wrong", never only "try again" or "you can do it". Reply as JSON: {"small":"…","big":"…"}',
+    [
+      `THE ACTIVITY: ${ask.prompt || ABOUT[ask.kind] || ''} (${ABOUT[ask.kind] ?? ''})`,
+      ask.kind === 'order' ? `STEPS ALREADY DONE: ${ask.choices.join(' → ') || 'none'}` : `THE ITEM THEY ARE ON: ${ask.item}`,
+      ask.kind !== 'order' && ask.choices.length ? `THE CHOICES: ${ask.choices.join(' | ')}` : '',
+      `${ask.kind === 'order' ? 'THE STEP THAT COMES NEXT' : 'THE RIGHT ANSWER'} (do not say it): ${ask.correct}`,
+      ask.tried.length ? `THEY TRIED: ${ask.tried.join(' | ')}` : 'THEY HAVE NOT TRIED ANYTHING YET',
+      slide ? `ON THE SLIDE: ${slide}` : '',
+    ].filter(Boolean).join('\n'),
+    true, 300,
+  ));
+  const clean = (v: unknown) => {
+    const s = String(v ?? '').trim().slice(0, 240);
+    return s && !tellsAnswer(s, ask) ? s : '';
+  };
+  return { small: clean(o?.small), big: clean(o?.big) };
 }
 
 /** The same kind of question with other numbers, checked: null when it isn't a sum, or the model's sum didn't add up */
