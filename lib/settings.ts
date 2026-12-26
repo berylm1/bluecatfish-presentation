@@ -166,6 +166,15 @@ export const EASIER_READING = true;
 // false: as before (no hints in most activities; the second wrong move on an item, and the professor explains it)
 export const HINT_LADDER = true;
 
+// Guess first: before a topic, now and then, the professor asks for a guess at something it's about to teach ("What do you
+// think blue catfish eat?"); once that has been said: "Remember your guess?". No score. The AI writes one question a topic
+// when the lesson is saved (the editor, "Intro & questions": change it, or switch it off for a topic). Never two topics in a
+// row, nor right after the learner answered something else, nor in the static version. false: never
+export const GUESS_FIRST = true;
+export const GUESS_MAX = 3;               // at most this many times a lesson
+export const GUESS_WAIT_MS = 30_000;      // no guess for this long: the lesson goes on
+export const GUESS_GAP_MS = 45_000;       // not this soon after the learner answered, or asked, something
+
 /* ------------------------------------------------------------------ the study's pages */
 // The study is open: the home page's Start goes to it (consent, quizzes, survey), and /study and /study2 run.
 // false (after data collection): Start offers the lesson as adaptive or static, nothing is saved to the study, and

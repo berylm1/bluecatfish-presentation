@@ -5,9 +5,10 @@ import { lazySupabaseAdmin } from '@/lib/supabase/admin';
 import { currentProfile, enterProfile } from './lessonContext';
 import { profileOf } from './profile';
 import { voiceFor } from '@/lib/voice';
-import type { Deck, Pointer, Slide, SlideElement } from './types';
+import type { Deck, Pointer, Slide, SlideElement, SlideGuess } from './types';
 import { spokenText } from './queue';
 import { introBasis, introText } from './intro';
+import { guessBasis, guessBoxes, needsGuess } from './guess';
 import {
   answerBasis, applyPatches, bankBasis, bankElements, needsBank, needsConcepts, needsUi, needsOrderCheck, needsPictureCheck, pictureBasis, needsQuiz, orderBasis, quizBasis, quizKey, audioKey, fingerprint, helperElements, needsAnswerCheck, needsAudio, needsCaption, needsHelper, needsIntro, needsIntroAudio, needsPlain, needsPlainAudio, needsPointers, needsSay, needsTopic,
   pointersBasis,
@@ -83,6 +84,31 @@ async function writeIntro(deck: Deck, i: number): Promise<string> {
       'Don\'t teach the facts yet, no question at the end, no quotation marks.',
     `Lesson: ${deck.title}\n${previous ? `Part before: ${previous}\n` : ''}This part: ${topic}\nWhat its slides show: ${coming.join(' || ').slice(0, 3000)}`,
   ).then((t) => t.trim().slice(0, 1000));   // (the stored limit; live read-aloud takes up to 1500)
+}
+
+/** The topic's "guess first" question (lib/canvas/guess.ts): what to guess, the answer, two other ideas, and the box that says it. Nothing worth guessing: no `ask` */
+async function writeGuess(deck: Deck, i: number): Promise<SlideGuess> {
+  const from = fingerprint(guessBasis(deck.slides, i));
+  const boxes = guessBoxes(deck.slides, i);
+  const o = JSON.parse(await chat(
+    'Before a part of a lesson for {{ages}} year olds, the teacher asks the learner to GUESS one interesting thing this part is about to teach. In {{language}}. ' +
+      'Pick ONE thing a curious learner could make a sensible guess at without knowing it yet (what something eats, how big it gets, why people did it, which came first), ' +
+      'and that one of the numbered boxes clearly tells. Not a definition, not a name or a date nobody could guess, nothing the introduction already gives away. ' +
+      '"ask": what the teacher says, one or two short spoken sentences, under 25 words, inviting ("What do you think … ? Take a guess."); it must not give the answer away. ' +
+      '"answer": the answer as that box tells it, 1 to 6 words. "others": two other ideas a learner might really guess, as short as the answer and the same kind of thing, but clearly not true here. ' +
+      '"box": the number of the box that tells the answer. If nothing here is worth guessing, reply {"ask":""}. ' +
+      'Reply as JSON: {"ask":"…","answer":"…","others":["…","…"],"box":1}',
+    `LESSON: ${deck.title}\nTHIS PART: ${deck.slides[i].topic ?? ''}\nITS INTRODUCTION: ${introText(deck.slides[i]) || '(none)'}\nITS BOXES:\n` +
+      boxes.map(({ el }, n) => `${n + 1}. ${spokenText(el)}`).join('\n').slice(0, 7000),
+    true, 300,
+  ));
+  const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const ask = str(o?.ask, 240), answer = str(o?.answer, 80);
+  const others = (Array.isArray(o?.others) ? o.others : []).map((x: unknown) => str(x, 80)).filter((x: string) => x && x.toLowerCase() !== answer.toLowerCase()).slice(0, 2);
+  const at = boxes[Math.round(Number(o?.box)) - 1];
+  // (gives itself away, or doesn't say where its answer is: none, until the topic changes)
+  if (!ask || !answer || !at || ask.toLowerCase().includes(answer.toLowerCase())) return { byAI: true, from };
+  return { ask, answer, others, slide: at.slide.id, box: at.el.id, byAI: true, from };
 }
 
 /** A short caption for a picture, from its description. */
@@ -398,6 +424,10 @@ export async function prepareDeck(
     } catch (e) { fail('Writing the quiz', e); }
   })() : Promise.resolve();
 
+  const guessTask = pool(deck.slides.map((_, i) => i).filter((i) => needsGuess(deck, i)), deadline, async (i) => {
+    try { keep({ slideId: deck.slides[i].id, kind: 'guess', guess: await writeGuess(deck, i) }); } catch (e) { fail('Writing a “guess first” question', e); }
+  });
+
   const orderTask = needsOrderCheck(deck) && timeFor(ORDER_TIME_MS) ? (async () => {
     const from = orderBasis(deck);
     const snapshot = structuredClone(deck);
@@ -464,6 +494,6 @@ export async function prepareDeck(
   const bankAudio = bankTask.then(() => pool(
     jobs(deck, needsAudio, false, true).filter((j) => j.bank).map((j) => ({ ...j, simple: false })), deadline, record));
 
-  await Promise.all([lessonAudio, introAudio, bankAudio, pictureTask, quizTask, orderTask, conceptsTask, uiTask]);
+  await Promise.all([lessonAudio, introAudio, bankAudio, guessTask, pictureTask, quizTask, orderTask, conceptsTask, uiTask]);
   return { patches, errors };
 }

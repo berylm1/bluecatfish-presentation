@@ -75,6 +75,7 @@ export async function translateSlides(slides: Slide[], language: string): Promis
       e.audioUrl = undefined; e.plainAudioUrl = undefined; e.audioFor = undefined; e.plainAudioFor = undefined;
     }
     if (s.topicByAI) s.topicFrom = fingerprint(slideBasis(s));
+    if (s.guess && !s.guess.off) s.guess = undefined;   // (written again too)
     if (s.intro && !s.intro.off) s.intro = undefined;   // (the topic's introduction: written again, in the new language)
   }
 }

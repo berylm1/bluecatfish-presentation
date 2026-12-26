@@ -197,6 +197,23 @@ export interface SlideIntro {
   off?: boolean;
 }
 
+/**
+ * Guess first: what the professor asks the learner to guess before the topic (kept on its first slide), its answer, two
+ * other ideas to pick from, and the box that says the answer (after it: "Remember your guess?"). lib/canvas/guess.ts
+ */
+export interface SlideGuess {
+  ask?: string;
+  answer?: string;
+  others?: string[];
+  slide?: string;
+  box?: string;
+  /** Written by the AI (with no `ask`: it found nothing worth guessing), and the fingerprint of the topic it was written from */
+  byAI?: boolean;
+  from?: string;
+  /** "No guess for this topic" */
+  off?: boolean;
+}
+
 export interface Slide {
   id: string;
   /** Editor-only. Consecutive slides with the same topic form one topic. */
@@ -208,6 +225,8 @@ export interface Slide {
   helper?: SlideHelper;
   /** Only on the first slide of a topic (lib/canvas/intro.ts) */
   intro?: SlideIntro;
+  /** Only on the first slide of a topic */
+  guess?: SlideGuess;
 }
 
 /** A fact the slide check looked at (lib/canvas/checkSlide.ts) */

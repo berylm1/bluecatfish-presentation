@@ -13,7 +13,7 @@ import type { LessonParts } from '@/components/lesson/useLesson';
  * The short questions and buttons that come up over the slide: back to the lesson, how did that section go, see it a
  * different way, anything else, the professor's check-in, your turn (hands-on), and who has a question.
  */
-export default function SlidePrompts({ now, play, more, answers, classTalk, section, mic, check, hands, layout }: Pick<LessonParts, 'now' | 'play' | 'more' | 'answers' | 'classTalk' | 'section' | 'mic' | 'check' | 'hands' | 'layout'>) {
+export default function SlidePrompts({ now, play, more, answers, classTalk, section, mic, check, hands, layout, guess }: Pick<LessonParts, 'now' | 'play' | 'more' | 'answers' | 'classTalk' | 'section' | 'mic' | 'check' | 'hands' | 'layout' | 'guess'>) {
   const { yourTurn, classmateSaying } = now;
   const { variant, selfCheck } = play;
   const { moreOffer, moreChips, askAnother, endMore } = more;
@@ -109,6 +109,12 @@ export default function SlidePrompts({ now, play, more, answers, classTalk, sect
             </button>
           )}
           <button className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25" onClick={skipActivity} data-skip>{t('Skip')}</button>
+        </div>
+      )}
+      {/* Guess first: their guess, while the professor comes back to it */}
+      {guess.guessRecalled && !variant && (
+        <div className="absolute bottom-full translate-y-6 max-sm:translate-y-2 left-1/2 -translate-x-1/2 z-20 w-max max-w-[92%] px-4 py-2 rounded-2xl bg-violet-50 border-2 border-violet-300 text-slate-900 shadow-xl text-base animate-[fade-in_300ms_ease_both]" role="status" data-guess-recalled>
+          <span className="font-semibold text-violet-800">{t('Your guess')}:</span> {typeset(guess.guessRecalled.guess)}
         </div>
       )}
       {/* The hint, across the slide's top edge (it grows upwards: the title and the box stay clear) */}

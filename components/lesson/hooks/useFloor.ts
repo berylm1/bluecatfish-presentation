@@ -8,7 +8,7 @@ import type { ChatLog } from '@/components/lesson/hooks/useChatLog';
  * Whose turn it is to talk: taking over from a classmate, and the learner's answer to one (typed, said or a button).
  */
 export function useFloor({ now, chatLog }: { now: Memory; chatLog: ChatLog }) {
-  const { finnBusy, finnTurn, setClassmateSaying, finnCheck, setFinnWaiting, setFinnReply, finnHow, micRef, skipTranscript } = now;
+  const { finnBusy, finnTurn, setClassmateSaying, finnCheck, setFinnWaiting, setFinnReply, finnHow, micRef, skipTranscript, answeredAt } = now;
   const { addLine } = chatLog;
   const takeOverFromFinn = useCallback(() => {
     if (!finnBusy.current) return;
@@ -21,6 +21,7 @@ export function useFloor({ now, chatLog }: { now: Memory; chatLog: ChatLog }) {
     if (!done) return false;
     if (verdict && !inChat) addLine('you', verdict);   // (typed in the ask box: already in the chat)
     finnCheck.current = null;
+    answeredAt.current = Date.now();
     setFinnWaiting(false);
     setFinnReply('');
     finnHow.current = how;
@@ -32,7 +33,7 @@ export function useFloor({ now, chatLog }: { now: Memory; chatLog: ChatLog }) {
     }
     done(verdict);
     return true;
-  }, [addLine, finnCheck, finnHow, micRef, setFinnReply, setFinnWaiting, skipTranscript]);
+  }, [addLine, answeredAt, finnCheck, finnHow, micRef, setFinnReply, setFinnWaiting, skipTranscript]);
 
   return { takeOverFromFinn, finnVerdict };
 }

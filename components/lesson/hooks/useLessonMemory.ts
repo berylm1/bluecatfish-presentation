@@ -19,6 +19,9 @@ export function useLessonMemory() {
   const topicEndRef = useRef<(from: number, to: number) => void>(() => {});
   // A classmate's moment after a box's sentence (useClassmates sets it)
   const midRef = useRef<{ due: (el: SlideElement) => boolean; run: () => void }>({ due: () => false, run: () => {} });
+  // Guess first: the question before a topic, and coming back to it (useGuessFirst sets it)
+  const guessRef = useRef<{ due: (el: SlideElement) => boolean; run: (el: SlideElement) => void }>({ due: () => false, run: () => {} });
+  const answeredAt = useRef(0);   // when the learner last answered a question of the lesson's (useFloor)
   // Hands-on boxes: the ones finished this lesson, and the one it's waiting on now
   const activitiesDone = useRef(new Set<string>());
   const activitiesSolved = useRef(new Set<string>());   // done by the learner (not skipped): drawn finished if drawn again
@@ -66,7 +69,7 @@ export function useLessonMemory() {
   const micRef = useRef<{ status: string; talk: () => void }>({ status: 'off', talk: () => {} });   // the mic (useAsking sets it)
   // Waiting for the learner's call on Finn: 'buttons' (Not quite! / He's right / Not sure), then 'open' (the professor
   // asked them to say more: no one-click answers, just their words, typed or said)
-  const [finnWaiting, setFinnWaiting] = useState<false | 'buttons' | 'open' | 'explain' | 'guide'>(false);
+  const [finnWaiting, setFinnWaiting] = useState<false | 'buttons' | 'open' | 'explain' | 'guide' | 'guess'>(false);
   const [finnReply, setFinnReply] = useState('');
   const finnHow = useRef<'voice' | 'button' | 'typed'>('button');   // how the last answer came (a button has no reasons in it)
   // Topics where "another way to see it" was used (useSectionCheck): hard ones
@@ -87,7 +90,7 @@ export function useLessonMemory() {
     turnStarted, yourTurn, setYourTurn, yourTurnRef, activityHint, setActivityHint, finnMoves, setFinnMoves, checked, meter, detourBusy, askTurn,
     learnerQuestions, topicsSeen, classmateWho, lastMixUp, midTopics, mateTalkAt, shaky, carried, midResume, classmateTopics, finnResults, finnTurn,
     finnBusy, finnCheck, micRef, finnWaiting, setFinnWaiting, finnReply, setFinnReply, finnHow, helperUsed, resumeAfterTurn, skipTranscript,
-    finnPlans, hintWanted,
+    finnPlans, hintWanted, guessRef, answeredAt,
   };
 }
 export type Memory = ReturnType<typeof useLessonMemory>;

@@ -3,7 +3,8 @@
 import SlideCanvas from '@/components/canvas/SlideCanvas';
 import { BANK_PER_TOPIC } from '@/lib/canvas/aiFields';
 import type { Warning } from '@/lib/canvas/checks';
-import type { DeckBank, Slide } from '@/lib/canvas/types';
+import type { DeckBank, Slide, SlideGuess } from '@/lib/canvas/types';
+import { guessBoxes } from '@/lib/canvas/guess';
 import { speakingOrder, spokenText } from '@/lib/canvas/queue';
 import { onlyRepeats } from '@/lib/canvas/wordChecks';
 import { CLASSMATES } from '@/lib/classmates';
@@ -15,10 +16,12 @@ import { hint, small } from './ui';
 // The side panel's "Intro & questions": what to look at on it, its topic's introduction, and its class questions; or, on the
 // cover, what the cover is. (Its topic and background are quick settings: the row above the slide, BoxRow.tsx.)
 
-export function SlideInspector({ slide, update, warnings, topicStart, introOn, bank, bankPending, slides, onBank, onGrowMedia }: {
+export function SlideInspector({ slide, update, warnings, topicStart, introOn, bank, bankPending, slides, onBank, onGrowMedia, guessOn }: {
   slide: Slide;
   /** The first slide of its topic: it has the topic's introduction */
   topicStart?: boolean;
+  /** This lesson has "guess first" (Lesson settings, Teacher) */
+  guessOn?: boolean;
   /** The slide its topic starts on (1 = the first), when it isn't this one */
   introOn?: number;
   update: (patch: Partial<Slide>) => void;
@@ -63,6 +66,7 @@ export function SlideInspector({ slide, update, warnings, topicStart, introOn, b
           </div>
         </Card>
       )}
+      {topicStart && guessOn && slides && <GuessCard slide={slide} slides={slides} update={update} />}
       {!topicStart && !!introOn && <p className="px-1 text-sm text-slate-700" data-intro-on>This topic’s introduction is on slide {introOn}, where the topic starts.</p>}
       {onBank && (
         <Card tone="shows" icon="raised-hand" title="Class questions" data-card="bank">
@@ -168,5 +172,52 @@ function BankSection({ bank, topic, pending, onBank, slides = [] }: {
         </>
       )}
     </div>
+  );
+}
+
+/** Guess first: what the teacher asks before this topic, and where in it the answer comes (lib/canvas/guess.ts) */
+function GuessCard({ slide, slides, update }: { slide: Slide; slides: Slide[]; update: (patch: Partial<Slide>) => void }) {
+  const g = slide.guess ?? {};
+  const i = slides.findIndex((s) => s.id === slide.id);
+  const boxes = i >= 0 ? guessBoxes(slides, i) : [];
+  // (changed by a person: theirs from now on, the AI leaves it alone)
+  const set = (patch: Partial<SlideGuess>) => {
+    const next = { ...g, ...patch, byAI: undefined, from: undefined };
+    update({ guess: next.ask || next.answer || next.others?.some(Boolean) || next.off ? next : undefined });
+  };
+  const line = 'w-full px-2.5 py-1.5 rounded-md border border-slate-400 bg-white text-sm text-slate-900 disabled:bg-slate-100 disabled:text-slate-500';
+  const other = (n: number) => (
+    <input className={line} value={g.others?.[n] ?? ''} maxLength={80} disabled={g.off} aria-label={`Another idea ${n + 1}`} placeholder="Another idea they might pick"
+      onChange={(e) => { const o = [g.others?.[0] ?? '', g.others?.[1] ?? '']; o[n] = e.target.value; set({ others: o }); }} />
+  );
+  const missing = !g.off && !!g.ask?.trim() && !g.answer?.trim();
+  return (
+    <Card tone="says" icon="sparkle" title={<>Guess first <AiBadge show={!!g.byAI && !!g.ask && !g.off} /></>} data-card="guess">
+      <div className="flex flex-col gap-2.5">
+        <GrowText aria-label="What to guess" fill={false} minRows={2} value={g.ask ?? ''} disabled={g.off} maxLength={240}
+          placeholder={g.off ? 'No guess for this topic' : g.byAI ? 'The AI found nothing here worth guessing. You can write one.' : 'Blank: the AI writes one when you save'}
+          onChange={(e) => set({ ask: e.target.value || undefined })} />
+        <p className={hint}>Asked after the introduction, in some topics (three a lesson at most). No score. Once the answer has been said, the teacher comes back to it.</p>
+        <label className="flex flex-col gap-1 text-sm text-slate-800">The answer
+          <input className={line} value={g.answer ?? ''} maxLength={80} disabled={g.off} aria-label="The answer" placeholder="A few words" onChange={(e) => set({ answer: e.target.value || undefined })} />
+        </label>
+        {missing && <p className="text-xs text-amber-900 bg-amber-50 border border-amber-300 rounded-md px-2.5 py-1.5">It isn’t asked until it has an answer.</p>}
+        <div className="flex flex-col gap-1.5 text-sm text-slate-800">Two other ideas to pick from{other(0)}{other(1)}</div>
+        <label className="flex flex-col gap-1 text-sm text-slate-800">The answer is said in
+          <select className={line} disabled={g.off || !boxes.length} aria-label="The answer is said in" value={boxes.some(({ slide: s, el }) => s.id === g.slide && el.id === g.box) ? `${g.slide}:${g.box}` : ''}
+            onChange={(e) => { const [s, b] = e.target.value.split(':'); set({ slide: s || undefined, box: b || undefined }); }}>
+            <option value="">The end of the topic</option>
+            {boxes.map(({ slide: s, el }) => {
+              const words = (el.type === 'text' ? el.text : spokenText(el)).replace(/\s+/g, ' ').trim();
+              return <option key={`${s.id}:${el.id}`} value={`${s.id}:${el.id}`}>Slide {slides.indexOf(s) + 1}: {words.length > 44 ? `${words.slice(0, 42)}…` : words}</option>;
+            })}
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          <input type="checkbox" checked={!!g.off} onChange={(e) => update({ guess: { ...g, off: e.target.checked || undefined } })} />
+          No guess for this topic
+        </label>
+      </div>
+    </Card>
   );
 }

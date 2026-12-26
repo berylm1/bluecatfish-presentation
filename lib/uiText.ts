@@ -86,6 +86,9 @@ export const UI_STRINGS = [
   'Not quite. The answer is: {answer}.', 'Not quite. The answer is:', 'That’s right!', 'See how you did →', 'Next question →',
   // A guiding question before the answer
   'Your turn: what do you think?', 'Just tell me',
+  // Guess first
+  'Take a guess', 'Or type your own guess…', 'Skip this', 'Your guess', 'Let’s find out!', 'Interesting! Let’s find out.', 'Remember your guess?',
+  'Remember your guess? You said “{guess}”, and that’s just what we found out!', 'Remember your guess? You said “{guess}”. Now you know: {answer}.',
   // Simpler words that stick
   'Simpler words from now on. You can switch it off under Simpler words.', 'Simpler words from now on.', 'The usual words again.', 'Always simpler',
   'Simpler words for the rest of the lesson: on (click to switch off)', 'Simpler words for the rest of the lesson: off (click to switch on)',

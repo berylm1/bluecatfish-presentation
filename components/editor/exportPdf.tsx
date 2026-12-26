@@ -6,6 +6,7 @@ import SlideCanvas from '@/components/canvas/SlideCanvas';
 import type { Deck, Slide, SlideElement } from '@/lib/canvas/types';
 import { shownWords, speakingOrder, spokenText, topicIndexes } from '@/lib/canvas/queue';
 import { introText, startsTopic } from '@/lib/canvas/intro';
+import { guessesFirst, guessFor } from '@/lib/canvas/guess';
 import { profileOf } from '@/lib/canvas/profile';
 
 // "Download PDF" in the slide editor, in two kinds:
@@ -35,6 +36,8 @@ export function pdfItems(deck: Deck, i: number): Item[] {
   const count: Partial<Record<SlideElement['type'], number>> = {};
   const name = (e: SlideElement) => `${KIND[e.type]} ${(count[e.type] = (count[e.type] ?? 0) + 1)}`;
   if (startsTopic(deck.slides, i) && introText(slide) && !slide.intro?.off) items.push({ label: 'Topic introduction', script: introText(slide) });
+  const guess = guessesFirst(deck) ? guessFor(deck.slides, i) : null;
+  if (guess) items.push({ label: 'Guess first (asked in some topics)', script: `${guess.ask} (${guess.answer})` });
   const spoken = speakingOrder(slide);
   const shown = (e: SlideElement) => e.type === 'text' ? e.text
     : e.type === 'image' ? [e.caption?.trim() && !e.captionOff ? `Caption: ${e.caption.trim()}` : '', e.alt?.trim() ? `Description: ${e.alt.trim()}` : ''].filter(Boolean).join('\n')

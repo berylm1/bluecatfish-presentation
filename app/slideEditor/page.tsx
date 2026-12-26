@@ -30,6 +30,7 @@ import { deckFromAnyVersion } from '@/lib/canvas/fromLegacy';
 import { growMedia } from '@/lib/canvas/fillSpace';
 import { answerState, countTodo, needsBank, openPictureIdeas, pictureBasis, pictureSkipKey, todoTotal, type Patch } from '@/lib/canvas/aiFields';
 import { startsTopic } from '@/lib/canvas/intro';
+import { guessesFirst } from '@/lib/canvas/guess';
 import { applyRepeatFix, type RepeatSuggestion } from '@/lib/canvas/repeats';
 import RepeatsPanel from '@/components/editor/RepeatsPanel';
 import LessonPanel from '@/components/editor/LessonPanel';
@@ -1421,6 +1422,7 @@ function Editor({
                   bank={deck.bank}
                   bankPending={needsBank(deck)}
                   slides={deck.slides}
+                  guessOn={guessesFirst(deck)}
                   onBank={(change) => ed.change((d) => { d.bank = change(d.bank ? structuredClone(d.bank) : undefined); }, 'deck:bank')}
                   onGrowMedia={() => {
                     // the layer being edited (the slide, or its helper): each box takes its grown place

@@ -67,6 +67,18 @@ export async function hintFor(question: string, key: string, tried: string): Pro
   return gives ? '' : out.slice(0, 240);
 }
 
+/** "Remember your guess?" (guess first: lib/canvas/guess.ts): what the learner guessed in their own words, next to what the lesson then said */
+export async function recallGuess(question: string, answer: string, guess: string): Promise<string> {
+  const out = (await chat(
+    'A teacher asked a learner aged {{ages}} for a guess before a part of the lesson. The lesson has now told the answer. Write what the teacher says, in {{language}}: ' +
+      'one or two short sentences, under 30 words, starting with "Remember your guess?" (in {{language}}). Say their guess back in a few words, then how it goes with the answer: the same, partly, or a different idea, ' +
+      'and what the answer is. Friendly and interested. Never "wrong", "incorrect", a score, or praise for being right. If what they wrote is a joke, rude or not a guess, only say the answer again kindly. Plain text only.',
+    `THE QUESTION: ${question}\nTHE ANSWER THE LESSON GAVE: ${answer}\nTHE LEARNER GUESSED: ${guess}`,
+    false, 200,
+  )).trim();
+  return /\b(wrong|incorrect)\b/i.test(out) ? '' : out.slice(0, 300);
+}
+
 const ABOUT: Partial<Record<HintAsk['kind'], string>> = {
   sort: 'Put each item in the group it belongs in.', match: 'Find what goes with each item.', order: 'Tap the steps in the right order.',
   cards: 'Guess what is on the back of the card before flipping it.', answer: 'Type the answer to the question.', blank: 'Find the word missing from the sentence.',

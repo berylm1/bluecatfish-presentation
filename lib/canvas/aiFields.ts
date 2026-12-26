@@ -1,6 +1,7 @@
-import type { ActivityElement, BankQuestion, Deck, DeckConcepts, OrderMove, PictureIdea, Pointer, QuizQuestion, Slide, SlideElement, SlideHelper } from './types';
+import type { ActivityElement, BankQuestion, Deck, DeckConcepts, OrderMove, PictureIdea, Pointer, QuizQuestion, Slide, SlideElement, SlideGuess, SlideHelper } from './types';
 import { activityReady, shownWords, spokenText } from './queue';
 import { introBasis, introText, startsTopic } from './intro';
+import { guessBasis, needsGuess } from './guess';
 import { voiceFor } from '@/lib/voice';
 import { currentProfile } from './lessonContext';
 import { isEnglish, uiStringsKey, type UiText } from '@/lib/uiText';
@@ -298,6 +299,8 @@ export interface Todo {
   helpers: number;
   pointers: number;
   intros: number;
+  /** Topics whose "guess first" question needs writing */
+  guesses: number;
   captions: number;
   answers: number;
   quiz: number;
@@ -317,7 +320,7 @@ export interface Todo {
 }
 
 export function countTodo(deck: Deck): Todo {
-  const t: Todo = { helpers: 0, pointers: 0, intros: 0, captions: 0, answers: 0, quiz: needsQuiz(deck) ? 1 : 0, order: needsOrderCheck(deck) ? 1 : 0, bank: needsBank(deck).length, concepts: needsConcepts(deck) ? 1 : 0, ui: needsUi(deck) ? 1 : 0, pictures: deck.slides.filter((sl) => needsPictureCheck(deck, sl)).length, topics: 0, say: 0, plain: 0, audio: 0 };
+  const t: Todo = { helpers: 0, pointers: 0, intros: 0, guesses: 0, captions: 0, answers: 0, quiz: needsQuiz(deck) ? 1 : 0, order: needsOrderCheck(deck) ? 1 : 0, bank: needsBank(deck).length, concepts: needsConcepts(deck) ? 1 : 0, ui: needsUi(deck) ? 1 : 0, pictures: deck.slides.filter((sl) => needsPictureCheck(deck, sl)).length, topics: 0, say: 0, plain: 0, audio: 0 };
   // The bank's answer slides speak (no plain versions: they're answers)
   for (const { el } of bankElements(deck)) {
     if (needsSay(el)) t.say++;
@@ -325,6 +328,7 @@ export function countTodo(deck: Deck): Todo {
   }
   deck.slides.forEach((_, i) => {
     if (needsIntro(deck.slides, i)) t.intros++;
+    if (needsGuess(deck, i)) t.guesses++;
     if (needsIntroAudio(deck.slides, i)) t.audio++;
   });
   for (const s of deck.slides) {
@@ -350,7 +354,7 @@ export function countTodo(deck: Deck): Todo {
   return t;
 }
 
-export const todoTotal = (t: Todo) => t.helpers + t.pointers + t.intros + t.captions + t.answers + t.quiz + t.order + t.bank + t.concepts + t.ui + t.pictures + t.topics + t.say + t.plain + t.audio;
+export const todoTotal = (t: Todo) => t.helpers + t.pointers + t.intros + t.guesses + t.captions + t.answers + t.quiz + t.order + t.bank + t.concepts + t.ui + t.pictures + t.topics + t.say + t.plain + t.audio;
 
 /* -------------------------------------------------------- applying */
 
@@ -360,6 +364,7 @@ export type Patch =
   | { slideId: string; kind: 'topic'; topic: string; topicFrom: string }
   | { slideId: string; kind: 'helper'; helper: SlideHelper }
   | { slideId: string; kind: 'intro'; say: string; sayFrom: string }
+  | { slideId: string; kind: 'guess'; guess: SlideGuess }
   | { slideId: string; kind: 'introAudio'; audioUrl: string; audioFor: string }
   | (At & { kind: 'caption'; caption: string; captionFrom: string })
   /** The answer check: corrected items / slider (if any) and the result; `from` = the box as it was checked */
@@ -460,6 +465,15 @@ export function applyPatches(deck: Deck, patches: Patch[]): number {
       // Only into a blank or AI-written intro, and only for the topic it was written for
       if (!slide.intro?.off && (!introText(slide) || slide.intro?.sayByAI) && fingerprint(introBasis(slide)) === p.sayFrom) {
         slide.intro = { ...slide.intro, say: p.say, sayByAI: true, sayFrom: p.sayFrom };
+        applied++;
+      }
+      continue;
+    }
+    if (p.kind === 'guess') {
+      // Only where there's none, or an AI-written one, and only for the topic as it was
+      const i = deck.slides.indexOf(slide as Slide);
+      if (i >= 0 && !slide.guess?.off && (!slide.guess?.ask?.trim() || slide.guess.byAI) && fingerprint(guessBasis(deck.slides, i)) === p.guess.from) {
+        slide.guess = structuredClone(p.guess);
         applied++;
       }
       continue;

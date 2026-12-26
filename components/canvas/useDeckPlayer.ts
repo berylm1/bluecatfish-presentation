@@ -388,6 +388,8 @@ export function useDeckPlayer(
       audioRef.current?.pause();
       setStatus('paused');
     },
+    /** No longer waiting for the learner (waitAfter): resume() goes on again, from what was said last */
+    release: () => { waitingRef.current = false; },
     /** On past the rest of this slide (what comes after it decides: the next slide, or a topic's end) */
     endSlide: () => setPos((p) => ({ ...p, clip: order.length, mode: 'normal', token: p.token + 1 })),
     /** To an element on this slide; quiet: a hands-on box without its instructions (straight to the learner's turn) */

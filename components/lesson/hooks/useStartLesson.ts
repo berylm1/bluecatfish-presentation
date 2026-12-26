@@ -22,11 +22,12 @@ import type { Asking } from '@/components/lesson/hooks/useAsking';
 import type { LessonEnd } from '@/components/lesson/hooks/useLessonEnd';
 import type { CheckIns } from '@/components/lesson/hooks/useCheckIns';
 import type { HandsOn } from '@/components/lesson/hooks/useHandsOn';
+import type { GuessFirst } from '@/components/lesson/hooks/useGuessFirst';
 
 /**
  * Starting the lesson (from the beginning, or where they left off) and starting over.
  */
-export function useStartLesson({ lesson, now, screen, play, conf, progress, chatLog, floor, answers, bank, mates, section, topicEnd, mic, end, check, hands }: { lesson: Lesson; now: Memory; screen: Screen; play: Playback; conf: Confusion; progress: ProgressPart; chatLog: ChatLog; floor: Floor; answers: Answers; bank: QuestionBank; mates: Classmates; section: SectionCheck; topicEnd: TopicEnd; mic: Asking; end: LessonEnd; check: CheckIns; hands: HandsOn }) {
+export function useStartLesson({ lesson, now, screen, play, conf, progress, chatLog, floor, answers, bank, mates, section, topicEnd, mic, end, check, hands, guess }: { lesson: Lesson; now: Memory; screen: Screen; play: Playback; conf: Confusion; progress: ProgressPart; chatLog: ChatLog; floor: Floor; answers: Answers; bank: QuestionBank; mates: Classmates; section: SectionCheck; topicEnd: TopicEnd; mic: Asking; end: LessonEnd; check: CheckIns; hands: HandsOn; guess: GuessFirst }) {
   const { preview, deck, topicOf, setStarted, learnerName, study, profile, saysAi, isStatic } = lesson;
   const { matesHere } = screen;
   const {
@@ -65,7 +66,7 @@ export function useStartLesson({ lesson, now, screen, play, conf, progress, chat
     roomCount.current = 0; setRoom(null);
     classmateWho.current = []; lastMixUp.current = -2; curious.current.clear(); struggles.current.clear();
     midTopics.current.clear(); shaky.current.clear(); carried.current.clear(); helperUsed.current.clear(); midMatch.current.clear(); midPending.current = null; midResume.current = false; struggleSlide.current = -1; mateTalkAt.current = 0;
-    finnSpoken.current.clear(); mistakeCounts.current.clear(); steppedIn.current.clear();
+    finnSpoken.current.clear(); mistakeCounts.current.clear(); steppedIn.current.clear(); guess.forgetGuesses();
     meter.current.reset(); liveLevel.current = 'clear'; topicLeft.current = null; lastPartial.current = '';
     plainHeard.current.clear(); checkInDue.current = null; checkInDone.current.clear(); checkInFor.current = null;
     // (a preview never touches the learner's saved place in this browser)

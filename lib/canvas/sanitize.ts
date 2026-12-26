@@ -235,6 +235,11 @@ function slide(raw: any, i: number): Slide {
       say: str(raw.intro.say, 1000), sayByAI: bool(raw.intro.sayByAI), sayFrom: tag(raw.intro.sayFrom),
       audioUrl: safeUrl(raw.intro.audioUrl), audioFor: tag(raw.intro.audioFor), off: bool(raw.intro.off),
     } : undefined,
+    guess: raw?.guess && typeof raw.guess === 'object' && (str(raw.guess.ask, 240) || raw.guess.off === true || raw.guess.byAI === true) ? {
+      ask: str(raw.guess.ask, 240), answer: str(raw.guess.answer, 80),
+      others: Array.isArray(raw.guess.others) ? raw.guess.others.map((o: unknown) => str(o, 80)).filter((o: string | undefined): o is string => !!o).slice(0, 3) : undefined,
+      slide: id(raw.guess.slide, '') || undefined, box: id(raw.guess.box, '') || undefined, byAI: bool(raw.guess.byAI), from: tag(raw.guess.from), off: bool(raw.guess.off),
+    } : undefined,
   };
 }
 

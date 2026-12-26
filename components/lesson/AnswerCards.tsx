@@ -4,6 +4,7 @@ import { Avatar } from '@/components/canvas/ClassChat';
 import { CLASSMATE_NAME } from '@/lib/voice';
 import Icon from '@/components/Icon';
 import { t } from '@/lib/uiText';
+import { typeset } from '@/lib/mathText';
 import type { LessonParts } from '@/components/lesson/useLesson';
 import DiscussionRoom from '@/components/lesson/DiscussionRoom';
 
@@ -16,6 +17,7 @@ export default function AnswerCards(parts: LessonParts) {
   const { finnVerdict } = parts.floor;
   const { explainAsk } = parts.explain;
   const { micStatus, talk } = parts.mic;
+  const { guessAsking } = parts.guess;
   return (
     <>
       {/* "Is Finn right?": a quick answer, or their own words (typed, or the mic). Was: only the three buttons */}
@@ -86,6 +88,39 @@ export default function AnswerCards(parts: LessonParts) {
             </button>
             <button className="px-3 py-1.5 shrink-0 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-900 font-semibold disabled:opacity-40" disabled={!finnReply.trim()}>{t('Send')}</button>
           </form>
+        </div>
+      )}
+      {/* Guess first: an idea to tap, or their own (typed, or the mic). No right or wrong here. The slide waits behind it, too
+          blurred to read (the answer may be on it); on a phone the card reaches past the slide's bottom edge */}
+      {finnWaiting === 'guess' && guessAsking && (
+        <div className="absolute inset-0 z-20 flex items-center max-sm:items-start justify-center rounded-xl bg-slate-950/60 backdrop-blur-md" role="dialog" aria-label={t('Take a guess')} data-guess>
+          <div className="w-[min(40rem,94%)] max-h-full overflow-y-auto max-sm:max-h-none max-sm:mt-3 flex flex-col gap-4 p-6 max-sm:p-4 rounded-2xl bg-white text-slate-900 shadow-2xl text-center [@media(max-height:500px)]:gap-1.5 [@media(max-height:500px)]:p-2.5 [@media(max-height:500px)]:text-sm">
+            <div>
+              <div className="text-sm font-bold uppercase tracking-wide text-violet-700">{t('Take a guess')}</div>
+              <p className="mt-1 text-xl max-sm:text-lg [@media(max-height:500px)]:text-base font-bold leading-snug text-balance">{typeset(guessAsking.ask)}</p>
+            </div>
+            {guessAsking.ideas.length > 1 && (
+              <div className="flex flex-wrap justify-center gap-2.5">
+                {guessAsking.ideas.map((idea) => (
+                  <button key={idea} onClick={() => finnVerdict(idea, 'button')} data-guess-idea
+                    className="px-5 py-2.5 [@media(max-height:500px)]:px-3 [@media(max-height:500px)]:py-1 rounded-xl border-2 border-violet-300 bg-violet-50 hover:bg-violet-100 hover:border-violet-500 font-semibold">{typeset(idea)}</button>
+                ))}
+              </div>
+            )}
+            <div className="flex items-center gap-2">
+              <form className="flex-1 min-w-0 flex items-center gap-2 pl-4 pr-1 py-1 rounded-full border-2 border-slate-300 focus-within:border-violet-500"
+                onSubmit={(e) => { e.preventDefault(); if (finnReply.trim()) finnVerdict(finnReply.trim().slice(0, 80), 'typed'); }}>
+                <input value={finnReply} onChange={(e) => setFinnReply(e.target.value)} maxLength={80} placeholder={t('Or type your own guess…')} aria-label={t('Or type your own guess…')}
+                  className="flex-1 min-w-0 bg-transparent outline-none placeholder:text-slate-500" />
+                <button type="button" className={`w-9 h-9 shrink-0 rounded-full ${micStatus === 'listening' ? 'bg-red-600 text-white animate-pulse' : 'bg-slate-100 hover:bg-slate-200'}`}
+                  onClick={() => talk()} disabled={micStatus === 'processing'} aria-label={micStatus === 'listening' ? t('Listening') : t('Say it instead')} title={t('Say it instead')}>
+                  {micStatus === 'listening' ? '●' : <Icon name="microphone" />}
+                </button>
+                {finnReply.trim() && <button className="px-4 py-1.5 shrink-0 rounded-full bg-violet-700 hover:bg-violet-600 text-white font-semibold">{t('Send')}</button>}
+              </form>
+              <button className="shrink-0 px-3 py-2 rounded-full text-slate-700 hover:bg-slate-100 font-medium" onClick={() => finnVerdict('', 'button')} data-run-on data-guess-skip>{t('Skip this')}</button>
+            </div>
+          </div>
         </div>
       )}
       <DiscussionRoom {...parts} />

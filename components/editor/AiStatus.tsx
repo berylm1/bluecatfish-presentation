@@ -55,7 +55,7 @@ export function AiPart({ lessonId, ai, todo, todoHere, open, onOpen, onSave }: {
   const rows: [number, string][] = [
     [todo.say, 'spoken words to write'], [todo.plain, 'simpler versions to write'], [todo.audio, 'voice clips to record'],
     [todo.helpers, 'extra-help slides to draft'], [todo.bank, 'topics that need class questions'], [todo.quiz, 'end-of-lesson quiz to write'],
-    [todo.intros, 'topic introductions to write'], [todo.topics, 'slides that need a topic name'], [todo.captions, 'picture captions to write'],
+    [todo.intros, 'topic introductions to write'], [todo.guesses, '“guess first” questions to write'], [todo.topics, 'slides that need a topic name'], [todo.captions, 'picture captions to write'],
     [todo.pointers, 'pictures that need laser-pointer marks'], [todo.answers, 'hands-on boxes whose answers need checking'],
     [todo.pictures, 'slides to look at for pictures'], [todo.order, 'story-order check'], [todo.concepts, 'idea map to draft'], [todo.ui, 'lesson buttons to translate'],
   ];

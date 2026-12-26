@@ -21,7 +21,7 @@ import type { Screen } from '@/components/lesson/hooks/useLessonSettings';
  */
 export function usePlayback({ lesson, now, screen }: { lesson: Lesson; now: Memory; screen: Screen }) {
   const { study, started, deck, topicOf, startAt, isStatic, learnerName, saysAi } = lesson;
-  const { checked, topicEndRef, activitiesDone, midRef, setYourTurn, turnStarted, finnPlans, yourTurnRef, setFinnMoves, meter } = now;
+  const { checked, topicEndRef, activitiesDone, midRef, setYourTurn, turnStarted, finnPlans, yourTurnRef, setFinnMoves, meter, guessRef } = now;
   const { classmateOnRef, matesHere } = screen;
   const [toast, setToast] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
@@ -56,8 +56,9 @@ export function usePlayback({ lesson, now, screen }: { lesson: Lesson; now: Memo
     // End of a topic: maybe Finn asks something first, then "How did that section go?"
     onHold: (from, to) => { topicEndRef.current(from, to); },
     // A hands-on box: after the professor says what to do, the learner's turn (until done or skipped)
-    waitAfter: (el) => (el.type === 'activity' && activityReady(el) && !activitiesDone.current.has(el.id)) || midRef.current.due(el),
+    waitAfter: (el) => (el.type === 'activity' && activityReady(el) && !activitiesDone.current.has(el.id)) || guessRef.current.due(el) || midRef.current.due(el),
     onWait: (el) => {
+      if (el.type !== 'activity' && guessRef.current.due(el)) { guessRef.current.run(el); return; }
       if (el.type !== 'activity') { midRef.current.run(); return; }   // (a classmate's moment: the lesson carries on after it)
       setYourTurn(el.id);
       turnStarted.current.set(el.id, Date.now());

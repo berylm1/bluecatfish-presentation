@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { lessonOf } from '@/lib/canvas/lessonProfiles';
 import { enterProfile } from '@/lib/canvas/lessonContext';
 import { rateLimit } from '@/lib/rateLimit';
-import { freshQuestion, hintFor, hintSteps } from '@/lib/canvas/practice';
+import { freshQuestion, hintFor, hintSteps, recallGuess } from '@/lib/canvas/practice';
 import { HINT_KINDS, type HintAsk } from '@/lib/canvas/hintLadder';
 
 export const dynamic = 'force-dynamic';
@@ -11,6 +11,7 @@ export const maxDuration = 30;
 // POST { kind: 'hint', question, answer, tried } → { hint }        (a hint after a wrong typed answer)
 // POST { kind: 'fresh', question, answer }       → { question, answer } | { none: true }   (the same sum, new numbers)
 // POST { kind: 'steps', ask: HintAsk, slide }    → { small, big }   (the hint ladder: a nudge and a bigger hint for one item)
+// POST { kind: 'guess', question, answer, tried } → { line }      (guess first: "Remember your guess? …")
 // From the lesson page's "Type the answer" boxes (components/canvas/Activity.tsx).
 export async function POST(req: Request) {
   const limited = await rateLimit(req, 'practice');
@@ -35,6 +36,7 @@ export async function POST(req: Request) {
       const tried = typeof body.tried === 'string' ? body.tried.trim().slice(0, 120) : '';
       return NextResponse.json({ hint: await hintFor(question, answer, tried) });
     }
+    if (body.kind === 'guess') return NextResponse.json({ line: await recallGuess(question, answer, words(body.tried, 80)) });
     if (body.kind === 'fresh') {
       const made = await freshQuestion(question, answer);
       return NextResponse.json(made ?? { none: true });

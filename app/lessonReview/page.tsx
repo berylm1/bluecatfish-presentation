@@ -15,6 +15,7 @@ import type { Deck, SlideElement } from '@/lib/canvas/types';
 import { gradeLevel, sentencesOf, wordsOf } from '@/lib/readability';
 import { profileOf } from '@/lib/canvas/profile';
 import { introText, startsTopic } from '@/lib/canvas/intro';
+import { guessesFirst, guessFor } from '@/lib/canvas/guess';
 
 /*
  * /lessonReview (?lesson=<id>, &preview=1 or &preview=ai for editors): the lesson to read, start to end, without
@@ -206,6 +207,7 @@ export default function LessonReview() {
             if (!shown.length) return null;
             const s0 = deck.slides[t.slides[0]];
             const intro = introText(s0);
+            const guess = guessesFirst(deck) ? guessFor(deck.slides, t.slides[0]) : null;
             return (
               <section key={n} id={`topic-${n + 1}`} data-topic className="flex flex-col gap-4 scroll-mt-6 !break-inside-auto">
                 <h2 className="text-xl font-bold mt-2">{n + 1}. {mark(t.name)}{details && <AiBadge show={t.byAI} short />}</h2>
@@ -214,6 +216,12 @@ export default function LessonReview() {
                   <h3 className="text-sm font-bold text-[#6b3f0b]">The professor introduces it{details && <AiBadge show={s0.intro?.sayByAI} short />}</h3>
                   <p className="mt-1 text-base leading-relaxed">{s0.intro?.off ? <span className="text-slate-700">Turned off for this topic.</span> : intro ? mark(intro) : <span className="text-slate-700">Not written yet: the AI writes one when the lesson is saved.</span>}</p>
                   {details && !s0.intro?.off && intro && <p className="text-xs text-slate-700 mt-1">{count(intro)} words</p>}
+                  {/* guess first: asked after it, in some topics */}
+                  {guess && (
+                    <p className="mt-2 pt-2 border-t border-[#e5cf9b] text-base leading-relaxed" data-guess-line>
+                      <b className="text-sm text-[#6b3f0b]">May ask for a guess:</b> {mark(guess.ask)} <span className="text-slate-700">({guess.answer}{guess.ideas.length > 1 ? `; or ${guess.ideas.filter((x) => x !== guess.answer).join(', ')}` : ''})</span>
+                    </p>
+                  )}
                 </div>
                 {shown.map((i) => {
                   const s = deck.slides[i];

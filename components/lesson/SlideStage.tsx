@@ -44,7 +44,7 @@ export default function SlideStage(parts: LessonParts) {
         </ClipAudio.Provider>
       )}
       {/* A topic's introduction is being said: a small title card for the part that's starting */}
-      {isIntroId(player.activeId) && !variant && deck.slides[player.slideIndex]?.topic && (
+      {isIntroId(player.activeId) && !variant && !parts.guess.guessAsking && deck.slides[player.slideIndex]?.topic && (
         // the slide waits behind, softly dimmed, until the introduction is over
         <div key={player.slideIndex} className="absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-slate-950/45 backdrop-blur-[2px] animate-[intro-fade_500ms_ease-out]" role="status">
           <div className="px-8 py-5 rounded-2xl bg-slate-900/90 text-white shadow-2xl text-center animate-[intro-card_600ms_ease-out]">
