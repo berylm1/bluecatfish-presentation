@@ -23,8 +23,7 @@ export function useExplainToFinn({ lesson, now, screen, play, conf, speech, mate
   const { isStatic, study, profile, deck, topicOf, started, learnerName, slideText } = lesson;
   const {
     classmateTopics, meter, classmateWho, mateTalkAt, finnBusy, setClassmateSaying, finnCheck, setFinnWaiting, resumeAfterTurn, micRef, setFinnReply,
-    finnHow,
-  } = now;
+    finnHow, patient } = now;
   const { classmateOnRef, interruptOn } = screen;
   const { player, tracking, cues, playerRef, tutor } = play;
   const { meterNow, feel } = conf;
@@ -108,7 +107,7 @@ export function useExplainToFinn({ lesson, now, screen, play, conf, speech, mate
         finnCheck.current = resolve;
         setFinnWaiting('explain');
         if (interruptOn) { resumeAfterTurn.current = false; micRef.current.talk(); }
-        setTimeout(() => {
+        patient(() => {
           if (finnCheck.current !== resolve) return;
           finnCheck.current = null;
           setFinnWaiting(false);

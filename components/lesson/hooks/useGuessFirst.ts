@@ -19,7 +19,7 @@ import type { ChatLog } from '@/components/lesson/hooks/useChatLog';
  */
 export function useGuessFirst({ lesson, now, screen, play, chatLog }: { lesson: Lesson; now: Memory; screen: Screen; play: Playback; chatLog: ChatLog }) {
   const { deck, topicOf, guessFirst, started } = lesson;
-  const { guessRef, finnBusy, finnTurn, finnCheck, setFinnWaiting, setFinnReply, finnHow, micRef, resumeAfterTurn, answeredAt, learnerAskedAt, mateTalkAt, detourBusy, meter } = now;
+  const { guessRef, finnBusy, finnTurn, finnCheck, setFinnWaiting, setFinnReply, finnHow, micRef, resumeAfterTurn, answeredAt, learnerAskedAt, mateTalkAt, detourBusy, meter, patient, helpComing, askTurn } = now;
   const { interruptOn } = screen;
   const { player, playerRef, cuesRef, variantNow, tracking } = play;
   const { tutorBusyRef } = chatLog;
@@ -48,11 +48,12 @@ export function useGuessFirst({ lesson, now, screen, play, chatLog }: { lesson: 
 
   /** On with the lesson from where it waited, if nothing else took over */
   const goOn = (id: string) => { if (playerRef.current.activeId === id) playerRef.current.nextClip(); };
-  const goOnIfQuiet = (id: string) => {
+  /** turn: the learner's turn (askTurn) as it began. A newer one (they typed "next", or a question) carries the lesson on itself */
+  const goOnIfQuiet = (id: string, turn: number) => {
     playerRef.current.release();   // (what took over, "I'm lost" say, carries the lesson on itself when it's done)
     setTimeout(() => {
       const p = playerRef.current;
-      if (!detourBusy.current && !tutorBusyRef.current && !variantNow.current && !finnBusy.current && p.status === 'paused') goOn(id);
+      if (askTurn.current === turn && !helpComing.current && !detourBusy.current && !tutorBusyRef.current && !variantNow.current && !finnBusy.current && p.status === 'paused') goOn(id);
     }, 400);
   };
 
@@ -60,19 +61,19 @@ export function useGuessFirst({ lesson, now, screen, play, chatLog }: { lesson: 
     const topic = topicOf[playerRef.current.slideIndex] ?? 0;
     count.current++;
     lastTopic.current = topic;
-    const my = ++finnTurn.current;
+    const my = ++finnTurn.current, turn = askTurn.current;
     finnBusy.current = true;   // (their turn, like after a classmate: Next, "I'm lost"… call it off)
     tracking.track('tutor_decision', { action: 'guess_ask', question: g.ask.slice(0, 200) });
     setAsking(g);
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let callOff = () => {};
     const answered = new Promise<string | null>((resolve) => {
       finnCheck.current = resolve;
       setFinnWaiting('guess');
       // (the ideas can be tapped while the question is being said; the wait starts after it)
       void cuesRef.current.play({ text: g.ask }).then(() => {
         if (finnCheck.current !== resolve) return;
-        if (interruptOn) { resumeAfterTurn.current = false; micRef.current.talk(); }
-        timer = setTimeout(() => {
+        if (interruptOn && micRef.current.status === 'idle') { resumeAfterTurn.current = false; micRef.current.talk(); }
+        callOff = patient(() => {
           if (finnCheck.current !== resolve) return;
           finnCheck.current = null;
           setFinnWaiting(false);
@@ -83,23 +84,23 @@ export function useGuessFirst({ lesson, now, screen, play, chatLog }: { lesson: 
       });
     });
     const mine = await answered;
-    clearTimeout(timer);
+    callOff();
     setAsking(null);
     const over = mine === null || finnTurn.current !== my;
     if (!over) finnBusy.current = false;
-    if (over) { goOnIfQuiet(id); return; }
+    if (over) { goOnIfQuiet(id, turn); return; }
     cuesRef.current.stop();   // (answered while it was still being said)
     const guess = mine.trim().replace(/\s+/g, ' ').slice(0, 80);
     tracking.track('tutor_decision', { action: 'guess_answer', how: guess ? finnHow.current : 'none', answer: guess, question: g.ask.slice(0, 120) });
     if (guess) guessed.current = { topic, at: g.at, line: recallLine(g, guess).then((line) => { cuesRef.current.preload(line); return line; }) };
     if (guess) mineRef.current = guess;
     const ok = await cuesRef.current.play({ text: guess ? t('Interesting! Let’s find out.') : t('Let’s find out!') });
-    if (ok && finnTurn.current === my) goOn(id); else goOnIfQuiet(id);
+    if (ok && finnTurn.current === my) goOn(id); else goOnIfQuiet(id, turn);
   };
   const mineRef = useRef('');
 
   const recall = async (id: string) => {
-    const g = guessed.current;
+    const g = guessed.current, turn = askTurn.current;
     guessed.current = null;
     if (!g) { goOn(id); return; }
     const line = await g.line;
@@ -108,7 +109,7 @@ export function useGuessFirst({ lesson, now, screen, play, chatLog }: { lesson: 
     setRecalled({ guess: mineRef.current });
     const ok = await cuesRef.current.play({ text: line });
     setRecalled(null);
-    if (ok) goOn(id); else goOnIfQuiet(id);
+    if (ok) goOn(id); else goOnIfQuiet(id, turn);
   };
 
   const boxKey = (id: string) => `${deck.slides[playerRef.current.slideIndex]?.id}:${id}`;

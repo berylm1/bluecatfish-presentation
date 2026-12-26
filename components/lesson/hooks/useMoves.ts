@@ -85,8 +85,8 @@ export function useMoves({ lesson, now, play, conf, chatLog, speech, floor, answ
       else if (e.key === 'PageDown') skipTo(player.nextSlide, false);
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') goBack();
       else if (e.key === ' ') { e.preventDefault(); if (player.status === 'paused') resumeLesson(); else player.pause(); }
-      else if (e.key.toLowerCase() === 'r') { feel('again'); player.repeat(); }
-      else if (e.key.toLowerCase() === 's' && !isStatic) { feel('simpler'); player.simplify(); simplerStick(); }
+      else if (e.key.toLowerCase() === 'r') { settleTurn(); feel('again'); player.repeat(); }
+      else if (e.key.toLowerCase() === 's' && !isStatic) { settleTurn(); feel('simpler'); player.simplify(); simplerStick(); }
       else if (e.key.toLowerCase() === 'l' && !isStatic) confused();
       else return;
     };

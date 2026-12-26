@@ -10,7 +10,7 @@ import { lessonText } from '@/lib/canvas/lessonText';
 import { DIDNT_CATCH, DIDNT_CATCH_WAIT_MS, LIVE_CLASSMATES, HOLD_MIN_MS } from '@/lib/settings';
 import { questionSignal } from '@/lib/confusion';
 import { MATE_UNSURE } from '@/lib/lesson/lines';
-import { GO_ON, YES, NO, addressed, CONFUSED, HINT_WANTED, MAP_WANTED } from '@/lib/lesson/heard';
+import { GO_ON, YES, NO, addressed, CONFUSED, HINT_WANTED, MAP_WANTED, ASKS_BACK } from '@/lib/lesson/heard';
 import { SPEAKING } from '@/lib/lesson/playing';
 import type { Lesson } from '@/components/lesson/hooks/useLessonSetup';
 import type { Memory } from '@/components/lesson/hooks/useLessonMemory';
@@ -33,7 +33,7 @@ import type { SectionCheck } from '@/components/lesson/hooks/useSectionCheck';
 export function useAsking({ lesson, now, screen, play, conf, chatLog, speech, floor, more, answers, bank, classTalk, section }: { lesson: Lesson; now: Memory; screen: Screen; play: Playback; conf: Confusion; chatLog: ChatLog; speech: Speaking; floor: Floor; more: AnythingElse; answers: Answers; bank: QuestionBank; classTalk: ClassQuestions; section: SectionCheck }) {
   const { slideText, deck, isStatic, started, betterTalk } = lesson;
   const {
-    learnerQuestions, mateTalkAt, learnerAskedAt, askTurn, classmateWho, finnCheck, yourTurnRef, resumeAfterTurn, detourBusy, skipTranscript, micRef, hintWanted, mapWanted,
+    learnerQuestions, mateTalkAt, learnerAskedAt, askTurn, classmateWho, finnCheck, yourTurnRef, resumeAfterTurn, detourBusy, skipTranscript, micRef, hintWanted, mapWanted, finnWaiting,
   } = now;
   const { classmateOnRef, interruptOn } = screen;
   const { tracking, playerRef, variantNow, selfCheck, variant, cues, cuesRef, setVariant, tutor, player, skipLock } = play;
@@ -108,11 +108,13 @@ export function useAsking({ lesson, now, screen, play, conf, chatLog, speech, fl
     void offerMore(() => playerRef.current.resume());
   }, [deck, tracking, finishThenPause, mateSays, answer, offerMore, slideText, waitingOn, askTurn, classmateWho, learnerAskedAt, learnerQuestions, mateTalkAt, playerRef]);
 
-  const handleText = useCallback((text: string) => {
+  const handleText = useCallback((text: string, said = false) => {
     missSeq.current++; missedInARow.current = 0;
     if (isStatic) return;   // (static: nothing to ask or tell; there's no box or mic for it either)
     // Their call on Finn's mistake (a command, like "next", calls it off and is done instead)
     addLine('you', text);
+    // "Where am I?": the lesson's map, whatever is going on (a question waiting for them still waits when it's closed)
+    if (MAP_WANTED.test(text) && mapWanted.current(said && resumeAfterTurn.current)) return;
     // "Anything else, or shall we go on?": "no" / "go on" carries on; anything else is their next question (or a command)
     // (a few words only: "ok so why do they…" is their next question, not "go on")
     if (moreNext.current) {
@@ -120,7 +122,7 @@ export function useAsking({ lesson, now, screen, play, conf, chatLog, speech, fl
       endMore(false, 'typed');
       if (variantNow.current?.variant === 'answer') void endDetour();   // (the answer slide kept up for "Tell me more": it goes)
     }
-    if (finnCheck.current) { if (!parseCanvasCommand(text)) { finnVerdict(text, 'typed', true); return; } finnVerdict(null, 'typed'); }
+    if (finnCheck.current) { if (!parseCanvasCommand(text) && !(finnWaiting === 'guess' && ASKS_BACK.test(text))) { finnVerdict(text, 'typed', true); return; } finnVerdict(null, 'typed'); }
     takeOverFromFinn();   // the learner's own question or command during Finn's turn: theirs goes first
     if (replayOffer) {
       // "yes" / "show me" or "no" / "keep going"; anything else (a question) is handled as usual, and the offer stays
@@ -137,8 +139,6 @@ export function useAsking({ lesson, now, screen, play, conf, chatLog, speech, fl
     const cmd = parseCanvasCommand(text);
     if (variant && variantMode.current === 'narrated') { cues.stop(); setVariant(null); variantAfter.current = null; }
     askTurn.current++;   // (a newer turn: an older question's follow-ups stop)
-    // "Where am I?": the lesson's map (the lesson goes on when it's closed)
-    if (MAP_WANTED.test(text) && mapWanted.current(true)) return;
     // "Give me a hint" in a hands-on box: the next step of its hints
     if (yourTurnRef.current && (!cmd || cmd.kind === 'simplify') && HINT_WANTED.test(text) && hintWanted.current()) return;
     if (!cmd) {
@@ -159,7 +159,9 @@ export function useAsking({ lesson, now, screen, play, conf, chatLog, speech, fl
     const ahead = cmd.kind === 'nextClip' ? !playerRef.current.heard
       : cmd.kind === 'nextSlide' ? p.slideIndex + 1 > playerRef.current.furthest()
         : cmd.kind === 'nextTopic';
-    if (skipLock && ahead) { act('cmd_hearFirst', () => playerRef.current.resume()); return; }
+    // back to where it was (a classmate's turn it was waiting for is over by now; a hands-on box still waits for them)
+    const carryOn = () => { if (!yourTurnRef.current) playerRef.current.release(); playerRef.current.resume(); };
+    if (skipLock && ahead) { act('cmd_hearFirst', carryOn); return; }
     switch (cmd.kind) {
       case 'nextClip': command('nextClip', { skips: 1 }); act('cmd_nextClip', () => playerRef.current.nextClip()); break;
       case 'nextSlide': command('nextSlide', { skips: 1 }); act('cmd_nextSlide', () => playerRef.current.nextSlide()); break;
@@ -184,10 +186,10 @@ export function useAsking({ lesson, now, screen, play, conf, chatLog, speech, fl
       case 'showSlide': showSlide(cmd.query); break;
       case 'goTo': {
         const go = (target: number | null) => {
-          if (target !== null && skipLock && target > playerRef.current.furthest()) act('cmd_hearFirst', () => playerRef.current.resume());
+          if (target !== null && skipLock && target > playerRef.current.furthest()) act('cmd_hearFirst', carryOn);
           else if (target !== null) { command('goTo', { jumps: 1 }); act('cmd_goto', () => playerRef.current.goToSlide(target)); }
           else if (cmd.soft) askClass(text);   // "tell me about X": not on a slide, so the professor answers
-          else act('cmd_notFound', () => playerRef.current.resume());
+          else act('cmd_notFound', carryOn);
         };
         const quick = findSlide(deck, cmd.query, p.slideIndex);
         if (quick !== null) go(quick);
@@ -195,7 +197,7 @@ export function useAsking({ lesson, now, screen, play, conf, chatLog, speech, fl
         break;
       }
     }
-  }, [askMate, deck, player, act, askClass, confused, showSlide, tutor, tutorBusy, tracking, variant, cues, selfCheck, answerSelfCheck, finnVerdict, replayOffer, answerReplay, noteStruggle, feel, askTurn, classmateOnRef, finnCheck, lastSaid, moreNext, playerRef, setVariant, variantAfter, variantMode, variantNow, yourTurnRef]);
+  }, [askMate, deck, player, act, askClass, confused, showSlide, tutor, tutorBusy, tracking, variant, cues, selfCheck, answerSelfCheck, finnVerdict, replayOffer, answerReplay, noteStruggle, feel, askTurn, classmateOnRef, finnCheck, lastSaid, moreNext, playerRef, setVariant, variantAfter, variantMode, variantNow, yourTurnRef, finnWaiting]);
 
   /**
    * "Sorry, I didn't catch that" (DIDNT_CATCH): they spoke and no words could be made out. With the mic open it listens
@@ -259,7 +261,7 @@ export function useAsking({ lesson, now, screen, play, conf, chatLog, speech, fl
       else if (DIDNT_CATCH && betterTalk && missed === 'unclear' && missedInARow.current < (moreNext.current || checkIn.current ? 1 : 2) && !tutorBusyRef.current && !detourBusy.current
         && !variantNow.current && !cuesRef.current.saying) { void sayAgain(); return; }
       else missedInARow.current = 0;
-      if (text && finnCheck.current && !parseCanvasCommand(text)) { finnVerdict(text, 'voice'); return; }   // their call on Finn's mistake
+      if (text && finnCheck.current && !parseCanvasCommand(text) && !MAP_WANTED.test(text) && !(finnWaiting === 'guess' && ASKS_BACK.test(text))) { finnVerdict(text, 'voice'); return; }   // their call on Finn's mistake
       const asked = checkIn.current;
       checkIn.current = null;
       if (asked) checkInAnswered(asked, !text ? 'none' : YES.test(text.trim()) ? 'yes' : NO.test(text.trim()) ? 'no' : 'other', 'voice');
@@ -271,7 +273,7 @@ export function useAsking({ lesson, now, screen, play, conf, chatLog, speech, fl
       }
       // "Anything else…?" and nothing said: on with the lesson (waiting for their next question: it stays)
       if (!text && moreNext.current) { if (moreMode.current === 'asked') endMore(true, 'voice'); return; }
-      if (text) handleText(text);
+      if (text) handleText(text, true);
       // nothing usable (a cough, silence, no answer to a check-in): carry on
       // (not under answer slides, or a helper: the lesson would play over them)
       else if (resumeAfterTurn.current && !tutor.thinking && !detourBusy.current && !variantNow.current) playerRef.current.resume();

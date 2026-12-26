@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { lessonMap } from '@/lib/canvas/lessonMap';
 import type { Lesson } from '@/components/lesson/hooks/useLessonSetup';
 import type { Memory } from '@/components/lesson/hooks/useLessonMemory';
@@ -15,7 +15,7 @@ import type { Moves } from '@/components/lesson/hooks/useMoves';
  */
 export function useLessonMap({ lesson, now, play, conf, answers, moves }: { lesson: Lesson; now: Memory; play: Playback; conf: Confusion; answers: Answers; moves: Moves }) {
   const { deck, mapOffered, started } = lesson;
-  const { mapWanted } = now;
+  const { mapWanted, mapUp } = now;
   const { player, playerRef, variant, setVariant, tracking } = play;
   const { feel } = conf;
   const { variantAfter, variantMode, helperSeq, setHelperActive } = answers;
@@ -25,17 +25,25 @@ export function useLessonMap({ lesson, now, play, conf, answers, moves }: { less
   const map = useMemo(() => (mapOffered ? lessonMap(deck) : []), [deck, mapOffered]);
   const hasMap = mapOffered && started && map.some((t) => t.stops.length);
 
-  /** asked: they said or typed it (that paused the lesson, so closing the map carries on) */
-  const openMap = useCallback((asked = false) => {
+  /** goOn: the lesson was going and is held already (their microphone turn paused it), so closing the map carries on */
+  const openMap = useCallback((goOn = false) => {
     if (!hasMap) return false;
     const p = playerRef.current;
-    paused.current = asked || p.status === 'playing' || p.status === 'finishing' || p.status === 'loading';
-    if (p.status !== 'paused') p.pause();
+    paused.current = goOn || p.status === 'playing' || p.status === 'finishing' || p.status === 'loading' || p.status === 'waiting';
+    if (p.status !== 'paused' && p.status !== 'finished') p.pause();   // (finished: pausing would start its ending again)
     tracking.track('deck_command', { kind: 'map' });
     setMapOpen(true);
     return true;
   }, [hasMap, playerRef, tracking]);
   mapWanted.current = openMap;
+  mapUp.current = mapOpen;
+  // Something that was going on when it opened (an answer, a hint) ends, and would start the lesson behind the map: it waits
+  const { status } = player;
+  useEffect(() => {
+    if (!mapOpen || status !== 'playing') return;
+    paused.current = true;
+    playerRef.current.pause();
+  }, [mapOpen, status, playerRef]);
 
   const closeMap = () => {
     setMapOpen(false);

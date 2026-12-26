@@ -15,6 +15,7 @@ import { guideFor } from '@/lib/lesson/ask';
 import { MIN_VISUAL_MS, MORPH_BACK_MS, BACK_QUICK_MS } from '@/lib/lesson/timings';
 import { SPEAKING } from '@/lib/lesson/playing';
 import { QUICK_TURN, QUICK_TURN_INVITE } from '@/lib/lesson/lines';
+import { isIntroId } from '@/lib/canvas/intro';
 import type { Lesson } from '@/components/lesson/hooks/useLessonSetup';
 import type { Memory } from '@/components/lesson/hooks/useLessonMemory';
 import type { Screen } from '@/components/lesson/hooks/useLessonSettings';
@@ -30,11 +31,10 @@ import type { AnythingElse } from '@/components/lesson/hooks/useAnythingElse';
  * a slide asked for, and going back to the lesson after.
  */
 export function useAnswers({ lesson, now, screen, play, conf, chatLog, speech, floor, more }: { lesson: Lesson; now: Memory; screen: Screen; play: Playback; conf: Confusion; chatLog: ChatLog; speech: Speaking; floor: Floor; more: AnythingElse }) {
-  const { deck, isStatic, study, profile, topicOf, slideText, learnerName, betterTalk } = lesson;
+  const { deck, isStatic, study, profile, topicOf, slideText, learnerName, betterTalk, guessFirst } = lesson;
   const {
     yourTurnRef, meter, finnCheck, setFinnWaiting, resumeAfterTurn, micRef, setFinnReply, finnHow, learnerQuestions, learnerAskedAt, finnBusy,
-    setActivityHint, midResume, askTurn, activitiesDone,
-  } = now;
+    setActivityHint, midResume, askTurn, activitiesDone, patient, helpComing } = now;
   const { interruptOn } = screen;
   const { playerRef, tracking, cuesRef, setVariant, tutor, skipLock, cues, variant, playCue } = play;
   const { feel, noteStruggle } = conf;
@@ -110,7 +110,7 @@ export function useAnswers({ lesson, now, screen, play, conf, chatLog, speech, f
       finnCheck.current = resolve;
       setFinnWaiting('guide');
       if (interruptOn) { resumeAfterTurn.current = false; micRef.current.talk(); }
-      setTimeout(() => {
+      patient(() => {
         if (finnCheck.current !== resolve) return;
         finnCheck.current = null;
         setFinnWaiting(false);
@@ -287,7 +287,8 @@ export function useAnswers({ lesson, now, screen, play, conf, chatLog, speech, f
       return;
     }
     const ready = holdOn(Promise.resolve(), true);
-    const found = await findVariant(state, s?.topic ?? '', slideText(p.slideIndex), true);
+    helpComing.current = true;
+    const found = await findVariant(state, s?.topic ?? '', slideText(p.slideIndex), true).finally(() => { helpComing.current = false; });
     await ready();
     if (found) {
       tracking.track('tutor_decision', { action: 'variant', variant: found.variant, title: found.title, state });
@@ -311,7 +312,7 @@ export function useAnswers({ lesson, now, screen, play, conf, chatLog, speech, f
       tracking.track('tutor_decision', { action: 'show_slide', title: found.title });
       presentVariant(found);
     } else {
-      act('cmd_notFound', () => playerRef.current.resume());
+      act('cmd_notFound', () => { if (!yourTurnRef.current) playerRef.current.release(); playerRef.current.resume(); });
     }
   }, [deck, slideText, tracking, act, findVariant, presentVariant, playerRef]);
 
@@ -348,6 +349,8 @@ export function useAnswers({ lesson, now, screen, play, conf, chatLog, speech, f
       if (Date.now() - detourAt.current < BACK_QUICK_MS) setTimeout(() => playerRef.current.resume(), MORPH_BACK_MS);
       else setTimeout(moveOn, MORPH_BACK_MS);
     }
+    // asked for at the guess before a topic: nothing of the slide has been taught yet, so on into it, not past it
+    else if (guessFirst && isIntroId(playerRef.current.activeId)) { playerRef.current.release(); playerRef.current.nextClip(); }
     else if (heard === true && HELPER_THEN_NEXT) {
       // "Another way to see it" was heard to its end: on from there (was: back to the slide it came from, which was
       // then said again from where it stopped). Its hands-on box, if it has one still to do; the topic's end (the

@@ -23,7 +23,7 @@ export type ShownHint = { box: string; item: string; step: 'small' | 'big'; text
  */
 export function useHintLadder({ lesson, now, play, conf, speech }: { lesson: Lesson; now: Memory; play: Playback; conf: Confusion; speech: Speaking }) {
   const { deck, hintLadder: on, slideText } = lesson;
-  const { yourTurn, yourTurnRef, hintWanted, setActivityHint } = now;
+  const { yourTurn, yourTurnRef, hintWanted, setActivityHint, mapUp } = now;
   const { tracking, playerRef, cuesRef, player } = play;
   const { feel } = conf;
   const { queueLine } = speech;
@@ -88,9 +88,9 @@ export function useHintLadder({ lesson, now, play, conf, speech }: { lesson: Les
       const text = h[step as 'small' | 'big'] || readyHints(ask)[step as 'small' | 'big'];
       show({ ...mine, text });
       if (!say) return;
-      queueLine(() => (yourTurnRef.current === id && shownRef.current?.text === text ? cuesRef.current.play({ text }) : undefined));
+      queueLine(() => (yourTurnRef.current === id && !mapUp.current && shownRef.current?.text === text ? cuesRef.current.play({ text }) : undefined));
     });
-  }, [activity, track, show, setActivityHint, slideText, playerRef, queueLine, yourTurnRef, cuesRef]);
+  }, [activity, track, show, setActivityHint, slideText, playerRef, queueLine, yourTurnRef, cuesRef, mapUp]);
 
   /** A wrong move (`at`: the item it was about; in "tap in order", the step that comes next) */
   const wrong = useCallback((id: string, m: ActivityMistake) => {
@@ -121,10 +121,11 @@ export function useHintLadder({ lesson, now, play, conf, speech }: { lesson: Les
     if (shownRef.current && cuesRef.current.saying) cuesRef.current.stop();
     show(null);
   }, [show, cuesRef]);
-  /** A fresh start on these boxes (the slide comes up again) */
-  const forget = useCallback((ids: string[]) => {
+  /** A fresh start on these boxes (the slide comes up again), or on all of them (the lesson starts over) */
+  const forget = useCallback((ids?: string[]) => {
+    if (!ids) { times.current.clear(); tried.current.clear(); lastItem.current = null; show(null); return; }
     for (const map of [times.current, tried.current]) for (const k of [...map.keys()]) if (ids.some((id) => k.startsWith(`${id}|`))) map.delete(k);
-  }, []);
+  }, [show]);
   const steppedPast = useCallback((id: string) => { if (shownRef.current?.box === id) show(null); if (lastItem.current?.box === id) lastItem.current = null; }, [show]);
 
   // Another slide, or the box's turn is over: its hint goes

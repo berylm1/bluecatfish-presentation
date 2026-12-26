@@ -32,8 +32,7 @@ export function useTopicEnd({ lesson, now, screen, play, conf, chatLog, speech, 
   const { topicOf, learnerName } = lesson;
   const {
     topicEndRef, finnTurn, classmateTopics, finnBusy, lastMixUp, classmateWho, mateTalkAt, setClassmateSaying, finnCheck, setFinnWaiting,
-    resumeAfterTurn, micRef, setFinnReply, finnHow, finnResults,
-  } = now;
+    resumeAfterTurn, micRef, setFinnReply, finnHow, finnResults, patient } = now;
   const { classmateOnRef, interruptOn } = screen;
   const { player, selfCheckRef, tracking, cues, cuesRef, tutor, playerRef } = play;
   const { meterNow, feel } = conf;
@@ -119,7 +118,7 @@ export function useTopicEnd({ lesson, now, screen, play, conf, chatLog, speech, 
             setFinnWaiting('open');
             if (interruptOn) { resumeAfterTurn.current = false; micRef.current.talk(); }   // listen for it too
             // no answer at all: on with the discussion (was nothing: a learner who said nothing held the lesson for good)
-            setTimeout(() => {
+            patient(() => {
               if (finnCheck.current !== resolve) return;
               finnCheck.current = null;
               setFinnWaiting(false);
@@ -166,7 +165,7 @@ export function useTopicEnd({ lesson, now, screen, play, conf, chatLog, speech, 
               finnCheck.current = resolve;
               setFinnWaiting(mode);
               if (interruptOn) { resumeAfterTurn.current = false; micRef.current.talk(); }   // listen for it too
-              setTimeout(() => {
+              patient(() => {
                 if (finnCheck.current !== resolve) return;
                 finnCheck.current = null;
                 setFinnWaiting(false);

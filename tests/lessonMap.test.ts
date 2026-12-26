@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lessonMap, mapStates } from '@/lib/canvas/lessonMap';
-import { MAP_WANTED } from '@/lib/lesson/heard';
+import { ASKS_BACK, MAP_WANTED } from '@/lib/lesson/heard';
 import type { Deck, Slide } from '@/lib/canvas/types';
 
 const s = (id: string, topic: string, title: string): Slide => ({ id, topic, elements: [{ id: `${id}t`, type: 'text', style: 'title', text: title, x: 0, y: 0, w: 50, h: 10 }] } as unknown as Slide);
@@ -30,4 +30,9 @@ describe('the learner’s map', () => {
 describe('asking for the map', () => {
   it.each(['where am I?', 'Um, where are we now?', 'show me the map', 'can you show me the map please', 'map', 'Open the lesson map.'])('%s', (x) => expect(MAP_WANTED.test(x)).toBe(true));
   it.each(['where do catfish live?', 'what does the map on this slide show?', 'where am I wrong?', 'show me the map of Japan in 1603', 'who made the map'])('not: %s', (x) => expect(MAP_WANTED.test(x)).toBe(false));
+});
+
+describe('while a guess is waited for', () => {
+  it.each(['What is a shogun?', 'why did they do that?', 'um, can you say that again please?', 'How big do they get?'])('a question of their own: %s', (x) => expect(ASKS_BACK.test(x)).toBe(true));
+  it.each(['the shogun?', 'is it the farmers?', 'what about rice?', 'how about 50 pounds?', 'maybe fish', 'why?', 'whatever the emperor said'])('a guess: %s', (x) => expect(ASKS_BACK.test(x)).toBe(false));
 });

@@ -66,7 +66,7 @@ export function useStartLesson({ lesson, now, screen, play, conf, progress, chat
     roomCount.current = 0; setRoom(null);
     classmateWho.current = []; lastMixUp.current = -2; curious.current.clear(); struggles.current.clear();
     midTopics.current.clear(); shaky.current.clear(); carried.current.clear(); helperUsed.current.clear(); midMatch.current.clear(); midPending.current = null; midResume.current = false; struggleSlide.current = -1; mateTalkAt.current = 0;
-    finnSpoken.current.clear(); mistakeCounts.current.clear(); steppedIn.current.clear(); guess.forgetGuesses();
+    finnSpoken.current.clear(); mistakeCounts.current.clear(); steppedIn.current.clear(); hands.ladder.forget(); guess.forgetGuesses();
     meter.current.reset(); liveLevel.current = 'clear'; topicLeft.current = null; lastPartial.current = '';
     plainHeard.current.clear(); checkInDue.current = null; checkInDone.current.clear(); checkInFor.current = null;
     // (a preview never touches the learner's saved place in this browser)

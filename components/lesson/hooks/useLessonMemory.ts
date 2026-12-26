@@ -1,11 +1,12 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { SlideElement } from '@/lib/canvas/types';
 import type { ClassmateId } from '@/lib/classmates';
 import type { FinnMove } from '@/components/canvas/Activity';
 import { ConfusionMeter } from '@/lib/confusion';
 import type { FinnResult } from '@/lib/lesson/types';
+import { patiently } from '@/lib/lesson/patience';
 
 /**
  * What the parts of the lesson need to know about each other while it runs: whose turn it is, what has been asked and
@@ -77,11 +78,14 @@ export function useLessonMemory() {
 
   // Paused on purpose before talking? Then a turn with nothing in it leaves it paused
   const resumeAfterTurn = useRef(true);
+  const mapUp = useRef(false);        // the lesson's map is open (useLessonMap): nothing goes on without them meanwhile
+  const patient = useCallback((done: () => void, ms: number) => patiently(() => mapUp.current, ms, done), []);   // a wait for the learner
+  const helpComing = useRef(false);   // "Show another way" is being fetched (useAnswers)
   const skipTranscript = useRef(false);   // answered with a button: drop what the mic heard
 
   // "Give me a hint", said or typed (useHandsOn sets it): false when there's nothing to hint at
   const hintWanted = useRef<() => boolean>(() => false);
-  const mapWanted = useRef<(asked?: boolean) => boolean>(() => false);   // "where am I?": opens the map (useLessonMap); false: this lesson has none
+  const mapWanted = useRef<(goOn?: boolean) => boolean>(() => false);   // "where am I?": opens the map (useLessonMap); false: this lesson has none
 
   // Finn's plan for each hands-on box on a slide, made when the slide starts (so his line is ready to say)
   const finnPlans = useRef(new Map<string, Omit<FinnMove, 'nonce'>>());
@@ -91,7 +95,7 @@ export function useLessonMemory() {
     turnStarted, yourTurn, setYourTurn, yourTurnRef, activityHint, setActivityHint, finnMoves, setFinnMoves, checked, meter, detourBusy, askTurn,
     learnerQuestions, topicsSeen, classmateWho, lastMixUp, midTopics, mateTalkAt, shaky, carried, midResume, classmateTopics, finnResults, finnTurn,
     finnBusy, finnCheck, micRef, finnWaiting, setFinnWaiting, finnReply, setFinnReply, finnHow, helperUsed, resumeAfterTurn, skipTranscript,
-    finnPlans, hintWanted, mapWanted, guessRef, answeredAt,
+    finnPlans, hintWanted, mapWanted, mapUp, patient, helpComing, guessRef, answeredAt,
   };
 }
 export type Memory = ReturnType<typeof useLessonMemory>;

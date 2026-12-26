@@ -13,7 +13,7 @@ import type { Playback } from '@/components/lesson/hooks/usePlayback';
  */
 export function useAnythingElse({ lesson, now, screen, play }: { lesson: Lesson; now: Memory; screen: Screen; play: Playback }) {
   const { isStatic } = lesson;
-  const { micRef, skipTranscript, yourTurnRef, askTurn, resumeAfterTurn } = now;
+  const { micRef, skipTranscript, yourTurnRef, askTurn, resumeAfterTurn, mapUp } = now;
   const { interruptOn } = screen;
   const { tracking, cuesRef, player } = play;
 
@@ -32,9 +32,11 @@ export function useAnythingElse({ lesson, now, screen, play }: { lesson: Lesson;
     moreAbout.current = SHORT_ANSWERS ? items : [];
     setMoreChips(SHORT_ANSWERS ? items.map(({ key, label, area }) => ({ key, label, area })) : []);
   }, []);
-  const endMore = useCallback((go: boolean, how: 'voice' | 'button' | 'typed' | 'timer') => {
+  const endMore = useCallback(function end(go: boolean, how: 'voice' | 'button' | 'typed' | 'timer') {
     const next = moreNext.current;
     if (!next) return;
+    // (they're looking at the map: the offer waits for them)
+    if (how === 'timer' && mapUp.current) { moreTimer.current = setTimeout(() => end(true, 'timer'), MORE_WAIT_MS); return; }
     moreNext.current = null;
     setMore([]);
     if (moreTimer.current) clearTimeout(moreTimer.current);

@@ -8,6 +8,9 @@ import { typeset } from '@/lib/mathText';
 import type { LessonParts } from '@/components/lesson/useLesson';
 import DiscussionRoom from '@/components/lesson/DiscussionRoom';
 
+/** A card that opened: the keyboard and screen readers go to it (not while they're typing somewhere) */
+const focusCard = (card: HTMLElement | null) => { if (!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? '')) card?.focus({ preventScroll: true }); };
+
 /**
  * Where the learner answers in their own words (typed, said, or a quick button): is Finn right, a guiding question,
  * explain it to Finn, the class discussion, and "tell me more about what you think".
@@ -93,7 +96,7 @@ export default function AnswerCards(parts: LessonParts) {
       {/* Guess first: an idea to tap, or their own (typed, or the mic). No right or wrong here. The slide waits behind it, too
           blurred to read (the answer may be on it); on a phone the card reaches past the slide's bottom edge */}
       {finnWaiting === 'guess' && guessAsking && (
-        <div className="absolute inset-0 z-20 flex items-center max-sm:items-start justify-center rounded-xl bg-slate-950/60 backdrop-blur-md" role="dialog" aria-label={t('Take a guess')} data-guess>
+        <div className="absolute inset-0 z-20 flex items-center max-sm:items-start justify-center rounded-xl bg-slate-950/60 backdrop-blur-md outline-none" role="dialog" aria-label={t('Take a guess')} tabIndex={-1} ref={focusCard} data-guess>
           <div className="w-[min(40rem,94%)] max-h-full overflow-y-auto max-sm:max-h-none max-sm:mt-3 flex flex-col gap-4 p-6 max-sm:p-4 rounded-2xl bg-white text-slate-900 shadow-2xl text-center [@media(max-height:500px)]:gap-1.5 [@media(max-height:500px)]:p-2.5 [@media(max-height:500px)]:text-sm">
             <div>
               <div className="text-sm font-bold uppercase tracking-wide text-violet-700">{t('Take a guess')}</div>

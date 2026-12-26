@@ -36,5 +36,8 @@ export function addressed(text: string): { who: ClassmateId; text: string } | nu
 }
 // "Where am I?" / "show me the map": the lesson's map (the whole of what they said, so a question about a map on a slide isn't it)
 export const MAP_WANTED = /^\W*(?:(?:um+|uh+|ok(?:ay)?|hey|so|wait)\W+)*(?:where (?:am i|are we)(?: now| in the lesson)?|(?:please |can you |can i )*(?:show|open|see|give)(?: me| us)?(?: the| a| my)?(?: lesson)? map|(?:the )?(?:lesson )?map)(?:\W+please)?\W*$/i;
+// While a guess is waited for: a question of their own ("What is a shogun?"), not a guess said as one ("the shogun?", "is it the
+// farmers?", "what about rice?")
+export const ASKS_BACK = /^\W*(?:(?:um+|uh+|ok(?:ay)?|so|wait|but|sorry)\W+)*(?:(?:what|how)(?! about\b)|why|when|where|who|can (?:you|i)|could (?:you|i)|what's|who's)\b.*\s\S.*\?\W*$/i;
 // In a hands-on box: they want a hint, not an answer to a question
 export const HINT_WANTED = /\b(hint|clue)s?\b|^\s*(please )?(can you )?help( me)?( please)?\s*[.!?]*\s*$|\bi'?m stuck\b/i;
