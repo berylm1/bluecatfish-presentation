@@ -13,8 +13,21 @@ import { GROUP_COLORS } from './groupColors';
 
 export type Curve = { id: string; group: string | null; finished: boolean; scores: (number | null)[]; mates: { topic: number; byMeter: boolean; action: string }[] };
 
-const W = 720, H = 300, PAD = { l: 40, r: 130, t: 16, b: 44 };
-const INSET = 56;   // the first and last topic sit this far in from the plot's edges (room for their names)
+const W = 720, PLOT = 240, PAD = { l: 40, r: 130, t: 16 };
+const INSET = 40;   // the first and last topic sit this far in from the plot's edges (room for their names)
+const LETTER = 7, LINE = 15;   // a letter's width in the topic names (12px, on the wide side), and a line's height
+
+/** A topic's name on short lines (at most 3), so it stays inside its own column */
+function nameLines(name: string, letters: number): string[] {
+  const cut = (w: string) => (w.length > letters ? `${w.slice(0, letters - 1)}…` : w);
+  const lines: string[] = [];
+  for (const word of name.trim().split(/\s+/)) {
+    const last = lines[lines.length - 1];
+    if (last !== undefined && last.length + 1 + word.length <= letters) lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(cut(word));
+  }
+  return lines.length > 3 ? [...lines.slice(0, 2), `${lines[2].slice(0, letters - 1)}…`] : lines;
+}
 
 function quantile(xs: number[], q: number) {
   const v = [...xs].sort((a, b) => a - b);
@@ -42,8 +55,16 @@ export default function ConfusionGraph({ topics, curves, person, groups }: { top
 
   const top = Math.max(THRESHOLDS.topic[1] + 2, ...stats.flatMap((s) => s.at.map((a) => (a ? a.hi : 0))), ...(picked?.scores.map((x) => x ?? 0) ?? []));
   const yMax = Math.ceil(top / 2) * 2;
-  const x = (t: number) => PAD.l + INSET + (topics.length === 1 ? (W - PAD.l - PAD.r - 2 * INSET) / 2 : (t * (W - PAD.l - PAD.r - 2 * INSET)) / (topics.length - 1));
-  const y = (v: number) => PAD.t + (1 - v / yMax) * (H - PAD.t - PAD.b);
+  const inner = W - PAD.l - PAD.r - 2 * INSET;
+  const x = (t: number) => PAD.l + INSET + (topics.length === 1 ? inner / 2 : (t * inner) / (topics.length - 1));
+  const y = (v: number) => PAD.t + (1 - v / yMax) * PLOT;
+  // The topics' names: on short lines under their point; slanted when there are too many topics for that
+  const letters = Math.min(12, Math.floor((topics.length > 1 ? inner / (topics.length - 1) : W) / LETTER));
+  const slanted = letters < 9;
+  const names = topics.map((n) => (slanted ? [n.length > 14 ? `${n.slice(0, 13).trimEnd()}…` : n] : nameLines(n, letters)));
+  const bottom = PAD.t + PLOT;   // the plot's bottom edge; the names and the note go below it
+  const noteY = bottom + (slanted ? 84 : 18 + LINE * Math.max(...names.map((l) => l.length))) + 8;
+  const H = noteY + 6;
   const path = (pts: ([number, number] | null)[]) => pts.reduce((d, p, i) => (p ? `${d}${d && pts[i - 1] ? 'L' : 'M'}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}` : d), '');
   const band = (at: (typeof stats)[number]['at']) => {
     const pts = at.map((a, t) => (a ? { t, ...a } : null)).filter((p): p is NonNullable<typeof p> => !!p);
@@ -86,9 +107,11 @@ export default function ConfusionGraph({ topics, curves, person, groups }: { top
           {([['unsure', THRESHOLDS.topic[0]], ['confused', THRESHOLDS.topic[1]]] as const).map(([name, v]) => v <= yMax && (
             <g key={name}><line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} stroke="#94a3b8" strokeDasharray="4 4" strokeWidth={1} /><text x={PAD.l + 4} y={y(v) - 4} fontSize={12} fill="#475569">{name}</text></g>
           ))}
-          {topics.map((name, t) => <text key={t} x={x(t)} y={H - PAD.b + 18} textAnchor="middle" fontSize={12} fill="#475569">{name.length > 16 ? `${name.slice(0, 15)}…` : name}</text>)}
-          <text x={PAD.l} y={H - 6} fontSize={12} fill="#475569">Topic score (0 = clear). Lines: average of people who finished; bands: the middle half.</text>
-          {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={PAD.t} y2={H - PAD.b} stroke="#94a3b8" strokeWidth={1} />}
+          {names.map((lines, t) => slanted
+            ? <text key={t} data-topic-name="" transform={`translate(${x(t) + 4} ${bottom + 16}) rotate(-35)`} textAnchor="end" fontSize={12} fill="#475569">{lines[0]}<title>{topics[t]}</title></text>
+            : <text key={t} data-topic-name="" y={bottom + 18} textAnchor="middle" fontSize={12} fill="#475569">{lines.map((l, i) => <tspan key={i} x={x(t)} dy={i ? LINE : 0}>{l}</tspan>)}<title>{topics[t]}</title></text>)}
+          <text x={PAD.l} y={noteY} fontSize={12} fill="#475569">Topic score (0 = clear). Lines: average of people who finished; bands: the middle half.</text>
+          {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={PAD.t} y2={bottom} stroke="#94a3b8" strokeWidth={1} />}
           {stats.map((s) => <path key={`b${s.group}`} d={band(s.at)} fill={s.color} opacity={0.14} />)}
           {stats.map((s) => <path key={`l${s.group}`} d={path(s.at.map((a, t) => (a ? [t, a.avg] : null)))} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />)}
           {stats.map((s) => s.at.map((a, t) => a && <circle key={`${s.group}${t}`} cx={x(t)} cy={y(a.avg)} r={hover === t ? 5 : 4} fill={s.color} stroke="#fff" strokeWidth={2} />))}
