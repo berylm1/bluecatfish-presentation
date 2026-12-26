@@ -61,11 +61,14 @@ export function DescribeButton({ src, hasText, big, about, onDescribed }: {
  * Laser-pointer marks: when the professor says the phrase, a red dot points
  * at the spot. "Place" then a click on the slide puts the mark there.
  */
-export function LaserMarks({ el, update, placing, onPlace }: {
+export function LaserMarks({ el, update, placing, onPlace, lines }: {
   el: SlideElement;
   update: (patch: Partial<SlideElement>) => void;
   placing: number | null;
-  onPlace?: (index: number | null) => void;
+  /** Which mark is being placed on the slide; or `line`: its line is being drawn */
+  onPlace?: (index: number | null, line?: boolean) => void;
+  /** Marks can have a line to follow (LASER_TRACING): the mark whose line is being drawn */
+  lines?: { drawing: number | null };
 }) {
   const marks = el.pointers ?? [];
   const spoken = (el.say ?? (el.type === 'text' ? el.text : '')).toLowerCase();
@@ -80,6 +83,7 @@ export function LaserMarks({ el, update, placing, onPlace }: {
             ? 'No marks yet: when you save, the AI looks at the picture and places up to 3 where they help (sometimes none). Or add your own.'
             : el.pointers === undefined && el.type === 'image'
               ? 'No marks yet, and the AI can’t look at this picture (it isn’t a web address), so add them here if you want the dot.'
+              : lines && (el.type === 'chart' || el.type === 'diagram') ? 'No marks needed: on a drawing the laser follows the words by itself, along the line or round the part being named. Add marks to choose the spots yourself instead.'
               : el.pointers === undefined
                 ? 'No marks: the AI only places them on pictures. Add your own to point at part of this box.'
                 : 'None: you (or the AI) chose no marks for this one.'}
@@ -103,6 +107,16 @@ export function LaserMarks({ el, update, placing, onPlace }: {
                 </button>
                 <button className={`${small} text-red-600`} onClick={() => { onPlace?.(null); set(marks.filter((_, j) => j !== i)); }} aria-label={`Remove mark ${i + 1}`}>✕</button>
               </div>
+              {lines && (
+                <div className="pl-6 flex items-center gap-2 text-xs text-slate-700">
+                  <button className={`${small} ${lines.drawing === i ? '!bg-red-600 !text-white hover:!bg-red-700' : ''}`} onClick={() => onPlace?.(lines.drawing === i ? null : i, true)} data-draw-line>
+                    {lines.drawing === i ? 'Draw on the slide…' : m.path ? 'Draw it again' : 'Draw a line'}
+                  </button>
+                  {m.path
+                    ? <>Follows your line <button className="underline" onClick={() => set(marks.map((x, j) => (j === i ? { ...x, path: undefined } : x)))}>Remove line</button></>
+                    : 'to have the laser follow it'}
+                </div>
+              )}
               {!heard && <p className="text-xs text-amber-700 pl-6">The spoken words don’t contain this phrase, so the dot won’t show.</p>}
             </div>
           );

@@ -8,6 +8,8 @@ import type { ActivityMistake, FinnEvent } from '@/components/canvas/Activity';
 import { stuckMistake } from '@/lib/canvas/stuck';
 import { answerBasis } from '@/lib/canvas/aiFields';
 import { activePointer } from '@/lib/canvas/laser';
+import { traceStops } from '@/lib/canvas/trace';
+import type { Tracing } from '@/components/canvas/LaserTrace';
 import { TALK_RULES, WORKED_EXAMPLES, WORKED_MAX } from '@/lib/settings';
 import { featureOn } from '@/lib/canvas/profile';
 import { t } from '@/lib/uiText';
@@ -28,12 +30,12 @@ import type { Answers } from '@/components/lesson/hooks/useAnswers';
  * professor stepping in, finishing or skipping one, worked examples. Also the laser pointer.
  */
 export function useHandsOn({ lesson, now, screen, play, conf, chatLog, speech, answers }: { lesson: Lesson; now: Memory; screen: Screen; play: Playback; conf: Confusion; chatLog: ChatLog; speech: Speaking; answers: Answers }) {
-  const { deck, learnerName, isStatic, study, profile, topicOf, slideText, betterTalk } = lesson;
+  const { deck, learnerName, isStatic, study, profile, topicOf, slideText, betterTalk, laserTracing } = lesson;
   const {
     yourTurn, yourTurnRef, setActivityHint, finnMoves, setClassmateSaying, setFinnMoves, finnPlans, activitiesDone, activitiesSolved, answersShown,
     turnStarted, meter, setYourTurn, activitiesRevealed,
   } = now;
-  const { classmateOnRef } = screen;
+  const { classmateOnRef, calm } = screen;
   const { cues, variant, player, preloadCue, tracking, playerRef, cuesRef, tutor, setVariant, playCue, practiceHold } = play;
   const { noteStruggle, feel, meterNow } = conf;
   const { tutorBusyRef } = chatLog;
@@ -46,6 +48,8 @@ export function useHandsOn({ lesson, now, screen, play, conf, chatLog, speech, a
   // The laser pointer: while a clip plays, the mark whose phrase is being said
   // (on the lesson's slides, and on a helper while its boxes are narrated)
   const [laser, setLaser] = useState<{ elementId: string; pointer: Pointer } | null>(null);
+  const [tracing, setTracing] = useState<Tracing | null>(null);
+  const laserFollow = !laserTracing ? undefined : calm ? 'still' as const : 'move' as const;   // (a mark with a line drawn for it)
   const { getAudio: getCueAudio } = cues;
   useEffect(() => {
     const onHelper = !!variant?.slide && !!helperActive;
@@ -53,6 +57,9 @@ export function useHandsOn({ lesson, now, screen, play, conf, chatLog, speech, a
       ? variant!.slide!.elements.find((e) => e.id === helperActive)
       : player.activeId && !variant ? deck.slides[player.slideIndex]?.elements.find((e) => e.id === player.activeId) : null;
     const live = onHelper || (player.status === 'playing' && player.mode === 'normal' && !player.plainWords);
+    // On a drawing without marks of its own: the laser follows its lines and shapes as their parts are named (LASER_TRACING)
+    const stops = live && laserTracing && el && !el.pointers?.length ? traceStops(el, spokenText(el)) : [];
+    setTracing(el && stops.length ? { elementId: el.id, stops, getAudio: onHelper ? getCueAudio : player.getAudio, still: calm } : null);
     if (!live || !el?.pointers?.length) { setLaser(null); return; }
     const t = setInterval(() => {
       const audio = onHelper ? getCueAudio() : player.getAudio();
@@ -60,7 +67,7 @@ export function useHandsOn({ lesson, now, screen, play, conf, chatLog, speech, a
       setLaser((cur) => (p ? (cur?.pointer === p && cur.elementId === el.id ? cur : { elementId: el.id, pointer: p }) : null));
     }, 120);
     return () => clearInterval(t);
-  }, [player.status, player.mode, player.plainWords, player.activeId, player.slideIndex, player.getAudio, deck, variant, helperActive, getCueAudio]);
+  }, [player.status, player.mode, player.plainWords, player.activeId, player.slideIndex, player.getAudio, deck, variant, helperActive, getCueAudio, laserTracing, calm]);
 
   /* ------------------------------------------------ hands-on boxes */
   const praise = learnerName.trim() ? t('Nice work, {name}!', { name: learnerName.trim() }) : t('Nice work!');
@@ -314,6 +321,6 @@ export function useHandsOn({ lesson, now, screen, play, conf, chatLog, speech, a
     if (yourTurn && player.activeId !== yourTurn) { setYourTurn(null); cuesRef.current.stop(); }   // (and Finn's hands-on line, if still going)
   }, [yourTurn, player.activeId, player.slideIndex, cuesRef, setYourTurn]);
 
-  return { settledTick, activityGuides, laser, mistakeCounts, steppedIn, onActivityMistake, finnSpoken, onFinn, onActivityDone, skipActivity, ladder };
+  return { settledTick, activityGuides, laser, tracing, laserFollow, mistakeCounts, steppedIn, onActivityMistake, finnSpoken, onFinn, onActivityDone, skipActivity, ladder };
 }
 export type HandsOn = ReturnType<typeof useHandsOn>;

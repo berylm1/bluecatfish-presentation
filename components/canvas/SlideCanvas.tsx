@@ -6,6 +6,7 @@ import { ChartView, DiagramView } from './Visuals';
 import ActivityView, { type ActivityHints, type ActivityMistake, type FinnEvent, type FinnMove } from './Activity';
 import { planMorph, sameBase, type MorphPlan } from '@/lib/canvas/morph';
 import { contentRect, pictureStyle } from '@/lib/canvas/laser';
+import LaserTrace, { DOT, Tracer, type Tracing } from './LaserTrace';
 import { typeset } from '@/lib/mathText';
 import type { Pointer } from '@/lib/canvas/types';
 
@@ -109,7 +110,8 @@ function FitText({ el }: { el: TextElement }) {
  * to mark on the same element. For a picture, the mark is placed on the
  * picture itself (letterboxing taken into account).
  */
-function LaserDot({ el, p, imgRef }: { el: SlideElement; p: Pointer; imgRef: React.RefObject<HTMLImageElement | null> }) {
+function LaserDot({ el, p, imgRef, follow }: { el: SlideElement; p: Pointer; imgRef: React.RefObject<HTMLImageElement | null>; follow?: 'move' | 'still' }) {
+  const since = useRef(0);
   const [, rerender] = useState(0);
   const img = imgRef.current;
   const box = img?.parentElement?.getBoundingClientRect();
@@ -117,6 +119,16 @@ function LaserDot({ el, p, imgRef }: { el: SlideElement; p: Pointer; imgRef: Rea
     ? contentRect(box.width, box.height, img.naturalWidth, img.naturalHeight, el.fit ?? 'contain', el.focus, el.zoom)
     : { x: 0, y: 0, w: 100, h: 100 };
   useLayoutEffect(() => { if (el.type === 'image' && img && !img.complete) img.addEventListener('load', () => rerender((n) => n + 1), { once: true }); }, [el.type, img]);
+  if (follow && p.path && p.path.length > 1) {
+    // a line drawn in the editor: along it once, at a pace that suits its length
+    const pts = p.path.map((q) => ({ x: r.x + (q.x / 100) * r.w, y: r.y + (q.y / 100) * r.h }));
+    const length = pts.slice(1).reduce((n, q, i) => n + Math.hypot(q.x - pts[i].x, q.y - pts[i].y), 0);
+    const seconds = Math.min(3.5, Math.max(1.2, length / 45));
+    return (
+      <Tracer key={p.word} word={p.word} still={follow === 'still'} legs={() => [{ t0: 0, t1: seconds, pts, draw: true }]}
+        clock={() => { since.current ||= performance.now(); return { t: (performance.now() - since.current) / 1000, duration: 10 }; }} />
+    );
+  }
   return (
     <span
       data-laser={p.word}
@@ -125,8 +137,7 @@ function LaserDot({ el, p, imgRef }: { el: SlideElement; p: Pointer; imgRef: Rea
         position: 'absolute', zIndex: 5, pointerEvents: 'none',
         left: `${r.x + (p.x / 100) * r.w}%`, top: `${r.y + (p.y / 100) * r.h}%`,
         width: '3cqh', height: '3cqh', marginLeft: '-1.5cqh', marginTop: '-1.5cqh', borderRadius: '50%',
-        background: 'radial-gradient(circle, #fff 0 18%, #ff2d2d 30%, rgba(255,45,45,0.55) 60%, rgba(255,45,45,0) 72%)',
-        boxShadow: '0 0 1.6cqh 0.4cqh rgba(255, 40, 40, 0.65)',
+        ...DOT,
         transition: 'left 450ms cubic-bezier(0.65,0,0.35,1), top 450ms cubic-bezier(0.65,0,0.35,1)',
         animation: 'laser-pulse 1.1s ease-in-out infinite',
       }}
@@ -134,7 +145,7 @@ function LaserDot({ el, p, imgRef }: { el: SlideElement; p: Pointer; imgRef: Rea
   );
 }
 
-function ElementView({ el, active, laser, dim = 1, interactive = false, onActivityDone, activityHint, solvedActivities, revealedActivities, settledActivities, activitySounds, onActivityMistake, finnMoves, onFinn, activityGuides, yourTurn, hints }: {
+function ElementView({ el, active, laser, tracing, follow, dim = 1, interactive = false, onActivityDone, activityHint, solvedActivities, revealedActivities, settledActivities, activitySounds, onActivityMistake, finnMoves, onFinn, activityGuides, yourTurn, hints }: {
   el: SlideElement; active: boolean; laser?: Pointer | null; dim?: number; interactive?: boolean; onActivityDone?: (id: string, shown?: boolean) => void; activityHint?: number;
   solvedActivities?: ReadonlySet<string>; settledActivities?: ReadonlySet<string>; activitySounds?: boolean;
   /** Skipped boxes: drawn again, solved (the answers shown) */
@@ -144,6 +155,8 @@ function ElementView({ el, active, laser, dim = 1, interactive = false, onActivi
   /** The hands-on box whose turn it is (the professor has said what to do) */
   yourTurn?: string | null;
   hints?: ActivityHints;
+  tracing?: Tracing | null;
+  follow?: 'move' | 'still';
 }) {
   const imgRef = useRef<HTMLImageElement>(null);
   const decorative = el.type === 'image' && el.silent && !el.alt;
@@ -204,7 +217,8 @@ function ElementView({ el, active, laser, dim = 1, interactive = false, onActivi
           {el.credit}
         </span>
       )}
-      {laser && <LaserDot el={el} p={laser} imgRef={imgRef} />}
+      {laser && <LaserDot key={follow && laser.path ? laser.word : 'dot'} el={el} p={laser} imgRef={imgRef} follow={follow} />}
+      {!laser && tracing && <LaserTrace el={el} tracing={tracing} />}
     </div>
   );
 }
@@ -391,6 +405,8 @@ function SlideCanvas({
   shadow = true,
   morph = false,
   laser,
+  tracing,
+  follow,
   spotlight = 1,
   interactive = false,
   onActivityDone,
@@ -418,6 +434,9 @@ function SlideCanvas({
   morph?: boolean;
   /** The laser pointer: which element it's on and which mark */
   laser?: { elementId: string; pointer: Pointer } | null;
+  /** Laser tracing: the drawing being said and its parts (lib/canvas/trace.ts), and whether a mark's own line is followed */
+  tracing?: Tracing | null;
+  follow?: 'move' | 'still';
   /** While an element is being said, the others' opacity (1 = no spotlight) */
   spotlight?: number;
   /** Hands-on boxes can be used (the lesson); elsewhere they're drawn as they start */
@@ -477,7 +496,7 @@ function SlideCanvas({
       }}
     >
       {morphing ? <Solved.Provider value={solvedActivities}><MorphLayer plan={morphing.plan} on={morphing.on} /></Solved.Provider> : slide.elements.map((el) => (
-        <ElementView key={el.id} el={el} active={el.id === activeId} laser={laser?.elementId === el.id ? laser.pointer : null}
+        <ElementView key={el.id} el={el} active={el.id === activeId} laser={laser?.elementId === el.id ? laser.pointer : null} follow={follow} tracing={tracing?.elementId === el.id ? tracing : null}
           dim={activeId && slide.elements.some((e) => e.id === activeId) ? spotlight : 1}
           interactive={interactive} onActivityDone={onActivityDone} activityHint={activityHint} solvedActivities={solvedActivities} revealedActivities={revealedActivities} settledActivities={settledActivities} activitySounds={activitySounds} onActivityMistake={onActivityMistake}
           finnMoves={finnMoves} onFinn={onFinn} activityGuides={activityGuides} yourTurn={yourTurn} hints={hints} />

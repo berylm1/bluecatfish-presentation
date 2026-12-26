@@ -75,6 +75,8 @@ export interface LessonProfile {
   hintLadder?: boolean;
   /** Now and then, a guess before a topic (GUESS_FIRST). Not set: on, except for Blue Catfish */
   guessFirst?: boolean;
+  /** The laser follows a drawing's lines and shapes (LASER_TRACING). Not set: on, except for Blue Catfish */
+  laserTracing?: boolean;
   /** The knowledge bases it searches (its source chunks and pictures: supabase/migrations/024_knowledge_bases.sql).
    * Pictures in 'shared' are offered to every lesson too */
   knowledgeBases: string[];
@@ -151,7 +153,7 @@ export const teacherPicture = (p: Pick<LessonProfile, 'teacher'>): string =>
 
 /** Does the lesson use math (stacked fractions, the math visuals)? What's set, else by its subject */
 /** The lesson's own switches for the newer parts of the lesson page (each also has a switch for every lesson, lib/settings.ts) */
-export type LessonFeature = 'explainToFinn' | 'ownLanguage' | 'guidingQuestions' | 'workedExamples' | 'saysAi' | 'betterTalk' | 'quizRecall' | 'hintLadder' | 'guessFirst';
+export type LessonFeature = 'explainToFinn' | 'ownLanguage' | 'guidingQuestions' | 'workedExamples' | 'saysAi' | 'betterTalk' | 'quizRecall' | 'hintLadder' | 'guessFirst' | 'laserTracing';
 /** Is this part on for the lesson? Not set: on, except for Blue Catfish (the study's lesson stays as it was) */
 export const featureOn = (p: Partial<Pick<LessonProfile, LessonFeature>>, f: LessonFeature, lessonId: string): boolean =>
   p[f] ?? !/^blue-catfish/.test(lessonId);
@@ -247,6 +249,7 @@ export function sanitizeProfile(raw: unknown): Partial<LessonProfile> | undefine
     quizRecall: typeof r.quizRecall === 'boolean' ? r.quizRecall : undefined,
     hintLadder: typeof r.hintLadder === 'boolean' ? r.hintLadder : undefined,
     guessFirst: typeof r.guessFirst === 'boolean' ? r.guessFirst : undefined,
+    laserTracing: typeof r.laserTracing === 'boolean' ? r.laserTracing : undefined,
     practical: str(r.practical, 200),
     jokesAt: str(r.jokesAt, 80),
     familyThings: list(r.familyThings, 5, 300),

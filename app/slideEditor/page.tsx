@@ -31,6 +31,8 @@ import { growMedia } from '@/lib/canvas/fillSpace';
 import { answerState, countTodo, needsBank, openPictureIdeas, pictureBasis, pictureSkipKey, todoTotal, type Patch } from '@/lib/canvas/aiFields';
 import { startsTopic } from '@/lib/canvas/intro';
 import { guessesFirst } from '@/lib/canvas/guess';
+import { featureOn } from '@/lib/canvas/profile';
+import { LASER_TRACING } from '@/lib/settings';
 import { applyRepeatFix, type RepeatSuggestion } from '@/lib/canvas/repeats';
 import RepeatsPanel from '@/components/editor/RepeatsPanel';
 import LessonPanel from '@/components/editor/LessonPanel';
@@ -1058,7 +1060,10 @@ function Editor({
   const [morphPreview, setMorphPreview] = useState<boolean | null>(null);
   // The laser mark being placed on the selected element (index), if any
   const [placingMark, setPlacingMark] = useState<number | null>(null);
-  useEffect(() => { setPlacingMark(null); }, [ed.selected, slideIdx, ed.layer]);   // null = closed; true = showing the helper
+  // …or the mark whose line is being drawn
+  const [drawingMark, setDrawingMark] = useState<number | null>(null);
+  const placeMark = (index: number | null, line = false) => { setPlacingMark(line ? null : index); setDrawingMark(line ? index : null); };
+  useEffect(() => { setPlacingMark(null); setDrawingMark(null); }, [ed.selected, slideIdx, ed.layer]);   // null = closed; true = showing the helper
   useEffect(() => {
     if (morphPreview === null) return;
     // (starts on the slide itself, then turns into its helper, and back: was started on the helper, so it looked
@@ -1208,7 +1213,7 @@ function Editor({
         />
         <BoxRow
           element={element} order={spokenAt} speaking={order.length} update={(patch) => element && ed.updateElement(element.id, patch)} onSpeakAt={speakAt}
-          onCopy={duplicateElement} onDelete={deleteElement} onLayer={layer} placing={placingMark} onPlacePointer={setPlacingMark}
+          onCopy={duplicateElement} onDelete={deleteElement} onLayer={layer} placing={placingMark} onPlacePointer={placeMark} drawingLine={LASER_TRACING && featureOn(deck.profile ?? {}, 'laserTracing', deck.lessonId) ? { drawing: drawingMark } : undefined}
           slide={slide} cover={ed.layer === 'cover'} extra={ed.layer === 'helper'} slideNumber={slideIdx + 1} slideCount={deck.slides.length} updateSlide={(p) => ed.updateSlide(p)} onPickBackground={() => openTray('background')} newHere={newHere}
         />
         <div className="flex flex-1 min-h-0" {...secondClick}>
@@ -1243,6 +1248,14 @@ function Editor({
               onDropImage={(img, x, y) => addImage(img, x, y)}
               onEditText={() => { setPanel('box'); setTimeout(() => document.getElementById('inspector-text')?.focus(), 0); }}
               warnIds={warnIds}
+              drawing={drawingMark !== null && element ? { elId: element.id } : null}
+              onDraw={(path) => {
+                if (!element || drawingMark === null) return;
+                const marks = [...(element.pointers ?? [])];
+                if (marks[drawingMark]) marks[drawingMark] = { ...marks[drawingMark], ...path[0], path };
+                ed.updateElement(element.id, { pointers: marks, pointersByAI: undefined });
+                setDrawingMark(null);
+              }}
               placing={placingMark !== null && element ? { elId: element.id, index: placingMark } : null}
               onPlace={(x, y) => {
                 if (!element || placingMark === null) return;
@@ -1255,7 +1268,7 @@ function Editor({
                   return;
                 }
                 const marks = [...(element.pointers ?? [])];
-                if (marks[placingMark]) marks[placingMark] = { ...marks[placingMark], x, y };
+                if (marks[placingMark]) marks[placingMark] = { ...marks[placingMark], x, y, path: undefined };   // (a spot again, not a line)
                 ed.updateElement(element.id, { pointers: marks, pointersByAI: undefined });
                 setPlacingMark(null);
               }}

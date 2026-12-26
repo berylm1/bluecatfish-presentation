@@ -51,7 +51,7 @@ const Lines = ({ to }: { to: 'left' | 'center' | 'right' }) => (
 
 type Update = (patch: Partial<SlideElement>) => void;
 
-export default function BoxRow({ element, order, speaking, update, onSpeakAt, onCopy, onDelete, onLayer, placing, onPlacePointer, slide, cover, extra, slideNumber, slideCount, updateSlide, onPickBackground, newHere }: {
+export default function BoxRow({ element, order, speaking, update, onSpeakAt, onCopy, onDelete, onLayer, placing, onPlacePointer, drawingLine, slide, cover, extra, slideNumber, slideCount, updateSlide, onPickBackground, newHere }: {
   element: SlideElement | null;
   /** When the box is spoken (1 = first), or null: silent, or it has no words yet */
   order: number | null;
@@ -64,7 +64,9 @@ export default function BoxRow({ element, order, speaking, update, onSpeakAt, on
   onDelete: () => void;
   onLayer: (dir: 1 | -1) => void;
   placing: number | null;
-  onPlacePointer: (index: number | null) => void;
+  onPlacePointer: (index: number | null, line?: boolean) => void;
+  /** Marks can have a line drawn for them (not in a lesson with "Laser follows lines" off) */
+  drawingLine?: { drawing: number | null };
   slide: Slide;
   /** The cover is being edited */
   cover: boolean;
@@ -80,16 +82,16 @@ export default function BoxRow({ element, order, speaking, update, onSpeakAt, on
   return (
     <div className="relative z-30 shrink-0 @container bg-[#d5e6ef] border-b border-[#a9c4d1]" role="toolbar" aria-label={element ? 'Settings of the selected box' : 'Settings of the slide'} data-box-row>
       <div className="flex flex-wrap min-h-[82px]" data-help={element ? 'box-settings' : undefined}>
-        {element ? <BoxSettings {...{ element, order, speaking, update, onSpeakAt, onCopy, onDelete, onLayer, placing, onPlacePointer }} />
+        {element ? <BoxSettings {...{ element, order, speaking, update, onSpeakAt, onCopy, onDelete, onLayer, placing, onPlacePointer, drawingLine }} />
           : <SlideSettings {...{ slide, cover, extra, slideNumber, slideCount, updateSlide, onPickBackground, newHere }} />}
       </div>
     </div>
   );
 }
 
-function BoxSettings({ element: el, order, speaking, update, onSpeakAt, onCopy, onDelete, onLayer, placing, onPlacePointer }: {
+function BoxSettings({ element: el, order, speaking, update, onSpeakAt, onCopy, onDelete, onLayer, placing, onPlacePointer, drawingLine }: {
   element: SlideElement; order: number | null; speaking: number; update: Update; onSpeakAt: (n: number | null) => void;
-  onCopy: () => void; onDelete: () => void; onLayer: (dir: 1 | -1) => void; placing: number | null; onPlacePointer: (index: number | null) => void;
+  onCopy: () => void; onDelete: () => void; onLayer: (dir: 1 | -1) => void; placing: number | null; onPlacePointer: (index: number | null, line?: boolean) => void; drawingLine?: { drawing: number | null };
 }) {
   const kinds = el.type === 'chart' ? CHART_KINDS : el.type === 'diagram' ? DIAGRAM_KINDS : el.type === 'activity' ? ACTIVITY_KINDS : null;
   const { names, parts } = colorParts(el);
@@ -167,7 +169,7 @@ function BoxSettings({ element: el, order, speaking, update, onSpeakAt, onCopy, 
       {el.type !== 'activity' && !el.silent && (
         <Group title={<>Laser pointer <AiBadge short show={el.pointersByAI} /></>}>
           <Menu className={quick} width="w-96" title="A red dot points at a spot when the professor says a phrase" label={<><Icon name="pointer" size={15} /> {spots > 0 && spots} <span className="@max-[1200px]:hidden">{spots ? `spot${spots === 1 ? '' : 's'}` : 'Add a spot'}</span></>}>
-            {() => <div className="p-2"><LaserMarks el={el} update={update} placing={placing} onPlace={onPlacePointer} /></div>}
+            {() => <div className="p-2"><LaserMarks el={el} update={update} placing={placing} onPlace={onPlacePointer} lines={drawingLine} /></div>}
           </Menu>
         </Group>
       )}

@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { DiagramElement } from '@/lib/canvas/types';
 import { parseFraction, typeset } from '@/lib/mathText';
+import { graphLines } from '@/lib/canvas/graphLines';
 
 /*
  * The drawn visuals for math (DiagramElement kinds, lib/canvas/types.ts): a number line, fraction bars, a graph, and
@@ -77,7 +78,7 @@ export function NumberLine({ el }: { el: DiagramElement }) {
         const up = level.get(i) ?? 0;
         return (
           <div key={i} data-point={it.value}>
-            <span aria-hidden style={{ position: 'absolute', left: `${x(it.value ?? 0)}%`, top: `${Y}%`, width: '3.2cqh', height: '3.2cqh', margin: '-1.6cqh 0 0 -1.6cqh', borderRadius: '50%',
+            <span aria-hidden data-trace={i} style={{ position: 'absolute', left: `${x(it.value ?? 0)}%`, top: `${Y}%`, width: '3.2cqh', height: '3.2cqh', margin: '-1.6cqh 0 0 -1.6cqh', borderRadius: '50%',
               background: color, border: '0.5cqh solid #fff', boxShadow: `0 0 0 0.3cqh ${color}`, animation: pop(i, 700) }} />
             <div style={{ position: 'absolute', left: `${x(it.value ?? 0)}%`, bottom: `${100 - Y + 6 + up * 17}%`, transform: 'translateX(-50%)', textAlign: 'center', whiteSpace: 'nowrap', animation: pop(i, 800) }}>
               <div style={{ fontSize: '5cqh', fontWeight: 900, color, lineHeight: 1.1 }}>{math(it.label)}</div>
@@ -135,21 +136,7 @@ export function FractionBars({ el }: { el: DiagramElement }) {
 /* --------------------------------------------------------------- graph */
 
 export function Graph({ el }: { el: DiagramElement }) {
-  const pts = el.items.filter((it) => it.x !== undefined && it.value !== undefined).map((it) => ({ ...it, x: it.x!, y: it.value! }));
-  type P = (typeof pts)[number];
-  const plain = (p: P) => !p.label || p.label === `(${p.x}, ${p.y})`;
-  // The lines: by each point's "line"; or, with none named, a new line each time x goes back (two lines listed one
-  // after the other: "A" from 0 to 3, then "B" from 0 to 3), named by its first point if that has a name
-  const lines: { name: string; pts: P[] }[] = [];
-  if (pts.some((p) => p.line)) {
-    for (const p of pts) { const name = p.line ?? ''; (lines.find((l) => l.name === name) ?? lines[lines.push({ name, pts: [] }) - 1]).pts.push(p); }
-  } else {
-    for (const [i, p] of pts.entries()) {
-      if (i === 0 || (el.connect && p.x < pts[i - 1].x)) lines.push({ name: '', pts: [] });
-      lines[lines.length - 1].pts.push(p);
-    }
-    if (lines.length > 1) for (const l of lines) if (!plain(l.pts[0])) l.name = l.pts[0].label;
-  }
+  const { pts, lines, plain } = graphLines(el);   // (which points make which line: lib/canvas/graphLines.ts)
   const many = lines.length > 1;
   const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
   // the axes always show zero, and end on round numbers
@@ -174,7 +161,7 @@ export function Graph({ el }: { el: DiagramElement }) {
         <line x1={px(0)} y1={T} x2={px(0)} y2={B} stroke={LINE} strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
         {el.connect && lines.map((l, k) => l.pts.length > 1 && (
           <g key={k} style={{ animation: `reveal-x 1100ms ease-out ${300 + k * 500}ms both` }}>
-            <path d={[...l.pts].sort((a, b) => a.x - b.x).map((p, i) => `${i ? 'L' : 'M'}${px(p.x)},${py(p.y)}`).join(' ')} fill="none" stroke={colorAt(el, k)} strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            <path data-trace={`L${k}`} d={[...l.pts].sort((a, b) => a.x - b.x).map((p, i) => `${i ? 'L' : 'M'}${px(p.x)},${py(p.y)}`).join(' ')} fill="none" stroke={colorAt(el, k)} strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
           </g>
         ))}
       </svg>

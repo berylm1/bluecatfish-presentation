@@ -66,7 +66,7 @@ export function Clocks({ el }: { el: DiagramElement }) {
         return (
           <div key={i} style={{ flex: '1 1 0', maxWidth: '30%', minWidth: 0, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '1.6cqh', animation: pop(i) }}>
             <svg viewBox="0 0 100 100" style={{ width: '100%', maxHeight: '70%', minHeight: 0 }} aria-hidden>
-              <circle cx="50" cy="50" r="46" fill="#fff" stroke={INK} strokeWidth="3.5" />
+              <circle data-trace={i} cx="50" cy="50" r="46" fill="#fff" stroke={INK} strokeWidth="3.5" />
               {Array.from({ length: 60 }, (_, k) => {
                 const a = (k * 6 * Math.PI) / 180, big = k % 5 === 0;
                 return <line key={k} x1={50 + Math.sin(a) * (big ? 38 : 42)} y1={50 - Math.cos(a) * (big ? 38 : 42)} x2={50 + Math.sin(a) * 44} y2={50 - Math.cos(a) * 44} stroke={INK} strokeWidth={big ? 1.8 : 0.6} />;
@@ -162,9 +162,9 @@ export function Shapes({ el }: { el: DiagramElement }) {
                     : <path d={`M${vx + 18} 76 A18 18 0 ${deg > 180 ? 1 : 0} 0 ${(vx + Math.cos(a) * 18).toFixed(1)} ${(76 - Math.sin(a) * 18).toFixed(1)}`} fill="none" stroke={color} strokeWidth="3" />}
                   <text x={vx + Math.cos(a / 2) * 31} y={76 - Math.sin(a / 2) * 31} textAnchor="middle" dominantBaseline="central" fontSize="11" fontWeight="900" fill={color}>{Math.round(deg)}°</text>
                 </>
-              ) : s.circle ? <circle cx="50" cy="52" r="40" fill={`${color}33`} stroke={color} strokeWidth="3.5" />
-                : s.rect ? <rect x={50 - s.rect[0] / 2} y={52 - s.rect[1] / 2} width={s.rect[0]} height={s.rect[1]} fill={`${color}33`} stroke={color} strokeWidth="3.5" strokeLinejoin="round" />
-                : s.d ? <><path d={s.d} fill={`${color}33`} stroke={color} strokeWidth="3.5" strokeLinejoin="round" />{s.right && <path d="M14 74 L24 74 L24 84" fill="none" stroke={color} strokeWidth="2" />}</>
+              ) : s.circle ? <circle data-trace={i} cx="50" cy="52" r="40" fill={`${color}33`} stroke={color} strokeWidth="3.5" />
+                : s.rect ? <rect data-trace={i} x={50 - s.rect[0] / 2} y={52 - s.rect[1] / 2} width={s.rect[0]} height={s.rect[1]} fill={`${color}33`} stroke={color} strokeWidth="3.5" strokeLinejoin="round" />
+                : s.d ? <><path data-trace={i} d={s.d} fill={`${color}33`} stroke={color} strokeWidth="3.5" strokeLinejoin="round" />{s.right && <path d="M14 74 L24 74 L24 84" fill="none" stroke={color} strokeWidth="2" />}</>
                 : <text x="50" y="55" textAnchor="middle" fontSize="12" fill={SOFT}>?</text>}
             </svg>
             <div style={{ fontSize: '4cqh', fontWeight: 900, color: INK, lineHeight: 1.05, textAlign: 'center' }}>{it.label}</div>
@@ -187,7 +187,7 @@ export function Table({ el }: { el: DiagramElement }) {
       <table style={{ width: '100%', maxHeight: '100%', borderCollapse: 'separate', borderSpacing: 0, border: `0.4cqh solid ${INK}`, borderRadius: '1.4cqh', overflow: 'hidden', background: '#fff', tableLayout: 'fixed' }}>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={i} style={{ animation: `fade-in 400ms ease ${150 + i * 200}ms both` }}>
+            <tr key={i} data-trace={i} data-trace-how="under" style={{ animation: `fade-in 400ms ease ${150 + i * 200}ms both` }}>
               {Array.from({ length: cols }, (_, c) => {
                 const Cell = i === 0 ? 'th' : 'td';
                 return (

@@ -11,7 +11,11 @@ export type TextStyle = 'title' | 'body' | 'caption' | 'bigNumber';
  * % of the picture itself (so the mark stays on the whiskers however the box
  * is sized); for text, % of the box.
  */
-export interface Pointer { x: number; y: number; word: string }
+export interface Pointer {
+  x: number; y: number; word: string;
+  /** A line drawn in the editor: the laser follows it from (x, y) on (LASER_TRACING), in the same % */
+  path?: { x: number; y: number }[];
+}
 
 interface ElementBase {
   id: string;

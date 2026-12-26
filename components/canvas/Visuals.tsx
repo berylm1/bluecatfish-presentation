@@ -38,7 +38,7 @@ function BarChart({ el }: { el: ChartElement }) {
       {el.bars.map((b, i) => (
         <div key={i} style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center', minWidth: 0 }}>
           <div style={{ fontSize: '3.4cqh', fontWeight: 800, color: INK, whiteSpace: 'nowrap' }}>{fmt(b.value, el.unit)}</div>
-          <div style={{
+          <div data-trace={i} data-trace-how="bar" style={{
             width: '78%', height: `${Math.max(2, (b.value / max) * 62)}%`, background: colorAt(el, i, b.color),
             borderRadius: '0.8cqh 0.8cqh 0 0', transformOrigin: 'bottom',
             animation: `bar-grow 700ms cubic-bezier(0.34, 1.3, 0.64, 1) ${200 + i * 220}ms both`,
@@ -68,12 +68,12 @@ function LineChart({ el }: { el: ChartElement }) {
         {/* drawn left to right by uncovering it (dashes don't work with a stretched, non-scaling line) */}
         <g style={{ animation: 'reveal-x 1200ms ease-out 200ms both' }}>
           <path d={`${d} L${px(n - 1)},${B} L${px(0)},${B} Z`} fill={color} fillOpacity={0.12} />
-          <path d={d} fill="none" stroke={color} strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          <path data-trace="L0" d={d} fill="none" stroke={color} strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
         </g>
       </svg>
       {el.bars.map((b, i) => (
         <div key={i}>
-          <span style={{ position: 'absolute', left: `${px(i)}%`, top: `${py(b.value)}%`, width: '2.2cqh', height: '2.2cqh', margin: '-1.1cqh 0 0 -1.1cqh',
+          <span data-trace={i} style={{ position: 'absolute', left: `${px(i)}%`, top: `${py(b.value)}%`, width: '2.2cqh', height: '2.2cqh', margin: '-1.1cqh 0 0 -1.1cqh',
             borderRadius: '50%', background: '#fff', border: `0.5cqh solid ${b.color ?? color}`, animation: pop(i, 200 + (1000 * i) / Math.max(1, n - 1) * 0.8) }} />
           <span style={{ position: 'absolute', left: `${px(i)}%`, top: `${py(b.value)}%`, transform: 'translate(-50%, -150%)', fontSize: '3cqh', fontWeight: 800, color: INK, whiteSpace: 'nowrap',
             animation: pop(i, 300 + (1000 * i) / Math.max(1, n - 1) * 0.8) }}>{fmt(b.value, el.unit)}</span>
@@ -185,7 +185,7 @@ function Steps({ el }: { el: DiagramElement }) {
       {el.items.map((it, i) => (
         <div key={i} style={{ display: 'contents' }}>
           {i > 0 && <span aria-hidden style={{ fontSize: '6cqh', color: '#94a3b8', fontWeight: 900, animation: pop(i, 50) }}>→</span>}
-          <div style={{ ...card(i, colorAt(el, i, it.color)), flex: 1, maxHeight: '100%', minHeight: '45%', display: 'flex', flexDirection: 'column', justifyContent: 'center', animation: pop(i) }}>
+          <div data-trace={i} data-trace-how="box" style={{ ...card(i, colorAt(el, i, it.color)), flex: 1, maxHeight: '100%', minHeight: '45%', display: 'flex', flexDirection: 'column', justifyContent: 'center', animation: pop(i) }}>
             <div style={{ fontSize: '4cqh', fontWeight: 800, color: INK, lineHeight: 1.15 }}>{typeset(it.label)}</div>
             {it.detail && <div style={{ fontSize: '3cqh', color: SOFT, marginTop: '0.6cqh', lineHeight: 1.2 }}>{typeset(it.detail)}</div>}
           </div>
@@ -205,7 +205,7 @@ function Cycle({ el }: { el: DiagramElement }) {
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} aria-hidden>
-        <ellipse cx={50} cy={50} rx={36} ry={36} fill="none" stroke="#cbd5e1" strokeWidth={3} strokeDasharray="6 6" vectorEffect="non-scaling-stroke"
+        <ellipse data-trace-ring cx={50} cy={50} rx={36} ry={36} fill="none" stroke="#cbd5e1" strokeWidth={3} strokeDasharray="6 6" vectorEffect="non-scaling-stroke"
           style={{ animation: 'fade-in 600ms ease both' }} />
       </svg>
       {el.items.map((_, k) => {
@@ -220,7 +220,7 @@ function Cycle({ el }: { el: DiagramElement }) {
       {el.items.map((it, k) => {
         const p = at(k);
         return (
-          <div key={k} style={{ ...card(k, colorAt(el, k, it.color)), position: 'absolute', left: `${p.x}%`, top: `${p.y}%`, transform: 'translate(-50%, -50%)',
+          <div key={k} data-trace={k} data-trace-how="box" style={{ ...card(k, colorAt(el, k, it.color)), position: 'absolute', left: `${p.x}%`, top: `${p.y}%`, transform: 'translate(-50%, -50%)',
             maxWidth: `${Math.max(18, 70 / n)}%`, animation: pop(k) }}>
             <div style={{ fontSize: '3.6cqh', fontWeight: 800, color: INK, lineHeight: 1.15 }}>{typeset(it.label)}</div>
             {it.detail && <div style={{ fontSize: '2.7cqh', color: SOFT, marginTop: '0.3cqh', lineHeight: 1.2 }}>{typeset(it.detail)}</div>}
@@ -246,7 +246,7 @@ function Timeline({ el }: { el: DiagramElement }) {
         const up = i % 2 === 0;
         return (
           <div key={i}>
-            <span aria-hidden style={{ position: 'absolute', left: `${x(i)}%`, top: '50%', width: '2.6cqh', height: '2.6cqh', margin: '-1.3cqh 0 0 -1.3cqh', borderRadius: '50%',
+            <span aria-hidden data-trace={i} style={{ position: 'absolute', left: `${x(i)}%`, top: '50%', width: '2.6cqh', height: '2.6cqh', margin: '-1.3cqh 0 0 -1.3cqh', borderRadius: '50%',
               background: colorAt(el, i, it.color), border: '0.5cqh solid #fff', boxShadow: '0 0 0 0.3cqh #94a3b8', animation: pop(i, 400) }} />
             {/* (placed by its left edge, not a transform: the pop-in's own transform replaced it, so it came in half a label to the right) */}
             <div style={{ position: 'absolute', left: `${x(i) - wide / 2}%`, [up ? 'bottom' : 'top']: '57%', width: `${wide}%`,
@@ -270,7 +270,7 @@ function Compare({ el }: { el: DiagramElement }) {
         <div key={`h${i}`} style={{ fontSize: '4cqh', fontWeight: 900, color: '#fff', background: colorAt(el, i), borderRadius: '1cqh', padding: '1.2cqh 1.4cqh', textAlign: 'center', animation: pop(i, 100) }}>{h}</div>
       ))}
       {el.items.map((it, i) => [it.label, it.detail ?? ''].map((t, j) => (
-        <div key={`${i}-${j}`} style={{ fontSize: '3.6cqh', color: INK, background: j ? '#f1f5f9' : '#eff6ff', borderRadius: '1cqh', padding: '1.4cqh 1.6cqh',
+        <div key={`${i}-${j}`} data-trace={`${i}-${j}`} data-trace-how="under" style={{ fontSize: '3.6cqh', color: INK, background: j ? '#f1f5f9' : '#eff6ff', borderRadius: '1cqh', padding: '1.4cqh 1.6cqh',
           lineHeight: 1.2, fontWeight: j ? 500 : 700, animation: pop(i + j * 0.5, 350) }}>{typeset(t)}</div>
       )))}
     </div>
@@ -286,7 +286,7 @@ function Sizes({ el }: { el: DiagramElement }) {
         const share = Math.sqrt((it.value ?? 1) / max);   // by area, as eyes compare circles
         return (
           <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', height: '100%', justifyContent: 'flex-end', minWidth: 0, flex: 1 }}>
-            <div style={{ height: `${Math.max(8, share * 66)}%`, aspectRatio: '1', borderRadius: '50%', background: colorAt(el, i, it.color),
+            <div data-trace={i} data-trace-how="oval" style={{ height: `${Math.max(8, share * 66)}%`, aspectRatio: '1', borderRadius: '50%', background: colorAt(el, i, it.color),
               opacity: 0.9, transformOrigin: 'bottom', animation: pop(i, 200) }} />
             <div style={{ fontSize: '3cqh', fontWeight: 800, color: INK, marginTop: '0.6cqh', textAlign: 'center', lineHeight: 1.1 }}>{typeset(it.label)}</div>
             {(it.value !== undefined || it.detail) && (

@@ -3,6 +3,7 @@
 import { useMemo, useState, useEffect, useCallback } from 'react';
 import { topicIndexes, shownWords } from '@/lib/canvas/queue';
 import type { Deck } from '@/lib/canvas/types';
+import { LASER_TRACING } from '@/lib/settings';
 import { guessesFirst } from '@/lib/canvas/guess';
 import { setLearnerLesson } from '@/lib/learnerSession';
 import { setTeacherName, setTeacherPicture } from '@/lib/teacher';
@@ -49,6 +50,7 @@ export function useLessonSetup({ deck, preview, startAt = 0, study = null, stati
   const betterTalk = !study && !isStatic && featureOn(profile, 'betterTalk', deck.lessonId);
   const quizRecall = QUIZ_RECALL && !study && featureOn(profile, 'quizRecall', deck.lessonId);
   const hintLadder = HINT_LADDER && !study && !isStatic && featureOn(profile, 'hintLadder', deck.lessonId);
+  const laserTracing = LASER_TRACING && !study && !isStatic && featureOn(profile, 'laserTracing', deck.lessonId);
   const guessFirst = !study && !isStatic && guessesFirst(deck);
   const [started, setStarted] = useState(false);
   // What to call the learner (optional, asked on the start screen; remembered on this browser)
@@ -66,7 +68,7 @@ export function useLessonSetup({ deck, preview, startAt = 0, study = null, stati
 
   return {
     deck, preview, startAt, study, staticMode, cameraStart, matesAllowed, isStatic, profile, onScreen, started, setStarted, learnerName,
-    setLearnerName, topicOf, slideText, saysAi, betterTalk, quizRecall, hintLadder, guessFirst,
+    setLearnerName, topicOf, slideText, saysAi, betterTalk, quizRecall, hintLadder, guessFirst, laserTracing,
   };
 }
 export type Lesson = ReturnType<typeof useLessonSetup>;

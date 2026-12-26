@@ -175,6 +175,11 @@ export const GUESS_MAX = 3;               // at most this many times a lesson
 export const GUESS_WAIT_MS = 30_000;      // no guess for this long: the lesson goes on
 export const GUESS_GAP_MS = 45_000;       // not this soon after the learner answered, or asked, something
 
+// Laser tracing: on a drawing the lesson makes itself (a timeline, a graph, steps, a clock…) the laser follows the words: along
+// the line to the part being named, or round it. On a picture it follows a line drawn in the editor (Laser: "Draw a line").
+// Not in the static version. Calm mode: the line is marked at once, nothing moves. false: a dot on one spot, as before
+export const LASER_TRACING = true;
+
 /* ------------------------------------------------------------------ the study's pages */
 // The study is open: the home page's Start goes to it (consent, quizzes, survey), and /study and /study2 run.
 // false (after data collection): Start offers the lesson as adaptive or static, nothing is saved to the study, and

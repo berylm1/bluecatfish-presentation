@@ -66,7 +66,8 @@ function element(raw: any, fallbackId: string): SlideElement | null {
     audioFor: tag(raw.audioFor),
     plainAudioFor: tag(raw.plainAudioFor),
     pointers: Array.isArray(raw.pointers)
-      ? raw.pointers.slice(0, 3).map((p: any) => ({ x: num(p?.x, 0, 100, 50), y: num(p?.y, 0, 100, 50), word: str(p?.word, 60) ?? '' })).filter((p: { word: string }) => p.word)
+      ? raw.pointers.slice(0, 3).map((p: any) => ({ x: num(p?.x, 0, 100, 50), y: num(p?.y, 0, 100, 50), word: str(p?.word, 60) ?? '',
+        ...(Array.isArray(p?.path) && p.path.length > 1 ? { path: p.path.slice(0, 24).map((q: any) => ({ x: num(q?.x, 0, 100, 50), y: num(q?.y, 0, 100, 50) })) } : {}) })).filter((p: { word: string }) => p.word)
       : undefined,
     pointersByAI: bool(raw.pointersByAI),
     pointersFrom: tag(raw.pointersFrom),

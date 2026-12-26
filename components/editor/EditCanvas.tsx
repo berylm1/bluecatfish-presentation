@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import SlideCanvas from '@/components/canvas/SlideCanvas';
 import type { Slide, SlideElement } from '@/lib/canvas/types';
 import { contentRect } from '@/lib/canvas/laser';
+import { tidyPath } from '@/lib/canvas/trace';
 import { answerState } from '@/lib/canvas/aiFields';
 import Icon from '@/components/Icon';
 
@@ -31,6 +32,8 @@ export default function EditCanvas({
   warnIds,
   placing,
   onPlace,
+  drawing,
+  onDraw,
   width,
   onClickBox,
 }: {
@@ -49,6 +52,9 @@ export default function EditCanvas({
   /** Placing a laser mark on this element: the next click on it puts the mark there */
   placing?: { elId: string; index: number } | null;
   onPlace?: (x: number, y: number) => void;
+  /** Drawing a laser mark's line on this box: press, draw, let go */
+  drawing?: { elId: string } | null;
+  onDraw?: (path: { x: number; y: number }[]) => void;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [guides, setGuides] = useState<{ v: boolean; h: boolean }>({ v: false, h: false });
@@ -142,6 +148,38 @@ export default function EditCanvas({
     onPlace?.(round(((bx - r.x) / r.w) * 100), round(((by - r.y) / r.h) * 100));
   };
 
+  const [line, setLine] = useState<{ x: number; y: number }[] | null>(null);   // the line being drawn, in % of the box
+  const startLine = (e: React.PointerEvent, el: SlideElement) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const target = e.currentTarget as HTMLElement;
+    target.setPointerCapture(e.pointerId);
+    const box = target.getBoundingClientRect(), r = picRect(el);
+    const at = (ev: { clientX: number; clientY: number }) => ({ x: ((ev.clientX - box.left) / box.width) * 100, y: ((ev.clientY - box.top) / box.height) * 100 });
+    const pts = [at(e)];
+    setLine([...pts]);
+    const move = (ev: PointerEvent) => { pts.push(at(ev)); setLine([...pts]); };
+    const done = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', done);
+      target.removeEventListener('pointercancel', done);
+      setLine(null);
+      // (stored in % of the picture, like a mark; a click with no line drawn: still waiting for one)
+      const path = tidyPath(pts.map((p) => ({ x: ((p.x - r.x) / r.w) * 100, y: ((p.y - r.y) / r.h) * 100 })));
+      const length = path.slice(1).reduce((n, p, i) => n + Math.hypot(p.x - path[i].x, p.y - path[i].y), 0);
+      if (path.length > 1 && length > 3) onDraw?.(path);
+    };
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', done);
+    target.addEventListener('pointercancel', done);
+  };
+  const lineSvg = (pts: { x: number; y: number }[]) => (
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none overflow-visible" aria-hidden>
+      <polyline points={pts.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="#fff" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      <polyline points={pts.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="#dc2626" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+
   // Front-most first, so clicks land on what's on top
   const ordered = [...slide.elements].sort((a, b) => (a.z ?? 1) - (b.z ?? 1));
 
@@ -211,10 +249,19 @@ export default function EditCanvas({
               {isSel && (el.pointers ?? []).map((m, i) => {
                 const r = picRect(el);
                 return (
-                  <span key={i} className="absolute w-5 h-5 -ml-2.5 -mt-2.5 rounded-full bg-red-600 border-2 border-white text-xs font-bold text-white flex items-center justify-center pointer-events-none shadow"
+                  <span key={i}>
+                  {m.path && m.path.length > 1 && lineSvg(m.path.map((p) => ({ x: r.x + (p.x / 100) * r.w, y: r.y + (p.y / 100) * r.h })))}
+                  <span className="absolute w-5 h-5 -ml-2.5 -mt-2.5 rounded-full bg-red-600 border-2 border-white text-xs font-bold text-white flex items-center justify-center pointer-events-none shadow"
                     style={{ left: `${r.x + (m.x / 100) * r.w}%`, top: `${r.y + (m.y / 100) * r.h}%`, zIndex: 2 }}>{i + 1}</span>
+                  </span>
                 );
               })}
+              {drawing?.elId === el.id && (
+                <div className="absolute inset-0 cursor-crosshair bg-red-500/10 outline outline-2 outline-dashed outline-red-500 touch-none" style={{ zIndex: 3 }} data-draw-here
+                  onPointerDown={(e) => startLine(e, el)} title="Press, draw the line the laser should follow, and let go">
+                  {line && lineSvg(line)}
+                </div>
+              )}
               {placing?.elId === el.id && (
                 <div className="absolute inset-0 cursor-crosshair bg-red-500/10 outline outline-2 outline-dashed outline-red-500" style={{ zIndex: 3 }}
                   onPointerDown={(e) => placeAt(e, el)} title={el.type === 'activity' ? 'Click where the spot goes on the picture' : 'Click where the laser should point'} />
