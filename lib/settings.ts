@@ -180,6 +180,11 @@ export const GUESS_GAP_MS = 45_000;       // not this soon after the learner ans
 // Not in the static version. Calm mode: the line is marked at once, nothing moves. false: a dot on one spot, as before
 export const LASER_TRACING = true;
 
+// "Where am I?": a map of the lesson's topics and ideas (above the slide, or "where am I?" said or typed): done ones ticked, the
+// one being taught lit up, a tap to go back to one. The ideas come from the idea map; a lesson without one shows its slides'
+// titles. Not in the static version. false: no map
+export const LESSON_MAP = true;
+
 /* ------------------------------------------------------------------ the study's pages */
 // The study is open: the home page's Start goes to it (consent, quizzes, survey), and /study and /study2 run.
 // false (after data collection): Start offers the lesson as adaptive or static, nothing is saved to the study, and

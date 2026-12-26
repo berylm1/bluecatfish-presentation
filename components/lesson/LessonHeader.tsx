@@ -7,7 +7,7 @@ import type { LessonParts } from '@/components/lesson/useLesson';
 /**
  * Above the slide: the chat and Start over, where they are in the lesson, and the classmates.
  */
-export default function LessonHeader({ lesson, screen, play, begin, layout }: Pick<LessonParts, 'lesson' | 'screen' | 'play' | 'begin' | 'layout'>) {
+export default function LessonHeader({ lesson, screen, play, begin, layout, places }: Pick<LessonParts, 'lesson' | 'screen' | 'play' | 'begin' | 'layout' | 'places'>) {
   const { study, preview, deck } = lesson;
   const { setPulled, matesHere } = screen;
   const { player } = play;
@@ -25,6 +25,10 @@ export default function LessonHeader({ lesson, screen, play, begin, layout }: Pi
       {player.status !== 'finished' && !study && (
         <button onClick={() => { if (window.confirm(t('Start the lesson over from the first slide?'))) startOver(); }} className={edgeBtn}
           title={t('Start the lesson over from the first slide?')} aria-label={t('Start over')}><Icon name="start-over" /><span className={label}> {t('Start over')}</span></button>
+      )}
+      {/* the map of the lesson's ideas (LESSON_MAP) */}
+      {places.hasMap && (
+        <button className={edgeBtn} onClick={() => places.openMap()} aria-haspopup="dialog" aria-label={t('Where am I?')} title={t('Where am I?')} data-map-open><Icon name="map" /><span className={label}> {t('Where am I?')}</span></button>
       )}
     </div>
     <div className={`uppercase tracking-widest text-cyan-200/70 text-center ${sideDock ? 'text-[10px] leading-tight' : 'text-xs'}`}>

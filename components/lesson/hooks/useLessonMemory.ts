@@ -81,6 +81,7 @@ export function useLessonMemory() {
 
   // "Give me a hint", said or typed (useHandsOn sets it): false when there's nothing to hint at
   const hintWanted = useRef<() => boolean>(() => false);
+  const mapWanted = useRef<(asked?: boolean) => boolean>(() => false);   // "where am I?": opens the map (useLessonMap); false: this lesson has none
 
   // Finn's plan for each hands-on box on a slide, made when the slide starts (so his line is ready to say)
   const finnPlans = useRef(new Map<string, Omit<FinnMove, 'nonce'>>());
@@ -90,7 +91,7 @@ export function useLessonMemory() {
     turnStarted, yourTurn, setYourTurn, yourTurnRef, activityHint, setActivityHint, finnMoves, setFinnMoves, checked, meter, detourBusy, askTurn,
     learnerQuestions, topicsSeen, classmateWho, lastMixUp, midTopics, mateTalkAt, shaky, carried, midResume, classmateTopics, finnResults, finnTurn,
     finnBusy, finnCheck, micRef, finnWaiting, setFinnWaiting, finnReply, setFinnReply, finnHow, helperUsed, resumeAfterTurn, skipTranscript,
-    finnPlans, hintWanted, guessRef, answeredAt,
+    finnPlans, hintWanted, mapWanted, guessRef, answeredAt,
   };
 }
 export type Memory = ReturnType<typeof useLessonMemory>;

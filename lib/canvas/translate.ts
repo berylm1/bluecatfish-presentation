@@ -85,9 +85,11 @@ export async function translateDeckWords(deck: Deck, language: string): Promise<
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const p = (deck.profile ?? {}) as any;
   const list = [deck.title, deck.recap, p.title, p.pitch, p.about, ...(p.goals ?? []), ...(p.familyThings ?? []), p.familyIntro, p.teacher?.signOff]
+    .concat((deck.concepts?.ideas ?? []).flatMap((c) => [c.name, c.means]))   // (the ideas, too: Finn asks about them, and the learner's map shows them)
     .filter((s): s is string => typeof s === 'string' && worth(s));
   const map = await translateAll(list, language);
   const t = <T,>(v: T): T => (typeof v === 'string' ? ((map.get(v) ?? v) as T) : v);
+  if (deck.concepts) for (const c of deck.concepts.ideas) { c.name = t(c.name); c.means = t(c.means); }
   deck.title = t(deck.title);
   if (deck.recap) deck.recap = t(deck.recap);
   if (deck.profile) {

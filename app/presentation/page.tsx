@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Transcript from '@/components/canvas/Transcript';
 import CameraBubble from '@/components/canvas/CameraBubble';
+import LessonMap from '@/components/lesson/LessonMap';
 import LessonGuide from '@/components/canvas/LessonGuide';
 import Icon from '@/components/Icon';
 import ChatPanels from '@/components/lesson/ChatPanels';
@@ -118,6 +119,7 @@ function Player(props: Parameters<typeof useLesson>[0]) {
       {guideOpen && <LessonGuide overlay isStatic={isStatic} mates={matesAllowed && classmateOn} onDone={() => { const was = guideOpen.wasPlaying; setGuideOpen(null); if (was) moves.resumeLesson(); }} />}
 
       <RotateHint {...parts} />
+      <LessonMap {...parts} />
       <SlideStage {...parts} />
       <ChatPeek {...parts} />
 

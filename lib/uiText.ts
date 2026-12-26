@@ -86,6 +86,8 @@ export const UI_STRINGS = [
   'Not quite. The answer is: {answer}.', 'Not quite. The answer is:', 'That’s right!', 'See how you did →', 'Next question →',
   // A guiding question before the answer
   'Your turn: what do you think?', 'Just tell me',
+  // Where am I? (the lesson's map)
+  'Where am I?', '{n} of {total} ideas done. Tap one to go back to it.', 'You are here', 'You got this far', 'Done', 'Coming up',
   // Guess first
   'Take a guess', 'Or type your own guess…', 'Skip this', 'Your guess', 'Let’s find out!', 'Interesting! Let’s find out.', 'Remember your guess?',
   'Remember your guess? You said “{guess}”, and that’s just what we found out!', 'Remember your guess? You said “{guess}”. Now you know: {answer}.',

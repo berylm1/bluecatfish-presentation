@@ -10,7 +10,7 @@ import { lessonText } from '@/lib/canvas/lessonText';
 import { DIDNT_CATCH, DIDNT_CATCH_WAIT_MS, LIVE_CLASSMATES, HOLD_MIN_MS } from '@/lib/settings';
 import { questionSignal } from '@/lib/confusion';
 import { MATE_UNSURE } from '@/lib/lesson/lines';
-import { GO_ON, YES, NO, addressed, CONFUSED, HINT_WANTED } from '@/lib/lesson/heard';
+import { GO_ON, YES, NO, addressed, CONFUSED, HINT_WANTED, MAP_WANTED } from '@/lib/lesson/heard';
 import { SPEAKING } from '@/lib/lesson/playing';
 import type { Lesson } from '@/components/lesson/hooks/useLessonSetup';
 import type { Memory } from '@/components/lesson/hooks/useLessonMemory';
@@ -33,7 +33,7 @@ import type { SectionCheck } from '@/components/lesson/hooks/useSectionCheck';
 export function useAsking({ lesson, now, screen, play, conf, chatLog, speech, floor, more, answers, bank, classTalk, section }: { lesson: Lesson; now: Memory; screen: Screen; play: Playback; conf: Confusion; chatLog: ChatLog; speech: Speaking; floor: Floor; more: AnythingElse; answers: Answers; bank: QuestionBank; classTalk: ClassQuestions; section: SectionCheck }) {
   const { slideText, deck, isStatic, started, betterTalk } = lesson;
   const {
-    learnerQuestions, mateTalkAt, learnerAskedAt, askTurn, classmateWho, finnCheck, yourTurnRef, resumeAfterTurn, detourBusy, skipTranscript, micRef, hintWanted,
+    learnerQuestions, mateTalkAt, learnerAskedAt, askTurn, classmateWho, finnCheck, yourTurnRef, resumeAfterTurn, detourBusy, skipTranscript, micRef, hintWanted, mapWanted,
   } = now;
   const { classmateOnRef, interruptOn } = screen;
   const { tracking, playerRef, variantNow, selfCheck, variant, cues, cuesRef, setVariant, tutor, player, skipLock } = play;
@@ -137,6 +137,8 @@ export function useAsking({ lesson, now, screen, play, conf, chatLog, speech, fl
     const cmd = parseCanvasCommand(text);
     if (variant && variantMode.current === 'narrated') { cues.stop(); setVariant(null); variantAfter.current = null; }
     askTurn.current++;   // (a newer turn: an older question's follow-ups stop)
+    // "Where am I?": the lesson's map (the lesson goes on when it's closed)
+    if (MAP_WANTED.test(text) && mapWanted.current(true)) return;
     // "Give me a hint" in a hands-on box: the next step of its hints
     if (yourTurnRef.current && (!cmd || cmd.kind === 'simplify') && HINT_WANTED.test(text) && hintWanted.current()) return;
     if (!cmd) {

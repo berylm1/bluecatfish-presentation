@@ -25,6 +25,7 @@ import { useCamera } from '@/components/lesson/hooks/useCamera';
 import { useHandsOn } from '@/components/lesson/hooks/useHandsOn';
 import { useGuessFirst } from '@/components/lesson/hooks/useGuessFirst';
 import { useMoves } from '@/components/lesson/hooks/useMoves';
+import { useLessonMap } from '@/components/lesson/hooks/useLessonMap';
 import { useStartLesson } from '@/components/lesson/hooks/useStartLesson';
 import { useLessonLayout } from '@/components/lesson/hooks/useLessonLayout';
 
@@ -62,9 +63,10 @@ export function useLesson(props: Parameters<typeof useLessonSetup>[0]) {
   const hands = useHandsOn({ lesson, now, screen, play, conf, chatLog, speech, answers });
   const guess = useGuessFirst({ lesson, now, screen, play, chatLog });
   const moves = useMoves({ lesson, now, play, conf, chatLog, speech, floor, answers, section });
+  const places = useLessonMap({ lesson, now, play, conf, answers, moves });
   const begin = useStartLesson({ lesson, now, screen, play, conf, progress, chatLog, floor, answers, bank, mates, section, topicEnd, mic, end, check, hands, guess });
   const layout = useLessonLayout({ lesson, now, screen, play, chatLog });
 
-  return { lesson, now, screen, play, conf, progress, chatLog, speech, floor, more, answers, bank, classTalk, mates, explain, section, topicEnd, mic, end, check, cam, hands, guess, moves, begin, layout };
+  return { lesson, now, screen, play, conf, progress, chatLog, speech, floor, more, answers, bank, classTalk, mates, explain, section, topicEnd, mic, end, check, cam, hands, guess, moves, places, begin, layout };
 }
 export type LessonParts = ReturnType<typeof useLesson>;

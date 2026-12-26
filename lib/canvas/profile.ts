@@ -77,6 +77,8 @@ export interface LessonProfile {
   guessFirst?: boolean;
   /** The laser follows a drawing's lines and shapes (LASER_TRACING). Not set: on, except for Blue Catfish */
   laserTracing?: boolean;
+  /** "Where am I?": the learner's map of the lesson (LESSON_MAP). Not set: on, except for Blue Catfish */
+  lessonMap?: boolean;
   /** The knowledge bases it searches (its source chunks and pictures: supabase/migrations/024_knowledge_bases.sql).
    * Pictures in 'shared' are offered to every lesson too */
   knowledgeBases: string[];
@@ -153,7 +155,7 @@ export const teacherPicture = (p: Pick<LessonProfile, 'teacher'>): string =>
 
 /** Does the lesson use math (stacked fractions, the math visuals)? What's set, else by its subject */
 /** The lesson's own switches for the newer parts of the lesson page (each also has a switch for every lesson, lib/settings.ts) */
-export type LessonFeature = 'explainToFinn' | 'ownLanguage' | 'guidingQuestions' | 'workedExamples' | 'saysAi' | 'betterTalk' | 'quizRecall' | 'hintLadder' | 'guessFirst' | 'laserTracing';
+export type LessonFeature = 'explainToFinn' | 'ownLanguage' | 'guidingQuestions' | 'workedExamples' | 'saysAi' | 'betterTalk' | 'quizRecall' | 'hintLadder' | 'guessFirst' | 'laserTracing' | 'lessonMap';
 /** Is this part on for the lesson? Not set: on, except for Blue Catfish (the study's lesson stays as it was) */
 export const featureOn = (p: Partial<Pick<LessonProfile, LessonFeature>>, f: LessonFeature, lessonId: string): boolean =>
   p[f] ?? !/^blue-catfish/.test(lessonId);
@@ -250,6 +252,7 @@ export function sanitizeProfile(raw: unknown): Partial<LessonProfile> | undefine
     hintLadder: typeof r.hintLadder === 'boolean' ? r.hintLadder : undefined,
     guessFirst: typeof r.guessFirst === 'boolean' ? r.guessFirst : undefined,
     laserTracing: typeof r.laserTracing === 'boolean' ? r.laserTracing : undefined,
+    lessonMap: typeof r.lessonMap === 'boolean' ? r.lessonMap : undefined,
     practical: str(r.practical, 200),
     jokesAt: str(r.jokesAt, 80),
     familyThings: list(r.familyThings, 5, 300),

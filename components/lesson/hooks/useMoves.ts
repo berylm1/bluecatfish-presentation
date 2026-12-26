@@ -94,6 +94,6 @@ export function useMoves({ lesson, now, play, conf, chatLog, speech, floor, answ
     return () => window.removeEventListener('keydown', onKey);
   }, [started, player, confused, selfCheck, variant, answerSelfCheck, replayOffer, answerReplay, feel]);
 
-  return { resumeLesson, goBack, canSkipPart, skipTo };
+  return { resumeLesson, goBack, canSkipPart, skipTo, settleTurn };
 }
 export type Moves = ReturnType<typeof useMoves>;

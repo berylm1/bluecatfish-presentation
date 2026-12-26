@@ -34,5 +34,7 @@ export function addressed(text: string): { who: ClassmateId; text: string } | nu
   const back = t.match(/^(.{4,}?)[,\s]+(maya|finn|leo)[?.!]*$/i);
   return back ? { who: back[2].toLowerCase() as ClassmateId, text: back[1].trim() } : null;
 }
+// "Where am I?" / "show me the map": the lesson's map (the whole of what they said, so a question about a map on a slide isn't it)
+export const MAP_WANTED = /^\W*(?:(?:um+|uh+|ok(?:ay)?|hey|so|wait)\W+)*(?:where (?:am i|are we)(?: now| in the lesson)?|(?:please |can you |can i )*(?:show|open|see|give)(?: me| us)?(?: the| a| my)?(?: lesson)? map|(?:the )?(?:lesson )?map)(?:\W+please)?\W*$/i;
 // In a hands-on box: they want a hint, not an answer to a question
 export const HINT_WANTED = /\b(hint|clue)s?\b|^\s*(please )?(can you )?help( me)?( please)?\s*[.!?]*\s*$|\bi'?m stuck\b/i;
